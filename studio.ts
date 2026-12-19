@@ -115,8 +115,13 @@ const usage = z.object({
   provider: z.string(),
   model: z.string(),
   mode: z.string(),
+  actualModel: z.string().optional(),
   ms: z.number(),
   ok: z.boolean(),
+  outcome: z
+    .enum(["validated", "text", "rejected", "stopped", "upstream"])
+    .optional(),
+  http: z.number().int().optional(),
   input: z.number().optional(),
   output: z.number().optional(),
   cost: z.number().optional(),
@@ -168,11 +173,32 @@ export function rank(
   tokens: number,
   paid: boolean,
   exclude = "",
+  options: {
+    provider?: string;
+    mode?: string;
+    strict?: boolean;
+    unavailable?: (model: Model) => boolean;
+  } = {},
 ) {
-  const { route, usage, mode } = p.studio;
+  const { route, usage } = p.studio;
+  const mode = options.mode ?? p.studio.mode;
+  const provider = options.provider ?? p.studio.provider;
+  const recent = new Map<string, Usage[]>();
+  for (let index = usage.length - 1; index >= 0; index--) {
+    const record = usage[index];
+    if (
+      record.provider !== provider ||
+      record.mode !== mode ||
+      record.outcome === "stopped"
+    )
+      continue;
+    const records = recent.get(record.model) ?? [];
+    if (records.length < 20) records.push(record);
+    recent.set(record.model, records);
+  }
   const style =
     route === "Auto"
-      ? /kód|aplikac|html|code|js|web/i.test(text)
+      ? mode === "DEBUG" || /kód|aplikac|html|code|js|web/i.test(text)
         ? "Coding"
         : /tabulk|analýz|graf/i.test(text)
           ? "Data Analysis"
@@ -181,14 +207,7 @@ export function rank(
             : "Balanced"
       : route;
   function score(m: Model) {
-    const records = usage
-      .filter(
-        (v) =>
-          v.model === m.id &&
-          v.provider === p.studio.provider &&
-          v.mode === mode,
-      )
-      .slice(-20);
+    const records = recent.get(m.id) ?? [];
     const quality =
       records.reduce(
         (n, r) =>
@@ -203,6 +222,8 @@ export function rank(
       Number(m.pricing?.prompt || 0) * 1e6 +
       Math.min(2, (m.max || 0) / 8000) +
       Math.min(2, m.context_length / 100000) +
+      (options.strict && m.params?.includes("structured_outputs") ? 5 : 0) +
+      (mode === "PLAN" && m.params?.includes("reasoning") ? 2 : 0) +
       (style === "Coding" && /cod|dev/i.test(m.id) ? 4 : 0) +
       (["Coding", "Documents", "Data Analysis"].includes(style) &&
       m.params?.includes("structured_outputs")
@@ -216,11 +237,14 @@ export function rank(
     .filter(
       (m) =>
         m.id !== exclude &&
+        !options.unavailable?.(m) &&
         (m.free || paid) &&
         (!m.context_length || m.context_length > tokens + 500) &&
         (style !== "Vision" || m.vision),
     )
-    .sort((a, b) => score(b) - score(a));
+    .map((model) => ({ model, score: score(model) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ model }) => model);
 }
 export function enqueue(p: Project, text: string, context: string[] = []) {
   const t: Job = {

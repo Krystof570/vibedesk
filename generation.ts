@@ -1,10 +1,16 @@
 import { operation, propose, safePath, type Item, type Op } from "./core";
+export class ProposalError extends Error {}
+
 export function parseProposal(
   text: string,
   items: Item[],
   selected: string[],
+  strict = false,
 ): Op | undefined {
-  const source = text.trim().replace(/^```json\s*|\s*```$/gi, "");
+  const trimmed = text.trim().replace(/^\uFEFF/, "");
+  const source =
+    trimmed.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)?.[1].trim() ??
+    trimmed;
   let op: Op;
   if (source.startsWith("@@APP ")) {
     const [header, ...body] = source.split(/\r?\n/);
@@ -37,12 +43,26 @@ export function parseProposal(
       files,
     });
   } else {
-    if (!source.startsWith("{")) return;
-    op = operation.parse(JSON.parse(source));
+    if (!source.startsWith("{")) {
+      if (strict)
+        throw new ProposalError(
+          "Model nevrátil strukturovanou náhradu pro označený text.",
+        );
+      return;
+    }
+    try {
+      op = operation.parse(JSON.parse(source));
+    } catch (error) {
+      if (strict)
+        throw new ProposalError(
+          "Návrh má neúplný JSON nebo chybějící údaje o cíli.",
+        );
+      throw error;
+    }
   }
   const refs = selected.map((x) => JSON.parse(x));
   if (op.id !== "new" && !refs.some((v) => v.id === op.id && v.rev === op.rev))
-    throw Error("Cíl nebo revize není v kontextu.");
+    throw new ProposalError("Cíl nebo revize není v kontextu.");
   if (op.type === "deleteFile") {
     const current = items.find((item) => item.id === op.id);
     const file = op.path && current?.data.files[op.path];
@@ -68,17 +88,49 @@ export function parseProposal(
     throw Error("Připoj zdrojovou tabulku.");
   // Only the UI can anchor repeated selections. Model output cannot choose an offset.
   if (op.position !== undefined)
-    throw Error("Návrh nesmí určit pozici přepisu.");
+    throw new ProposalError("Návrh nesmí určit pozici přepisu.");
+  if (strict && (op.type !== "replace" || refs.length !== 1))
+    throw new ProposalError(
+      "Pro označený text je povolena jedna cílená náhrada.",
+    );
   if (op.type === "replace") {
-    const selected = refs.find(
+    const ref = refs.find(
       (ref) =>
         ref.id === op.id &&
         ref.rev === op.rev &&
         (ref.path || "") === (op.path || "") &&
-        ref.text === op.before,
+        op.before &&
+        typeof ref.text === "string" &&
+        ref.text.includes(op.before),
     );
-    if (selected && Number.isInteger(selected.position))
-      op.position = selected.position;
+    if (!ref || !op.before)
+      throw new ProposalError(
+        "Původní úryvek nebo soubor nesouhlasí s připojeným výběrem.",
+      );
+    if (Number.isInteger(ref.position)) {
+      const offset = ref.text.indexOf(op.before);
+      if (ref.text.indexOf(op.before, offset + 1) !== -1)
+        throw new ProposalError(
+          "Úryvek je ve výběru vícekrát. Označ přesnější text.",
+        );
+      op.position = ref.position + offset;
+    }
+  }
+  if (
+    op.type === "replaceBatch" &&
+    !op.edits?.every(({ path, before }) =>
+      refs.some(
+        (ref) =>
+          ref.id === op.id &&
+          ref.rev === op.rev &&
+          ref.path === path &&
+          ref.text.includes(before),
+      ),
+    )
+  ) {
+    throw new ProposalError(
+      "Pro každou náhradu připoj odpovídající zdrojový soubor.",
+    );
   }
   propose(op, items);
   return op;

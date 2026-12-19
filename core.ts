@@ -57,6 +57,7 @@ export const operation = z
     type: z.enum([
       "create",
       "replace",
+      "replaceBatch",
       "cells",
       "file",
       "files",
@@ -71,6 +72,19 @@ export const operation = z
     before: z.string().optional(),
     position: z.number().int().nonnegative().optional(),
     value: z.string().optional(),
+    edits: z
+      .array(
+        z
+          .object({
+            path: z.string().refine(safePath),
+            before: z.string().min(1),
+            value: z.string(),
+          })
+          .strict(),
+      )
+      .min(2)
+      .max(20)
+      .optional(),
     cells: z
       .record(z.string().regex(/^[A-Z][1-9]\d{0,2}$/), z.string())
       .optional(),
@@ -101,6 +115,8 @@ const chat = z.object({
             .enum(["ASK", "PLAN", "EDIT", "AGENT", "REVIEW", "DEBUG"])
             .optional(),
           reason: z.string(),
+          repair: z.string().optional(),
+          repairs: z.number().int().min(0).max(2).optional(),
         })
         .optional(),
       target: z.string().optional(),
@@ -260,6 +276,37 @@ export function propose(raw: unknown, items: Item[]) {
     if (Object.keys(d.files).length === 1)
       throw Error("Poslední soubor aplikace nelze odebrat.");
     delete d.files[o.path];
+  } else if (
+    o.type === "replaceBatch" &&
+    old &&
+    a.kind === "Aplikace" &&
+    o.edits
+  ) {
+    const patches = new Map<
+      string,
+      { start: number; end: number; value: string }[]
+    >();
+    for (const { path, before, value } of o.edits) {
+      const source = d.files[path];
+      const start = source?.indexOf(before) ?? -1;
+      if (start < 0 || source.indexOf(before, start + 1) !== -1)
+        throw Error("Nejednoznačný nebo změněný úryvek v " + path + ".");
+      const list = patches.get(path) ?? [];
+      list.push({ start, end: start + before.length, value });
+      patches.set(path, list);
+    }
+    for (const [path, list] of patches) {
+      let end = d.files[path].length;
+      let source = d.files[path];
+      for (const patch of list.sort((a, b) => b.start - a.start)) {
+        if (patch.end > end)
+          throw Error("Překrývající se úpravy v " + path + ".");
+        source =
+          source.slice(0, patch.start) + patch.value + source.slice(patch.end);
+        end = patch.start;
+      }
+      d.files[path] = source;
+    }
   } else if (o.type === "files" && o.files && a.kind === "Aplikace") {
     if (!Object.keys(o.files).length || (!old && !o.files["index.html"]))
       throw Error("Chybí index.html");

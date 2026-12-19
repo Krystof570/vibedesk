@@ -1,3 +1,6 @@
+export const modelCooldownKey = (provider: string, model: string) =>
+  "model:" + provider + ":" + model;
+
 export function cooldownDeadline(provider: string, fallback: number) {
   try {
     const stored = Number(
