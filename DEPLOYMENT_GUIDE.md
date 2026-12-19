@@ -2,7 +2,7 @@
 
 ## Windows bez hostingu
 
-1. Přihlas se na GitHubu, otevři větev `release/v1.3.2-rc` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj [Node.js 24 LTS](https://nodejs.org/) včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`.
+1. Přihlas se na GitHubu, otevři větev `release/v1.4-professional` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj Node.js 24 LTS včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`. [Node.js](https://nodejs.org/)
 2. Dvakrát klikni na **Spustit-VibeDesk.cmd**. První spuštění potřebuje internet pro instalaci uzamčených závislostí a sestavení. Po hlášení `Ready` otevři `http://127.0.0.1:3000/`. S Windows konzolí pracuj jako běžný uživatel. Pro ukončení stiskni Ctrl+C v okně spouštěče.
 3. Dokumenty a editory fungují ihned. Pro AI otevři vytvořený `.env.local` v Poznámkovém bloku. Nastav vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků a `OPENROUTER_API_KEY`. `DESK_ORIGIN` ponech prázdný. Ulož, restartuj VibeDesk a přihlas se. FREE ONLY je výchozí. Složka zůstává připravená na další spuštění.
 4. Při obsazeném portu nejdřív zkus otevřít původní adresu, protože tam může běžet stejný VibeDesk. Jestli port používá jiný program, uvolni ho. Pokud potřebuješ jiný port, otevři Příkazový řádek ve složce VibeDesku, spusť `set VIBEDESK_PORT=3001` a pak `Spustit-VibeDesk.cmd`. Každá kombinace adresy, portu a profilu má vlastní projekty. K přechodu použij zálohu.
@@ -46,6 +46,8 @@ Zdroje ověřené 19. prosince 2026. [Vercel Hobby](https://vercel.com/docs/plan
 Na samostatném stroji spusť Node 24, `npm ci` a `npm run build`. V produkci ponech Node za HTTPS reverzní proxy. Na proxy zakaž ukládání a buffering pro SSE, nastav timeout v souladu s aplikací, uzamkni přístup a použij nezávislé omezení požadavků na přihlášení a API. Nastav přesnou URL v DESK_ORIGIN, silné DESK_PASSWORD a serverové klíče mimo repo. Podívej se na status a TESTING.md. Vercel potřebuje import soukromého repozitáře, Next.js preset, Node 24, správné proměnné a Deployment Protection pro zamýšlený typ domény. Otestuj dostupnost i z odhlášeného profilu. Ověř nastavení účtování a ochranu projektu přímo v účtu.
 
 Serverové proměnné se nikdy nedávají do NEXT_PUBLIC. Server neukládá soubory uživatele. Místní data a zálohy spravuje profil prohlížeče. Přenos mezi počítači používá JSON zálohu nebo export jednoho projektu. ZIP zdrojů a Git bundle slouží k obnově kódu.
+
+Na každé instalaci lze v Nastavení zobrazit verzi balíku. Nasazení může nastavit `VIBEDESK_RELEASE` na identifikátor sestaveného Git commitu. Pro samostatný přenos volitelných hodnot náhledu použij export generované aplikace. Záloha pracovního prostoru obsahuje zdrojové soubory, chaty, dokumenty a další položky hlavního editoru.
 
 ## Obnovení Git a připojení repozitáře
 

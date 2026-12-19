@@ -1,5 +1,13 @@
 # Otevřené problémy
 
+## Aktuální stav v 1.4.0-rc.1
+
+- V katalogu může být bezplatný model, který je v okamžiku požadavku nedostupný. Router využívá pozorovanou historii, čekání serveru a kompatibilitu. Výsledky několika živých požadavků nepředstavují záruku budoucí dostupnosti nebo kvality kódu.
+- Funkční kontrola náhledu porovnává text nebo hodnotu jednoho prvku po volitelném kliknutí. Neslouží jako úplná regresní sada nebo bezpečnostní audit generované aplikace. Při syntaktické či sestavovací chybě může zobrazit předchozí náhled. Běhové výjimky vyžadují kontrolu konzole a případnou obnovu zdroje.
+- Hodnoty izolovaného náhledu mají po zapnutí limit 64 položek a 64 000 serializovaných bajtů. Zůstávají v profilu prohlížeče. Záloha pracovního prostoru přenáší zdrojový kód. Data generované aplikace lze přenést jejím vlastním exportem, pokud ho nabízí.
+- Místní historie pracovního prostoru se stále ukládá ve snímcích IndexedDB. Rozdělení do menších záznamů vyžaduje migraci a test obnovy. Pro běh agenta je potřeba otevřená karta.
+- Živý zápis z aplikace do GitHubu, praktický start na Windows 10 a 11 a lokální model Ollama čekají na ověření v cílovém prostředí.
+
 ## Aktuální stav v 1.3.2-rc.1
 
 - Dočasný limit 429 se ukládá pro daného poskytovatele v místním profilu. Jiný profil a zařízení mají vlastní stav. Zbývající kvóta se uvádí, když ji poskytovatel pošle. Výpadek nebo vyčerpání kvóty vyžaduje rozhodnutí uživatele o dalším pokusu nebo modelu.

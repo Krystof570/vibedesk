@@ -1,5 +1,21 @@
 # Ověření
 
+## VibeDesk 1.4
+
+Úplný přehled výsledků a scénářů je v [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).
+
+- `npm run test` kontroluje skutečný rozsah ukotvené náhrady, cílový soubor, revizi, atomické změny a omezená data náhledu.
+- `npx playwright test professional.spec.ts pro.spec.ts release.spec.ts github.spec.ts reliability.spec.ts` ověří mimo jiné deset potvrzených přesných náhrad bez AI, náhradní model po 503 a 429, kontrolu DOM, obnovu hodnot po restartu a izolaci od profilu prohlížeče.
+- Pro desetiminutovou zkoušku spusť čistý sestavený server na `127.0.0.1:3044` a v druhém terminálu `SOAK_SECONDS=600 node checks/release-soak.mjs`. Zkouška přerušuje stream reloadem, sleduje počet AI požadavků a otestuje pokračování a kliknutí ve výsledku.
+- Ve zkoušce živých přesných úprav odešli pro bezplatný model tři krátké syntetické výběry jako HTML, CSS a JavaScript. Ověř celý výstup proti očekávanému zdroji, především id, revizi, soubor a nezměněný okolní text. Při výpadku zapiš skutečný HTTP stav a ukonči daný běh. Simulované chyby a živé výsledky zapisuj odděleně.
+
+Pro opakování tří syntetických scénářů pro dostupné bezplatné modely Nemotron spusť vlastní přihlášený VibeDesk na loopbacku. Potom v kořeni projektu použij následující příkazy. Pokud server běží na jiném lokálním portu, nastav `VIBEDESK_TEST_SITE`.
+
+```sh
+npx --no-install esbuild checks/live-edits.ts --bundle --platform=node --format=esm --outfile=test-results/live-edits.mjs
+node --env-file=.env.local test-results/live-edits.mjs
+```
+
 Na čisté kopii s Node 24 spusť v kořeni projektu
 
 ```sh

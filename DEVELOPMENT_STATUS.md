@@ -1,3 +1,9 @@
+# VibeDesk 1.4.0-rc.1 • release/v1.4-professional
+
+Aktualizace navazuje na ověřený `f51bf9b`. Rozsah přesných úprav, routeru, testů, izolovaného ukládání náhledu a soukromého vydání shrnuje [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).
+
+Čistá instalace, lint, typecheck a build prošly. Vitest **47/47**, Playwright **43/43** a audit produkčních závislostí s výsledkem 0. Dvě desetiminutové zkoušky prošly bez vyskakovacích dialogů a duplicitních AI požadavků. Živý bezplatný model vytvořil funkční třísouborový rozpočet, šest živých editací mělo výsledek 5/6 a deset místních přesných náhrad prošlo 10/10.
+
 # VibeDesk 1.3.2-rc.1 • release/v1.3.2-rc
 
 Kandidát navazuje na `c0733c3` ve větvi `release/stability`. Opravuje přenos `Retry-After` během SSE, rozpoznání strukturovaného výpadku, obnovení rozpracovaného výstupu, návrat po vypršení připojení GitHubu a start na Windows. Souhrn testů, přesný postup spuštění a integrační plán jsou v [RELEASE_CANDIDATE_REPORT.md](RELEASE_CANDIDATE_REPORT.md).

@@ -1,4 +1,4 @@
-# VibeDesk 1.3.2 Release Candidate
+# VibeDesk 1.4 Professional · kandidát vydání
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 
@@ -9,11 +9,18 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v1.3.2-rc https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v1.4-professional https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou v [RELEASE_CANDIDATE_REPORT.md](RELEASE_CANDIDATE_REPORT.md).
+Rozsah a výsledky ověření jsou ve [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).
+
+## Přesná úprava a kontrola aplikace
+
+1. V editoru označ příslušný text a klikni na **Připojit výběr**. Pro jednoznačný text v celém souboru můžeš použít **Do kontextu**. V režimu EDIT napiš třeba `Změň text „Partka (Kč)“ na „Částka (Kč)“.`. VibeDesk připraví místní návrh bez požadavku na AI. V **Zkontrolovat změnu** ho porovnej a pak zvol **Přijmout**.
+2. Pro změnu ve více souborech připoj všechny dotčené soubory téže aplikace. U cílených náhrad se kontroluje revize a každý původní úryvek. Změny můžeš přijmout jako jeden celek a vrátit jedním krokem v editoru.
+3. V **Náhled → Kontrola náhledu** zadej selektor cíle, třeba `#soucet`, a očekávaný výsledek, třeba `20 Kč`. Volitelně zadej selektor prvku, na který se klikne před porovnáním. Po opravě lze stejnou kontrolu zopakovat.
+4. Pro zachování lokálních hodnot zapni **Ukládat data náhledu** v konkrétní aplikaci. Úložiště je oddělené podle projektu a aplikace. **Vymazat data náhledu** odstraní jen tyto hodnoty. Pro přenos na jiné zařízení použij export přímo z generované aplikace.
 
 V adresáři projektu spusť
 

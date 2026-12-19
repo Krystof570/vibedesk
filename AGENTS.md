@@ -17,4 +17,5 @@
 
 - Pro běh agenta drž souhlas konkrétního projektu, úkolu a poskytovatele v paměti běžící karty. Ukládej potvrzené kroky, revize, limity a podklady. Externí zápisy jdou přes stávající schvalovací panel.
 - Kompilační worker smí číst jen přidělený zdrojový objekt. Spouštění výsledku patří do rámce bez allow-same-origin. Nové externí importy podrob samostatnému posouzení.
-- Kandidát 1.3.2 navazuje na `release/stability` a ukládá se do `release/v1.3.2-rc`. UI a UX má samostatnou větev `claude/ui-ux`. Nedávej do commitu ani archivu `.env.local` nebo profil uživatele. Stav ověření uváděj v DEVELOPMENT_STATUS.md.
+- Kandidát 1.4 navazuje na `release/v1.3.2-rc` ve větvi `release/v1.4-professional`. UI a UX má samostatnou větev `claude/ui-ux`. Nedávej do commitu ani archivu `.env.local` nebo profil uživatele. Stav ověření uváděj v DEVELOPMENT_STATUS.md.
+- Úložiště náhledu drž oddělené podle aplikace a projektu a omez velikost. Předávej jen hodnoty daného náhledu přes kontrolovanou zprávu. Zachovej `sandbox="allow-scripts"` a prověř izolaci při každé změně náhledu.

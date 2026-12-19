@@ -1,5 +1,9 @@
 # Zabezpečení a hranice důvěry
 
+V 1.4 může uživatel zapnout ukládání hodnot pro jeden izolovaný náhled. Náhled má `sandbox="allow-scripts"` a vlastní omezenou mapu. Při startu obdrží pouze hodnoty svého projektu a aplikace. Změny rodič přijme z odpovídajícího okna s neprůhledným původem a identifikátorem konkrétního rámce. Rodič sám určuje klíč úložiště, ověřuje formát a odmítá více než 64 položek nebo 64 000 serializovaných bajtů. Volitelné údaje lze vymazat přímo v náhledu. JavaScript aplikace má přístup ke svým hodnotám, proto do nich neukládej tajemství hlavního pracovního prostoru.
+
+Funkční kontrola předává selektor, případné jedno kliknutí a očekávaný text. Příjemce zpracuje pouze tyto hodnoty v rámci. Výsledek vychází z DOM nedůvěryhodné aplikace. Pro bezpečnost, správnost více scénářů nebo nezávislé ověření použij vnější testovací nástroj. Kompilace a vykonání kódu zůstávají v prohlížeči.
+
 VibeDesk je pro jeden důvěryhodný účet a vlastní profil prohlížeče. Přihlášení chrání serverové služby. IndexedDB, historie i zálohy jsou nešifrované. Osoba s přístupem k profilu může data číst i bez přihlášení. Na sdíleném zařízení použij oddělený profil, šifrování disku a uzamykání systému.
 
 - Všechny klíče patří do serverového prostředí. Pro externí služby je potřeba DESK_PASSWORD o alespoň 16 znacích. Použij náhodné heslo a HTTPS. Podpis cookie používá HMAC, platnost osm hodin, HttpOnly, SameSite Strict a Secure při nastaveném HTTPS původu. Odhlášení maže místní cookie. Změna hesla zneplatní staré podpisy.

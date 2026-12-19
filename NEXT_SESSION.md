@@ -1,3 +1,7 @@
+# Navázání po VibeDesk 1.4.0-rc.1
+
+Vývoj pokračuje v `release/v1.4-professional`. Ověřená výchozí větev byla `release/v1.3.2-rc` v revizi `f51bf9b`. Rozsah, případné hranice připravenosti a návod k ověření jsou ve [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md). Před integrací práce z `claude/ui-ux` porovnej změny v `app/page.tsx`, v dialogu a ve vykreslování náhledu. Použij samostatnou integrační větev.
+
 # Navázání po VibeDesk 1.3.2-rc.1
 
 Aktuální kandidát je na větvi `release/v1.3.2-rc`. Začni [reportem kandidáta](RELEASE_CANDIDATE_REPORT.md). Před finálním předáním zbývá průchod na skutečných Windows a případný živý zápis z aplikace v určeném testovacím repozitáři. Integraci změn z `claude/ui-ux` připrav v samostatné integrační větvi podle reportu.

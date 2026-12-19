@@ -10,6 +10,7 @@ const read = (k) =>
   fs
     .readFileSync(new URL("./fixtures/" + k + ".txt", import.meta.url), "utf8")
     .trim();
+const target = process.env.STREAM_TEST_SITE || "http://127.0.0.1:3044";
 try {
   for (const k of ["ultra", "chap", "finalapp"]) {
     const p = await br.newPage({ viewport: { width: 1600, height: 950 } });
@@ -17,6 +18,12 @@ try {
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("dialog", (d) => d.accept());
+    const approval = p.getByRole("dialog", { name: "Odeslat zadání k AI" });
+    await p.addLocatorHandler(approval, () =>
+      approval
+        .getByRole("button", { name: "Odeslat k AI", exact: true })
+        .click(),
+    );
     const click = (s) => p.getByText(s, { exact: true }).first().click();
     const shot = async (n) => {
       await p.waitForTimeout(390);
@@ -50,7 +57,7 @@ try {
           "\n\ndata: [DONE]\n\n",
       });
     });
-    await p.goto("http://127.0.0.1:3044");
+    await p.goto(target);
     const send = async (msg) => {
       await p.locator(".box textarea").fill(msg);
       await p.getByTitle("Odeslat", { exact: true }).click();

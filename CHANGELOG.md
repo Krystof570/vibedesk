@@ -1,3 +1,10 @@
+# Verze 1.4.0-rc.1
+
+- Přesná místní náhrada potvrzená v diffu, ukotvení náhrad ve výběru a atomické úpravy více připojených souborů. Formátové chyby mají popis a cílený opravný pokyn.
+- Router zohledňuje míru platných návrhů, latenci, typ úkolu, strukturované výstupy a dočasnou nedostupnost modelu nebo poskytovatele.
+- Izolovaný náhled umí volitelné ukládání hodnot pro konkrétní aplikaci, vymazání uložených dat, kontrolu textu po kliknutí a zobrazení předchozího funkčního sestavení při syntaktické chybě.
+- Potvrzení, vstupní dialogy a návrat fokusu jsou součástí VibeDesku. Editor má lokální záložky souborů a panely lze měnit i pomocí klávesnice.
+
 # Verze 1.3.2-rc.1
 
 - Zpráva 429 v SSE přenáší dobu čekání. Stránka ji drží i po reloadu. Dočasný výpadek modelu se rozpozná také ve strukturovaných metadatech. Opakovaná chyba před prvním znakem ponechá poslední rozpracovanou odpověď.
