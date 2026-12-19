@@ -1,5 +1,5 @@
 import { events, media, ResponseError, readJson } from "../../transport";
-import { providerStatus, unavailableModel } from "./provider-failure";
+import { streamProviderFailure } from "./provider-failure";
 
 export function relay(
   upstream: Promise<Response>,
@@ -34,11 +34,12 @@ export function relay(
           try {
             await readJson(response, "VibeDesk", true);
           } catch (e) {
+            const wait = e instanceof ResponseError ? e.retryAfter : 0;
             send({
               error: {
                 message: e instanceof Error ? e.message : "Chyba služby.",
                 status: response.status,
-                retryAfter: response.headers.get("retry-after"),
+                ...(wait ? { retryAfter: String(Math.ceil(wait / 1000)) } : {}),
               },
             });
           }
@@ -50,24 +51,7 @@ export function relay(
         if (remaining) send({ remaining });
         for await (const event of events(response.body)) {
           if (event.error) {
-            const status = providerStatus(
-              Number(event.error.code),
-              event.error,
-            );
-            send({
-              error: {
-                status:
-                  Number.isInteger(status) && status >= 400 && status <= 599
-                    ? status
-                    : 502,
-                message:
-                  status === 503
-                    ? unavailableModel
-                    : status === 429
-                      ? "Poskytovatel omezil počet požadavků (429). Pokračuj později."
-                      : "Poskytovatel přerušil generování. Zkontroluj dostupnost modelu.",
-              },
-            });
+            send({ error: streamProviderFailure(response, event.error) });
             return;
           }
           const choice = event.choices?.[0];

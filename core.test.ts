@@ -910,3 +910,68 @@ test("an upstream degradation inside SSE keeps the delivered content and hides p
   expect(body).not.toContain("internal-provider-trace");
   expect(body).not.toContain("[DONE]");
 });
+
+test("OpenRouter recognizes a structured upstream degradation in an HTTP failure", async () => {
+  const { providerFailure } = await import("./app/api/provider-failure");
+  const response = Response.json(
+    {
+      error: {
+        metadata: {
+          raw: { detail: { message: "DEGRADED function cannot be invoked" } },
+        },
+      },
+    },
+    { status: 400 },
+  );
+  expect((await providerFailure(response, "OpenRouter")).status).toBe(503);
+});
+
+test.each([
+  {
+    headers: { "Retry-After": "45" },
+    metadata: { headers: { "retry-after": "5" } },
+    seconds: "45",
+  },
+  {
+    headers: {},
+    metadata: {
+      headers: { "Retry-After": "35", authorization: "private-upstream-value" },
+    },
+    seconds: "35",
+  },
+  { headers: {}, metadata: { retry_after: 25 }, seconds: "25" },
+])(
+  "SSE rate limit keeps the requested cooldown ($seconds s)",
+  async ({ headers, metadata, seconds }) => {
+    const { relay } = await import("./app/api/relay");
+    const controller = new AbortController();
+    const upstream = new Response(
+      'data: {"choices":[{"delta":{"content":"První soubor"}}]}\n\n' +
+        "data: " +
+        JSON.stringify({
+          error: { code: 429, message: "private-upstream-value", metadata },
+        }) +
+        "\n\n",
+      {
+        headers: {
+          "Content-Type": "text/event-stream",
+          ...(headers["Retry-After"]
+            ? { "Retry-After": headers["Retry-After"] }
+            : {}),
+        },
+      },
+    );
+    const response = relay(
+      Promise.resolve(upstream),
+      controller,
+      controller.signal,
+    );
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).toContain("První soubor");
+    expect(body).toContain('"status":429');
+    expect(body).toContain('"retryAfter":"' + seconds + '"');
+    expect(body).not.toContain("private-upstream-value");
+    expect(body).not.toContain("[DONE]");
+  },
+);

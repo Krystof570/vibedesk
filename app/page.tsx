@@ -1,5 +1,6 @@
 "use client";
 import { finishError, parseProposal, completedPrefix } from "../generation";
+import { cooldownDeadline, rememberCooldown } from "./chat-cooldown";
 import { events, ResponseError, retryDelay } from "../transport";
 import { useId, useEffect, useRef, useState, type ReactNode } from "react";
 import Dexie from "dexie";
@@ -944,7 +945,9 @@ function Desk({
       return;
     }
     const wait = Math.ceil(
-      ((cooldown.current[provider] ?? 0) - Date.now()) / 1000,
+      (cooldownDeadline(provider, cooldown.current[provider] ?? 0) -
+        Date.now()) /
+        1000,
     );
     if (wait > 0) {
       Z(
@@ -997,7 +1000,11 @@ function Desk({
             error.status === 429 &&
             error.retryAfter
           )
-            cooldown.current[provider] = Date.now() + error.retryAfter;
+            cooldown.current[provider] = rememberCooldown(
+              provider,
+              cooldown.current[provider] ?? 0,
+              error.retryAfter,
+            );
           Z(
             error instanceof Error
               ? error.message
@@ -1353,7 +1360,11 @@ function Desk({
             : "Chyba při generování.";
       const status = e instanceof ResponseError ? e.status : undefined;
       if (status === 429 && e instanceof ResponseError && e.retryAfter)
-        cooldown.current[provider] = Date.now() + e.retryAfter;
+        cooldown.current[provider] = rememberCooldown(
+          provider,
+          cooldown.current[provider] ?? 0,
+          e.retryAfter,
+        );
       if (job)
         record(
           job,
@@ -1388,6 +1399,7 @@ function Desk({
         elapsed() +
         " • " +
         [finish, native].filter(Boolean).join(" / ");
+      if (!result && recover) partial.text = recover.text;
       checkpoint();
       Z("");
       if (run && !run.pending && execution.current === run)

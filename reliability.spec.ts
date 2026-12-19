@@ -323,3 +323,76 @@ test("repeated import errors share one non-blocking notice", async ({
     0,
   );
 });
+
+test("SSE cooldown survives reload without losing the partial answer or sending a paid request", async ({
+  page,
+}) => {
+  const start = new Date();
+  await page.clock.setFixedTime(start);
+  let requests = 0;
+  await page.route("**/api", (route) => {
+    const { action, paid, messages } = route.request().postDataJSON();
+    if (action !== "chat")
+      return route.fulfill({ json: { auth: true, ai: true } });
+    requests++;
+    expect(paid).toBe(false);
+    expect(messages.at(-1).content).toContain("Připrav projekt");
+    if (requests === 2)
+      return route.fulfill({
+        status: 503,
+        json: { error: "Model je stále nedostupný." },
+      });
+    const events =
+      requests === 1
+        ? [
+            { choices: [{ delta: { content: "Rozpracovaný soubor." } }] },
+            {
+              error: {
+                status: 429,
+                message: "Model dočasně omezený (429).",
+                retryAfter: "30",
+              },
+            },
+          ]
+        : [
+            {
+              choices: [
+                {
+                  delta: { content: "Pokračování hotovo." },
+                  finish_reason: "stop",
+                },
+              ],
+            },
+          ];
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body:
+        events
+          .map((event) => "data: " + JSON.stringify(event) + "\n\n")
+          .join("") + (requests === 1 ? "" : "data: [DONE]\n\n"),
+    });
+  });
+  await page.goto("/");
+  await page.locator(".box textarea").fill("Připrav projekt");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(page.getByText(/Model dočasně omezený/)).toBeVisible();
+  await saved(page);
+  await page.reload();
+  await expect(page.locator(".result pre")).toContainText(
+    "Rozpracovaný soubor.",
+  );
+  await page.getByText("Pokračovat v generování", { exact: true }).click();
+  await expect(page.getByText(/Zkus pokračovat za 30 s/)).toBeVisible();
+  expect(requests).toBe(1);
+  await page.clock.setFixedTime(new Date(start.getTime() + 31000));
+  await page.getByText("Zkusit znovu", { exact: true }).click();
+  await expect(page.getByText(/Model je stále nedostupný/)).toBeVisible();
+  await expect(page.locator(".result pre").last()).toContainText(
+    "Rozpracovaný soubor.",
+  );
+  await page.getByText("Pokračovat v generování", { exact: true }).click();
+  await expect(
+    page.getByText("Pokračování hotovo.", { exact: true }),
+  ).toBeVisible();
+  expect(requests).toBe(3);
+});
