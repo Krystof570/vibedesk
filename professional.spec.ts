@@ -142,6 +142,14 @@ render();
     "sandbox",
     "allow-scripts",
   );
+  const clear = page.getByText("Vymazat data náhledu", { exact: true });
+  await clear.click();
+  await expect(
+    page.getByRole("dialog", { name: "Vymazat data náhledu" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(clear).toBeFocused();
+  await expect(frame.locator("#sum")).toHaveText("10");
   await click(page, "Vymazat data náhledu");
   await page
     .getByRole("dialog", { name: "Vymazat data náhledu" })

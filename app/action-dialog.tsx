@@ -28,8 +28,13 @@ export function ActionDialogs({ children }: { children: ReactNode }) {
   const resolver = useRef<((value: string | null) => void) | undefined>(
     undefined,
   );
+  const opener = useRef<HTMLElement | undefined>(undefined);
   const ask = useCallback<Ask>((question) => {
     if (resolver.current) return Promise.resolve(null);
+    opener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : undefined;
     return new Promise((resolve) => {
       resolver.current = resolve;
       setQuestion(question);
@@ -37,9 +42,14 @@ export function ActionDialogs({ children }: { children: ReactNode }) {
   }, []);
   const answer = (value: string | null) => {
     const resolve = resolver.current;
+    const previous = opener.current;
     resolver.current = undefined;
     setQuestion(undefined);
     resolve?.(value);
+    requestAnimationFrame(() => {
+      if (!resolver.current && previous?.isConnected)
+        previous.focus({ preventScroll: true });
+    });
   };
   useEffect(
     () => () => {
@@ -83,6 +93,7 @@ function ActionPanel({
       aria-labelledby={label}
       onCancel={(event) => {
         event.preventDefault();
+        dialog.current?.close();
         answer(null);
       }}
     >

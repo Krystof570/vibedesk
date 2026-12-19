@@ -185,7 +185,12 @@ test("Business Workspace: chapters, expenses, visual edit, diagnostics, recovery
     .getByRole("dialog", { name: "Název bodu" })
     .getByRole("button", { name: "Vytvořit", exact: true })
     .click();
-  await expect(p.getByRole("dialog", { name: "Body obnovy" }).locator("summary").filter({ hasText: "Ruční záloha" })).toBeVisible();
+  await expect(
+    p
+      .getByRole("dialog", { name: "Body obnovy" })
+      .locator("summary")
+      .filter({ hasText: "Ruční záloha" }),
+  ).toBeVisible();
   await p.keyboard.press("Escape");
   await go("Náhled");
   const f = p.frameLocator("iframe");
@@ -395,6 +400,8 @@ test("rich draft survives reload without overwriting the Markdown source", async
 test("autonomous job checkpoints safe local writes, stops on quota and resumes the remaining step", async ({
   page: p,
 }) => {
+  const start = new Date();
+  await p.clock.setFixedTime(start);
   await setup(p);
   let planning = 0;
   let edits = 0;
@@ -456,6 +463,14 @@ test("autonomous job checkpoints safe local writes, stops on quota and resumes t
   await expect(p.getByRole("dialog")).toContainText(
     "Čeká na dostupnost poskytovatele",
   );
+  await click(p, "Pokračovat v úkolu");
+  await expect(p.getByText(/Zkus pokračovat za 60 s/)).toBeVisible();
+  expect(edits).toBe(2);
+  await p.clock.setFixedTime(new Date(start.getTime() + 61000));
+  await p
+    .getByRole("button", { name: /Agent Studio/ })
+    .first()
+    .click();
   await click(p, "Pokračovat v úkolu");
   await expect(p.locator(".assistant").last()).toContainText(
     "Zkontroluj rozpočet",
