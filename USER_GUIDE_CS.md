@@ -1,0 +1,28 @@
+# VibeDesk 1.3 pro tátu
+
+**Vítej ve VibeDesku. Tvoje vlastní AI pracovní prostředí. Vytvořeno pro tebe. Veselé Vánoce!**
+
+Dvakrát klikni na **Spustit-VibeDesk.cmd** a po spuštění otevři http://127.0.0.1:3000/. Instalaci a klíče popisuje [návod k provozu](DEPLOYMENT_GUIDE.md).
+
+## Vyzkoušej si pracovní prostor
+
+- Otevři **Začínáme → Vyzkoušet ukázkový projekt**. Business Workspace obsahuje fiktivní podnikatelský plán, rozpočet, graf, prezentaci i jednoduchou aplikaci Výdaje.
+- Založ vlastní projekt přes **Projekty → Nový projekt**. Pomocí Ctrl+K můžeš vyhledávat soubory, chaty a příkazy.
+- V **Nástroje Pro → Poskytovatelé AI** otestuj klíč a vyber službu. **FREE ONLY** filtruje modely s ověřenou nulovou cenou. V okně modelů si můžeš vybrat model nebo účel. Při výpadku otevři v chatu **Najít alternativu zdarma**. Přenos k dalším připojeným službám si zapni ve výběru modelů a potvrď volbu.
+- V **Kontextu** vidíš připojené úryvky a historii, která se odešle. Podklady můžeš odebrat. Rozpočet historie zkracuje odesílané zprávy. Původní chat zůstává uložený.
+
+## Dokument a aplikace
+
+Otevři dokument a myší nebo klávesnicí označ text uvnitř editoru. Vyber **Zkrátit**, **Opravit** nebo jinou akci, zkontroluj zadání v chatu a odešli ho. V návrhu uvidíš rozdíl. **Přijmout** uloží změnu do vybrané části, **Odmítnout** ji zahodí. Bod obnovy vznikne před přijetím. Vizuální úpravy dokumentu ukládají koncept, který pro export převeď do Markdownu.
+
+Pro aplikaci zkus v režimu EDIT zadat „Vytvoř evidenci výdajů z index.html, style.css a script.js.“ Přijmi zkontrolovaný návrh a otevři **Náhled**. Pro změnu části vzhledu použij **Vybrat prvek**, najeď na něj a klikni. Doplň pokyn v chatu a prohlédni diff před přijetím. Běhové a syntaktické potíže jsou v **Problémy**. U opravy zkontroluj, že funguje původní scénář. Ukázkové soubory TypeScriptu a Reactu můžeš sestavit uvnitř prohlížeče s lokálními importy a vestavěným Reactem. Balíčky a backend otevři v samostatném vývojovém prostředí.
+
+## Agent a obnovení
+
+Otevři **Agent Studio → Pravidla běhu**. Pokud chceš automaticky pokračovat, zapni přepínač a případně povol ověřené místní úpravy. Vyber **AGENT**, zadej úkol a potvrď rozsah odeslaných dat. Před uložením agent kontroluje návrh a revizi. Vyčerpání kvóty nebo neúspěšná kontrola práci pozastaví. Po návratu otevři úkol ve frontě a zvol **Pokračovat v úkolu**. Změny na GitHubu dál vyžadují kontrolu a samostatné schválení.
+
+## Soubory a zálohy
+
+- DOCX, Markdown, TXT, CSV, XLSX, PPTX a ZIP přidáš přes sponku. PDF se načítá jako text. Prezentaci otevřeš přes **Snímky** a vyexportuješ do PPTX. U složité sazby a médií zkontroluj výsledek v cílovém editoru.
+- Pro soukromé uložení položky otevři GitHub, připoj omezený token a v EDIT napiš „Ulož to na GitHub do vlastník/repozitář.“ Ověř cíl, soubory a rozdíly. Schválený zápis vytvoří novou větev.
+- Pro přenos na jiný počítač otevři **Nastavení → Stáhnout zálohu**. JSON schovej soukromě. V novém profilu ji načti přes **Obnovit zálohu**. Jednotlivý projekt přenes přes **Projekty**.

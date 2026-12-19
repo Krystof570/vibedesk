@@ -1,0 +1,868 @@
+import { test, expect, vi, afterEach } from "vitest";
+import { engine } from "./formula";
+import { create, free, propose, safePath, sensitive, backup } from "./core";
+import { NextRequest } from "next/server";
+import { POST } from "./app/api/route";
+test("formulas, dependencies and cycles", () => {
+  const rows = [
+    ["2", "4"],
+    ["=SUM(A1:B1)", '=IF(A2>4,"ok","no")'],
+    ["=AVERAGE(A1:B1)", "=COUNT(A1:B1)"],
+    ["=MIN(A1:B1)", "=MAX(A1:B1)"],
+    ["=A5", "=alert(1)"],
+  ];
+  const calc = engine(rows);
+  expect(["A2", "B2", "A3", "B3", "A4", "B4", "A5", "B5"].map(calc)).toEqual([
+    6,
+    "ok",
+    3,
+    2,
+    2,
+    4,
+    "#CHYBA",
+    "#CHYBA",
+  ]);
+  rows[0][0] = "5";
+  expect(engine(rows)("A2")).toBe(9);
+});
+test("conservative prices", () => {
+  expect(free({ prompt: "0", completion: "0" })).toBe(true);
+  for (const v of [
+    { prompt: "0" },
+    { prompt: 0, completion: 0, request: "0.03" },
+    { prompt: "", completion: 0 },
+  ])
+    expect(free(v)).toBe(false);
+});
+test("revision and targeted operation", () => {
+  const a = create("Dokumenty", "Můj");
+  a.data.text = "kapitola A a B";
+  const o = { id: a.id, rev: 0, type: "replace", before: "A", value: "C" };
+  expect(propose(o, [a]).data.text).toBe("kapitola C a B");
+  expect(a.data.text).toContain("A");
+  for (const v of [
+    { rev: 1 },
+    { type: "exec" },
+    { id: "other" },
+    { before: "z" },
+  ])
+    expect(() => propose({ ...o, ...v }, [a])).toThrow();
+});
+test("files and backup", () => {
+  for (const p of [".env", "../x", "x/.git/config", "key.pem", "__proto__"])
+    expect(safePath(p)).toBe(false);
+  expect(sensitive("github_pat_abc")).toBe(true);
+  expect(backup.safeParse({ version: 2 }).success).toBe(false);
+});
+test("AI data and chart", () => {
+  const a = propose(
+    { type: "cells", id: "new", rev: 0, cells: { A1: "3", A2: "=A1+1" } },
+    [],
+  );
+  expect(engine(a.data.sheets.List1)("A2")).toBe(4);
+  expect(
+    propose(
+      {
+        id: "new",
+        rev: 0,
+        type: "chart",
+        graph: {
+          source: a.id,
+          sheet: "List1",
+          range: "A1:B3",
+          type: "line",
+          legend: true,
+          x: "",
+          y: "",
+          color: "#1144ee",
+        },
+      },
+      [a],
+    ).kind,
+  ).toBe("Grafy");
+});
+const origin = "http://localhost:3000";
+function call(data: object, cookie = "", site = origin) {
+  const body = JSON.stringify(data);
+  return POST(
+    new NextRequest(origin + "/api", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: site,
+        "content-length": String(body.length),
+        "content-type": "application/json",
+        cookie,
+      },
+      body,
+    }),
+  );
+}
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+async function login() {
+  vi.stubEnv("DESK_PASSWORD", "long-test-only-password");
+  vi.stubEnv("DESK_ORIGIN", "");
+  vi.stubEnv("GITHUB_DESK_TOKEN", "mockGithub");
+  vi.stubEnv("OPENROUTER_API_KEY", "mockRouter");
+  const r = await call({
+    action: "login",
+    password: "long-test-only-password",
+  });
+  return r.headers.get("set-cookie")!.split(";")[0];
+}
+test("authentication, origin, price check before upstream", async () => {
+  const cookie = await login(),
+    fetcher = vi.fn(async () =>
+      Response.json({
+        data: [{ id: "p", pricing: { prompt: "2", completion: "1" } }],
+      }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const b = {
+    action: "chat",
+    model: "p",
+    paid: false,
+    messages: [{ role: "user", content: "hi" }],
+  };
+  expect((await call(b)).status).toBe(401);
+  expect((await call(b, cookie, "https://other.invalid")).status).toBe(403);
+  expect((await call(b, cookie)).status).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+test("GitHub mock creates commit, new ref and PR only after approval", async () => {
+  const cookie = await login(),
+    sha = "a".repeat(40),
+    calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    calls.push(String(init.method) + " " + url);
+    return Response.json({
+      sha,
+      private: true,
+      commit: { tree: { sha } },
+      html_url: "https://github.com/test",
+    });
+  });
+  const b = {
+    action: "publish",
+    repo: "test/repo",
+    branch: "main",
+    title: "add",
+    changes: { "index.html": "hi" },
+    sha,
+    pr: true,
+    expectedPrivate: true,
+  };
+  expect((await call(b, cookie)).ok).toBe(false);
+  expect(calls).toHaveLength(0);
+  expect((await call({ ...b, approved: true }, cookie)).ok).toBe(true);
+  expect(calls.map((s) => s.split("/").pop())).toEqual([
+    "repo",
+    "main",
+    "trees",
+    "commits",
+    "refs",
+    "pulls",
+  ]);
+  expect(calls.some((s) => s.startsWith("PATCH"))).toBe(false);
+});
+test("free chat sends zero caps and propagates rate limit", async () => {
+  const cookie = await login();
+  const mock = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/models"))
+      return Response.json({
+        data: [
+          { id: "openrouter/free", pricing: { prompt: "0", completion: "0" } },
+        ],
+      });
+    const payload = JSON.parse(String(init.body));
+    expect(payload.provider.max_price).toEqual({
+      prompt: 0,
+      completion: 0,
+      request: 0,
+    });
+    expect(String(init.body)).not.toContain("mockRouter");
+    return new Response(null, { status: 429 });
+  });
+  vi.stubGlobal("fetch", mock);
+  const r = await call(
+    {
+      action: "chat",
+      messages: [{ role: "user", content: "Zpráva" }],
+      paid: false,
+      model: "openrouter/free",
+    },
+    cookie,
+  );
+  expect(r.status).toBe(429);
+  expect(mock).toHaveBeenCalledTimes(2);
+});
+test("GitHub mock loads repo, tree and text, rejects binary", async () => {
+  const cookie = await login(),
+    sha = "1".repeat(40);
+  vi.stubGlobal("fetch", async (url: string) =>
+    Response.json(
+      url.includes("user/repos")
+        ? [{ full_name: "a/b" }]
+        : url.includes("/trees/")
+          ? { tree: [{ path: "text.txt", sha }] }
+          : {
+              content: Buffer.from(url.endsWith(sha) ? "Ahoj" : "\0").toString(
+                "base64",
+              ),
+            },
+    ),
+  );
+  expect(await (await call({ action: "repos" }, cookie)).json()).toEqual([
+    "a/b",
+  ]);
+  expect(
+    (
+      await (
+        await call({ action: "tree", repo: "a/b", branch: "main" }, cookie)
+      ).json()
+    ).tree[0].sha,
+  ).toBe(sha);
+  expect(
+    await (await call({ action: "blob", repo: "a/b", sha }, cookie)).json(),
+  ).toEqual({ text: "Ahoj" });
+  expect(
+    (await call({ action: "blob", repo: "a/b", sha: "0".repeat(40) }, cookie))
+      .ok,
+  ).toBe(false);
+});
+test("only requested code file is updated", () => {
+  const app = create("Aplikace", "Test");
+  const v = propose(
+    {
+      type: "file",
+      id: app.id,
+      rev: 0,
+      path: "script.js",
+      value: "console.log(42)",
+    },
+    [app],
+  );
+  expect(v.data.files["index.html"]).toBe(app.data.files["index.html"]);
+  expect(v.data.files["script.js"]).toContain("42");
+  expect(app.data.files["script.js"]).toBe("");
+});
+import { events, readJson } from "./transport";
+test("HTML gateways never reach JSON parsing", async () => {
+  for (const status of [200, 502, 504])
+    for (const type of ["text/html", "application/json"]) {
+      await expect(
+        readJson(
+          new Response("<!doctype html><title>x</title>", {
+            status,
+            headers: { "Content-Type": type },
+          }),
+          "API",
+        ),
+      ).rejects.toThrow("HTML");
+    }
+});
+test("SSE split bytes, multiline, keepalive and malformed tail", async () => {
+  const bytes = new TextEncoder().encode(
+    ': ping\r\n\r\ndata: {"text":\r\ndata: "ž"}\r\n\r\ndata: [DONE]',
+  );
+  const body = new ReadableStream({
+    start(c) {
+      for (const b of bytes) c.enqueue(Uint8Array.of(b));
+      c.close();
+    },
+  });
+  const values = [];
+  for await (const v of events(body)) values.push(v.text);
+  expect(values).toEqual(["ž"]);
+  for (const tail of ["data: <html>", "data: {", ""]) {
+    const stream = events(
+      new Response('data: {"text":"safe"}\n\n' + tail).body!,
+    );
+    expect((await stream.next()).value.text).toBe("safe");
+    await expect(stream.next()).rejects.toThrow();
+  }
+});
+test("HTML instead of a catalog or GitHub data becomes a Czech JSON error", async () => {
+  const cookie = await login();
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response("<!doctype html><title>portal</title>", {
+        headers: { "Content-Type": "text/html" },
+      }),
+  );
+  for (const action of ["models", "repos"]) {
+    const r = await call({ action }, cookie);
+    expect(r.status).toBe(502);
+    expect(r.headers.get("content-type")).toContain("application/json");
+    expect((await r.json()).error).toContain("HTML");
+  }
+});
+import {
+  parseProposal,
+  outputOptions,
+  completedPrefix,
+  finishError,
+} from "./generation";
+test("batch assembly must be complete, unique and self-contained", () => {
+  const head =
+    '@@APP {"id":"new","rev":0}\n@@FILE index.html\n<script src="a.js"></script>\n@@END\n';
+  const half = head + "@@FILE a.js\nfunc";
+  expect(completedPrefix(half)).toBe(head);
+  for (const text of [
+    half,
+    head + "@@DONE",
+    head + "@@FILE index.html\nx\n@@END\n@@DONE",
+    head + "@@FILE ../secret\nx\n@@END\n@@DONE",
+  ])
+    expect(() => parseProposal(text, [], [])).toThrow();
+  const op = parseProposal(
+    head + "@@FILE a.js\nalert(1)\n@@END\n@@DONE",
+    [],
+    [],
+  );
+  expect(propose(op, []).kind).toBe("Aplikace");
+  expect(parseProposal("<html>test</html>", [], [])).toBeUndefined();
+  expect(() =>
+    propose(
+      {
+        type: "cells",
+        id: "new",
+        rev: 0,
+        path: "__proto__",
+        cells: { A1: "a" },
+      },
+      [],
+    ),
+  ).toThrow();
+});
+test("output bounded by model and context", () => {
+  expect(
+    outputOptions(
+      {
+        max: 32000,
+        context_length: 60000,
+        params: ["max_tokens", "reasoning"],
+      },
+      50,
+    ),
+  ).toEqual({ max_tokens: 16384, reasoning: { effort: "low", exclude: true } });
+  expect(outputOptions({ max: 1024 }, 10).max_tokens).toBe(1024);
+  expect(() => outputOptions({ context_length: 1000 }, 1000)).toThrow();
+  expect(finishError("length")).toContain("tokenů");
+});
+test("GitHub branches, commits, permission failures and stale head (mock)", async () => {
+  const cookie = await login(),
+    repo = "a/b",
+    branch = "main";
+  for (const action of ["commits", "branches"]) {
+    vi.stubGlobal("fetch", async (url: string) => {
+      expect(url).toContain("/" + action + "?");
+      return Response.json([{ name: branch }]);
+    });
+    expect((await call({ action, repo, branch }, cookie)).ok).toBe(true);
+  }
+  for (const status of [400, 401, 403, 404, 429, 500]) {
+    vi.stubGlobal("fetch", async () => new Response("<html>", { status }));
+    expect((await call({ action: "repos" }, cookie)).status).toBe(status);
+  }
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ sha: "a".repeat(40), private: true }),
+  );
+  expect(
+    (
+      await call(
+        {
+          action: "publish",
+          repo,
+          branch,
+          title: "test",
+          changes: { "a.js": "x" },
+          sha: "b".repeat(40),
+          pr: false,
+          expectedPrivate: true,
+          approved: true,
+        },
+        cookie,
+      )
+    ).status,
+  ).toBe(409);
+});
+import { githubCommand, githubFiles } from "./core";
+test("direct saves, combined task and negative intent", () => {
+  expect(githubCommand("Ulož to na GitHub do Eva/Web.")).toEqual({
+    repo: "Eva/Web",
+    generate: false,
+  });
+  expect(
+    githubCommand(
+      "Vytvoř aplikaci a ulož ji na https://github.com/Eva/web.git",
+    ),
+  ).toEqual({ repo: "Eva/web", generate: true });
+  expect(githubCommand("Neukládej to na GitHub")).toBeUndefined();
+  expect(githubCommand("Jak uložit na GitHub?")).toBeUndefined();
+  expect(Object.keys(githubFiles(create("Dokumenty", "Můj text")))).toEqual([
+    "Můj-text.md",
+  ]);
+});
+test("temporary GitHub PAT is tied to one authenticated session and disconnects", async () => {
+  const one = await login(),
+    two = await login();
+  vi.stubEnv("GITHUB_DESK_TOKEN", "");
+  const token = "github_pat_" + "a".repeat(40);
+  const connect = { action: "connectGithub", token };
+  const mock = vi.fn(async (url: string) =>
+    Response.json(
+      url.endsWith("/user")
+        ? { login: "demo" }
+        : url.endsWith("demo/web")
+          ? { default_branch: "main", private: true }
+          : { sha: "a".repeat(40) },
+    ),
+  );
+  vi.stubGlobal("fetch", mock);
+  expect((await call(connect)).status).toBe(401);
+  expect(mock).not.toHaveBeenCalled();
+  expect((await call(connect, one)).ok).toBe(true);
+  expect((await (await call({ action: "status" }, two)).json()).git).toBe(
+    false,
+  );
+  expect(
+    await (await call({ action: "destination", repo: "demo/web" }, one)).json(),
+  ).toEqual({ sha: "a".repeat(40), branch: "main", private: true });
+  expect((await call({ action: "disconnectGithub" }, one)).ok).toBe(true);
+  expect((await call({ action: "repos" }, one)).status).toBe(401);
+});
+import { providers, catalog } from "./providers";
+import { fresh } from "./core";
+import { snapshot, restore, rank } from "./studio";
+test("Provider adapters block unknown costs, custom URL from a request and disabled models", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
+  const cookie = await login();
+  vi.stubEnv("GROQ_API_KEY", "fake");
+  vi.stubEnv("CUSTOM_API_KEY", "fake");
+  vi.stubEnv("CUSTOM_BASE_URL", "http://test.invalid/");
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      data: [{ id: "sample", pricing: { prompt: "0", completion: "0" } }],
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    (
+      await call(
+        {
+          action: "chat",
+          provider: "Groq",
+          model: "sample",
+          messages: [{ role: "user", content: "test" }],
+          paid: false,
+        },
+        cookie,
+      )
+    ).status,
+  ).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await expect(
+    catalog(providers().find((x) => x.name === "Custom")!),
+  ).rejects.toThrow("HTTPS");
+  expect(
+    (await call({ action: "models", provider: "https://evil.invalid" }, cookie))
+      .status,
+  ).toBe(400);
+});
+test("router and deduplicated points", () => {
+  const p = fresh(),
+    a = create("Dokumenty", "A");
+  p.items = [a];
+  const id = snapshot(p, "1");
+  snapshot(p, "2");
+  expect(p.pool.length).toBe(1);
+  a.data.text = "x";
+  restore(p, id);
+  expect(p.items[0].data.text).toBe("");
+  expect(p.points.length).toBe(3);
+  const m = {
+    name: "fast",
+    id: "a",
+    pricing: {},
+    context_length: 5000,
+    free: true,
+  };
+  expect(
+    rank([m, { ...m, id: "b", free: false }], p, "", 10, false, "a"),
+  ).toHaveLength(0);
+});
+import { deployment, research } from "./services";
+import { project } from "./core";
+test("fixed research host and static-only Vercel with approval (mock)", async () => {
+  vi.stubEnv("RESEARCH_ENABLED", "1");
+  vi.stubEnv("VERCEL_TOKEN", "simulated");
+  const fetcher = vi.fn(async (url: URL, opts: RequestInit) => {
+    expect(opts.redirect).toBe("error");
+    if (url.hostname === "cs.wikipedia.org")
+      return Response.json({
+        query: {
+          search: [{ title: "Praha", snippet: "<b>Praha</b>", pageid: 23 }],
+        },
+      });
+    expect(url.hostname).toBe("api.vercel.com");
+    if (url.pathname === "/v9/projects/demo")
+      return Response.json({ id: "demo", name: "demo" });
+    expect(url.pathname).toBe("/v13/deployments");
+    expect(JSON.parse(String(opts.body)).target).toBeUndefined();
+    return Response.json({
+      id: "dpl_mock",
+      url: "demo.vercel.app",
+      readyState: "QUEUED",
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const req = {
+    op: "start",
+    id: "demo",
+    files: { "index.html": "<p>Text</p>" },
+  };
+  await expect(deployment(req)).rejects.toThrow();
+  await expect(
+    deployment({ ...req, approved: true, files: { "api/demo.js": "bad" } }),
+  ).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await deployment({ ...req, approved: true })).toMatchObject({
+    readyState: "QUEUED",
+  });
+  expect(await research({ query: "Praha" })).toEqual([
+    { title: "Praha", pageid: 23, snippet: "Praha" },
+  ]);
+});
+test("upgrade 1.1 project, review point and reject broken history", () => {
+  const legacy = JSON.parse(JSON.stringify(fresh()));
+  delete legacy.studio;
+  delete legacy.pool;
+  delete legacy.points;
+  const p = project.parse(legacy);
+  expect(p.studio.mode).toBe("EDIT");
+  p.items = [create("Aplikace", "app")];
+  snapshot(p, "start");
+  const copy = project.parse(JSON.parse(JSON.stringify(p)));
+  expect(copy.points.length).toBe(1);
+  expect(project.safeParse({ ...copy, pool: [] }).success).toBe(false);
+});
+test("Groq catalog is available but an unknown price blocks generation even after opt-in", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 130000);
+  const cookie = await login();
+  vi.stubEnv("GROQ_API_KEY", "fake");
+  vi.stubEnv("DESK_ALLOW_PAID", "1");
+  const fetcher = vi.fn(async (url: string) => {
+    expect(url).toBe("https://api.groq.com/openai/v1/models");
+    return Response.json({ data: [{ id: "sample" }] });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    await (await call({ action: "models", provider: "Groq" }, cookie)).json(),
+  ).toMatchObject([{ id: "sample", free: false }]);
+  const r = await call(
+    {
+      action: "chat",
+      provider: "Groq",
+      model: "sample",
+      paid: true,
+      messages: [{ role: "user", content: "test" }],
+    },
+    cookie,
+  );
+  expect(r.status).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+test("request size is checked against bytes, including requests without Content-Length", async () => {
+  const request = (body: string, length?: string) =>
+    new NextRequest(origin + "/api", {
+      method: "POST",
+      headers: {
+        origin,
+        host: new URL(origin).host,
+        "content-type": "application/json",
+        ...(length ? { "content-length": length } : {}),
+      },
+      body,
+    });
+  expect(
+    (await POST(request(JSON.stringify({ action: "status" })))).status,
+  ).toBe(200);
+  expect(
+    (
+      await POST(
+        request(
+          JSON.stringify({ action: "status", padding: "č".repeat(400001) }),
+          "1",
+        ),
+      )
+    ).status,
+  ).toBe(413);
+});
+test("an invalid job or recovery attachment cannot strand the next chat", () => {
+  const p = fresh();
+  p.chats[0].messages.push({
+    role: "assistant",
+    text: "x",
+    recovery: { context: ["<!doctype html>"], reason: "cut", prompt: "X" },
+  });
+  expect(project.safeParse(p).success).toBe(false);
+  p.chats[0].messages[0].recovery!.context = [
+    JSON.stringify({ id: "a", rev: 0, text: "keep" }),
+  ];
+  expect(project.safeParse(p).success).toBe(true);
+  p.items = [create("Dokumenty", "A")];
+  p.items.push(p.items[0]);
+  expect(project.safeParse(p).success).toBe(false);
+});
+test("OpenRouter tests the key privately and only accepts inline images for vision", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 200000);
+  const cookie = await login();
+  let seen = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/key")) {
+      expect(new Headers(init.headers).get("Authorization")).toBe(
+        "Bearer mockRouter",
+      );
+      return Response.json({ data: { label: "DO NOT RELAY" } });
+    }
+    if (url.endsWith("/models"))
+      return Response.json({
+        data: ["text", "vision"].map((id) => ({
+          id,
+          pricing: { prompt: 0, completion: 0 },
+          architecture: {
+            input_modalities: id === "text" ? ["text"] : ["text", "image"],
+          },
+        })),
+      });
+    const body = JSON.parse(String(init.body));
+    expect(body.messages.at(-1).content[1].image_url.url).toMatch(
+      /^data:image\/jpeg;base64,/,
+    );
+    seen++;
+    return new Response("data: [DONE]\n\n", {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  });
+  const r = await call(
+    { action: "providerTest", provider: "OpenRouter" },
+    cookie,
+  );
+  expect(await r.json()).toEqual({ models: 2, free: 2 });
+  const req = {
+    action: "chat",
+    model: "vision",
+    paid: false,
+    messages: [{ role: "user", content: "popis" }],
+    image: "data:image/jpeg;base64,/9j/AAAA",
+  };
+  expect(
+    (await call({ ...req, image: "https://example.org/image.jpg" }, cookie)).ok,
+  ).toBe(false);
+  expect((await call({ ...req, model: "text" }, cookie)).ok).toBe(false);
+  expect((await call(req, cookie)).ok).toBe(true);
+  expect(seen).toBe(1);
+});
+
+test("a document operation anchors repeated text only when the UI selected the position", () => {
+  const doc = create("Dokumenty", "Dvě kapitoly");
+  doc.data.text = "Ahoj\nAhoj";
+  const operation = {
+    type: "replace",
+    id: doc.id,
+    rev: doc.rev,
+    before: "Ahoj",
+    value: "Dobrý den",
+  };
+  const selection = JSON.stringify({
+    id: doc.id,
+    rev: doc.rev,
+    position: 5,
+    text: "Ahoj",
+  });
+  expect(() => parseProposal(JSON.stringify(operation), [doc], [])).toThrow();
+  const proposal = parseProposal(JSON.stringify(operation), [doc], [selection]);
+  expect(propose(proposal, [doc]).data.text).toBe("Ahoj\nDobrý den");
+  expect(() =>
+    parseProposal(
+      JSON.stringify({ ...operation, position: 0 }),
+      [doc],
+      [selection],
+    ),
+  ).toThrow();
+  doc.rev++;
+  expect(() => propose(proposal, [doc])).toThrow(/Konflikt/);
+});
+
+test("commercial provider catalogs authenticate on their fixed host without assuming a free tariff", async () => {
+  const cases = [
+    [
+      "Gemini",
+      "GEMINI_API_KEY",
+      "https://generativelanguage.googleapis.com/v1beta/openai/models",
+    ],
+    ["Groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1/models"],
+    ["Cerebras", "CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/models"],
+    ["NVIDIA", "NVIDIA_API_KEY", "https://integrate.api.nvidia.com/v1/models"],
+    ["OpenAI", "OPENAI_API_KEY", "https://api.openai.com/v1/models"],
+    ["Custom", "CUSTOM_API_KEY", "https://models.example.invalid/v1/models"],
+  ];
+  vi.stubEnv("CUSTOM_BASE_URL", "https://models.example.invalid/v1");
+  for (const [service, env, endpoint] of cases) {
+    vi.stubEnv(env, "test-only-key");
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      expect(url).toBe(endpoint);
+      expect(init.redirect).toBe("error");
+      expect(new Headers(init.headers).get("authorization")).toBe(
+        "Bearer test-only-key",
+      );
+      return Response.json({
+        data: [{ id: "sample", pricing: { prompt: 0, completion: 0 } }],
+      });
+    });
+    const adapter = providers().find((p) => p.name === service)!;
+    expect(await catalog(adapter)).toMatchObject([
+      { id: "sample", free: false, provider: service },
+    ]);
+  }
+});
+
+test("metered search needs server opt-in and returns inert public references", async () => {
+  vi.stubEnv("RESEARCH_ENABLED", "1");
+  vi.stubEnv("BRAVE_SEARCH_API_KEY", "test-only-key");
+  const fetcher = vi.fn(async (url: URL, opts: RequestInit) => {
+    expect(url.origin).toBe("https://api.search.brave.com");
+    expect(url.searchParams.get("q")).toBe("Praha");
+    expect(opts.redirect).toBe("error");
+    return Response.json({
+      web: {
+        results: [
+          {
+            title: "<b>Praha</b>",
+            url: "https://example.org/a",
+            description: "<strong>Město</strong>",
+          },
+        ],
+      },
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  await expect(research({ provider: "brave", query: "Praha" })).rejects.toThrow(
+    "Brave",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  vi.stubEnv("RESEARCH_ALLOW_METERED_SEARCH", "1");
+  expect(await research({ provider: "brave", query: "Praha" })).toEqual([
+    { title: "Praha", url: "https://example.org/a", snippet: "Město" },
+  ]);
+});
+
+test("AI deletion requires the current whole file and never removes the last file", () => {
+  const app = create("Aplikace", "Test");
+  app.data.files = {
+    "index.html": "<p>Tady</p>",
+    "obsolete.js": "const obsolete=1",
+  };
+  const op = {
+    type: "deleteFile",
+    id: app.id,
+    rev: app.rev,
+    path: "obsolete.js",
+  };
+  const ref = {
+    id: app.id,
+    rev: app.rev,
+    path: op.path,
+    text: app.data.files[op.path],
+  };
+  expect(() => parseProposal(JSON.stringify(op), [app], [])).toThrow();
+  expect(() =>
+    parseProposal(
+      JSON.stringify(op),
+      [app],
+      [JSON.stringify({ ...ref, text: "obsolete" })],
+    ),
+  ).toThrow();
+  const proposal = parseProposal(
+    JSON.stringify(op),
+    [app],
+    [JSON.stringify(ref)],
+  );
+  expect(propose(proposal, [app]).data.files).toEqual({
+    "index.html": "<p>Tady</p>",
+  });
+  expect(app.data.files["obsolete.js"]).toBeDefined();
+  app.rev++;
+  expect(() => propose(proposal, [app])).toThrow(/Konflikt/);
+  delete app.data.files["index.html"];
+  expect(() => propose({ ...op, rev: app.rev }, [app])).toThrow(/Poslední/);
+});
+
+test("publish avoids writes if the reviewed private visibility changes", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 220000);
+  const cookie = await login();
+  const inspected = vi.fn(async () => Response.json({ private: false }));
+  vi.stubGlobal("fetch", inspected);
+  const response = await call(
+    {
+      action: "publish",
+      repo: "demo/vibedesk",
+      branch: "main",
+      title: "Změna",
+      changes: { "index.html": "<h1>Ahoj</h1>" },
+      sha: "a".repeat(40),
+      pr: false,
+      approved: true,
+      expectedPrivate: true,
+    },
+    cookie,
+  );
+  expect(response.status).toBe(409);
+  expect(inspected).toHaveBeenCalledTimes(1);
+});
+
+test("configured secret values are rejected even without a recognizable prefix", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 230000);
+  const cookie = await login();
+  const secret = "testValueForCredentialOnly";
+  vi.stubEnv("GROQ_API_KEY", secret);
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      data: [{ id: "sample", pricing: { prompt: 0, completion: 0 } }],
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    (
+      await call(
+        {
+          action: "chat",
+          model: "sample",
+          paid: false,
+          messages: [{ role: "user", content: "tady " + secret }],
+        },
+        cookie,
+      )
+    ).status,
+  ).toBe(400);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("Retry-After handles seconds and dates and oversized SSE frames are rejected", async () => {
+  const { events, retryDelay } = await import("./transport");
+  expect(retryDelay("30")).toBe(30000);
+  expect(retryDelay("Thu, 01 Jan 1970 00:01:00 GMT", 10000)).toBe(50000);
+  expect(retryDelay("invalid")).toBe(0);
+  await expect(async () => {
+    for await (const packet of events(
+      new Response("data: " + "x".repeat(2000001)).body!,
+    ))
+      void packet;
+  }).rejects.toThrow("Příliš velká událost SSE");
+});

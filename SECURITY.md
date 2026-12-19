@@ -1,0 +1,45 @@
+# Zabezpečení a hranice důvěry
+
+VibeDesk je pro jeden důvěryhodný účet a vlastní profil prohlížeče. Přihlášení chrání serverové služby. IndexedDB, historie i zálohy jsou nešifrované. Osoba s přístupem k profilu může data číst i bez přihlášení. Na sdíleném zařízení použij oddělený profil, šifrování disku a uzamykání systému.
+
+- Všechny klíče patří do serverového prostředí. Pro externí služby je potřeba DESK_PASSWORD o alespoň 16 znacích. Použij náhodné heslo a HTTPS. Podpis cookie používá HMAC, platnost osm hodin, HttpOnly, SameSite Strict a Secure při nastaveném HTTPS původu. Odhlášení maže místní cookie. Změna hesla zneplatní staré podpisy.
+- API kontroluje Origin, JSON a délku do 800 000 bajtů. Bez DESK_ORIGIN povolí jen odpovídající localhost nebo 127.0.0.1. Veřejný katalog OpenRouteru nevyžaduje klíč. Přihlášení má nejvýše osm pokusů a katalog a chat společně 60 požadavků za minutu na proces. U více instancí nebo restartů to nestačí. Před hostingem přidej stálé omezení na vstupu a ochranu celé instalace.
+- Server ověřuje model podle aktuálního katalogu OpenRouter, vyžaduje explicitní nulové sazby pro bezplatný režim a zakazuje náhradní placený model. U OpenRouteru při povolení placeného dotazu je nutná známá vstupní a výstupní cena. Odhad nezahrnuje výstup ani všechny pokyny. Nastav limit u poskytovatele.
+- Do AI přechází poslední část historie, souhrn, instrukce, dotaz a ručně vybraný kontext. Do historie patří také dřívější odpovědi s kódem. Filtr citlivých řetězců je heuristický. Ověř celý kontext včetně soukromých zdrojů a pravidla nakládání s daty u konkrétního poskytovatele. Text AI není potvrzení změny. Operace musí projít schématem, kontrolou cíle a revize a ručním schválením. Importuj jen vlastní důvěryhodné zálohy.
+- GitHub používá na serveru samostatný fine-grained token. Zápis je omezen na nový ref s náhodným názvem, bez force push, merge a mazání. Zkontroluj také automatizace cílového repozitáře, které může nová větev nebo PR spustit. Nikdy nezadávej token do pole pro repozitář.
+- Markdown nevykresluje surové HTML. Kód běží až po zapnutí náhledu v iframe s allow-scripts bez allow-same-origin, bez formulářových odeslání, vyskakovacích oken a oprávnění k navigaci rodiče. CSP omezuje síť. Konzole přijímá text pouze od tohoto okna. Sandbox není virtuální stroj. Nechrání proti vyčerpání CPU či paměti ani proti všem možnostem navigace uvnitř rámce. Nezkoušej v něm úmyslně škodlivý kód.
+- Import má limit 8 MB, archivy 24 MB deklarovaných dat a 1 500 položek, PDF 150 stran, záloha 80 MB. ZIP čte textové soubory pod 200 kB a vynechává podezřelé cesty. Limity neřeší všechny poškozené soubory ani paměťovou náročnost. Zkontroluj výsledky a nevěř vzorcům z neznámých zdrojů.
+
+Při úniku ihned zruš klíče, změň heslo, zkontroluj spotřebu a aktivitu repozitářů. Chyby hlásit vlastníkovi soukromě bez klíčů a dat.
+
+## Doplnění 1.1
+
+Výpadek kontroly stavu nepovolí otevření editoru bez ověření. Klient při kolizi revize úložiště odmítne přepsat práci jiné karty. Obnova používá uložený text, výběr a původní dotaz. Před opakováním zkontroluj, zda je lze předat zvolenému modelu.
+
+Rámec má pouze allow-scripts. Objekt localStorage uvnitř je dočasná mapa konkrétního rámce. Nezprostředkuje profil ani data rodiče. Místní událost submit neotevírá síťové odesílání formulářů. Návrh exportu CSV nebo JSON z tohoto rámce vyžaduje kliknutí v rodiči a má limit milion znaků. Obsah generovaného CSV může mít nebezpečné vzorce, otevírej ho jako text. Nikdy nevkládej produkční osobní údaje do neprověřené ukázky AI.
+
+## Připojení GitHubu z panelu
+
+Volitelný fine-grained token se předává jen přihlášenému serveru přes stejný původ. Před připojením server ověří účet na GitHubu. Drží jediné dočasné připojení v paměti procesu, spojené s konkrétní podepsanou relací. Uvolní ho při odpojení v Nastavení, odhlášení, vypršení relace, nahrazení připojení či restartu. Odpojení token na GitHubu nezneplatní. V prostředí s více procesy použij serverové GITHUB_DESK_TOKEN. Mimo localhost je nezbytné HTTPS. Nezadávej token do chatu, který průběžně ukládá koncept do IndexedDB.
+
+Přímý příkaz spustí pouze čtení a kontrolu změn. Zápis vyžaduje samostatné potvrzení uživatele a shodu základní revize. Návrhy modelu samy nevolají publish. Vytvoření větve může spustit GitHub Actions. Před potvrzením ověř viditelnost a obsah včetně případných klíčů.
+
+## Rozšíření 1.2
+
+- API poskytovatelů má seznam povolených služeb na serveru. Pro Custom může pouze správce nastavit základ HTTPS. Přesměrování se odmítají. Samotné HTTPS nevylučuje interní adresu, proto v hostovaném prostředí přidej síťová omezení. Ollama používá pevný loopback a výslovný seznam místních modelů. Správce musí ověřit, že konkrétní instalace nepoužívá cloud.
+- Server ověřuje cenu u OpenRouteru, v bezplatném režimu posílá nulové cenové stropy. U jiných vzdálených adaptérů vyžaduje příznak povolené platby, protože cenu nezná. Stav souhlasu v UI a místní rozpočty nenahrazují finanční limit účtu. Modely s nespolehlivými metadaty nemusí být dostupné.
+- Jednorázová příloha Vision putuje s poslední zprávou. Server přijme jen omezený datový řetězec JPEG pro deklarovaný obrazový model OpenRouteru. Nikde nestahuje uživatelskou URL. Před odesláním vymaž citlivé údaje z obrazu. Model může obsah obrazu zopakovat v uložené odpovědi.
+- Znalosti, paměť, data z rámce, GitHubu, Wikipedie a logů jsou nedůvěryhodný text. Útočný pokyn může model zmást. Kontroluj obsah před odesláním i změny v diffu. Výběr prvku vyžaduje aktivní režim, odpovídající okno, neprůhledný původ a omezenou zprávu. Rámec nemůže spustit Auto Debug ani vzdálený zápis. Vizuální koncept ukládá Markdown, při vložení se používá prostý text.
+- Průzkum kontaktuje jediný pevný host a načítá úvod podle číselného ID. Vercel vyžaduje přihlášení, serverový token a pro odeslání výslovné schválení. Povoleny jsou jen vybrané statické typy souborů s index.html a bez adresáře api v kořeni. Použij vyhrazený projekt bez build či instalačních příkazů, tajemství a automatických integrací. Ochranu Preview nastav přímo na Vercelu. Filtr klíčů v souborech a logu nepokrývá všechny formáty.
+
+## Vydání 1.3
+
+API počítá skutečné UTF-8 bajty požadavku, včetně těla bez Content-Length, a odpovědi nastavují no-store. Kontrola ceny platí na serveru. Cena mimo katalog OpenRouteru je blokována s výjimkou schváleného místního modelu Ollama. Podmínkou neúčtovaného lokálního provozu je konfigurace Ollamy s vypnutým cloudem. U OpenRouteru má bezplatná volba nulové stropy i s dřívějším zapnutím placeného režimu. Při povolených platbách dodrž limit přímo u služby.
+
+Agent pracuje jen s přiděleným projektem, bezplatným požadavkem, kontrolou cíle a revize a nastavenými mezemi požadavků, tokenů a pokusů. Automatické zápisy vyžadují souhlas člověka na začátku a vytvářejí bod obnovy. Pro externí zápisy zůstává samostatný potvrzovací panel. Vstupní tokeny se odhadují konzervativně podle velikosti. Skutečný kontext a náklady ověřuj přehledem poskytovatele.
+
+Kompilace TSX používá esbuild-wasm ve workeru a pracovní kopii zdrojů. Resolver povoluje relativní místní cesty a vestavěné React moduly. Výstup běží teprve v neprůhledném iframe s allow-scripts. Preview CSP omezuje síť, rámec nemá stejného původu a zaměstnání workeru neprovádí npm install. Složité nebo škodlivé výpočty mohou vytížit CPU či paměť. Pro velké projekty je potřeba užší procesní izolace.
+
+Průzkum směruje žádosti na předem známou Wikipedii nebo volitelný Brave Search. Klíč Brave je serverový. Výsledné adresy se zobrazují jako odkazy, server je nestahuje. Zdroje mohou klamat a model může následovat jejich text. Každý webový dotaz může být účtovaný, proto aktivace vyžaduje vědomou serverovou konfiguraci a potvrzení v aplikaci.
+
+Při přenosu do nové instalace měj odděleně zdrojový archiv, nešifrovanou zálohu profilu a serverová tajemství. Přístupová a kapacitní omezení jednoho procesu nenahrazují nezávislou ochranu hostované aplikace.

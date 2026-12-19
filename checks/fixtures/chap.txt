@@ -1,0 +1,1 @@
+{"type":"replace","id":"doc","rev":0,"before":"Třetí kapitola je krátká.","value":"Praha je hlavní město České republiky a leží na řece Vltavě. Je známá svou historickou architekturou, Karlovým mostem a Pražským hradem."}

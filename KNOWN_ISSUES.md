@@ -1,0 +1,27 @@
+# Otevřené problémy
+
+- **13 • P2** Násilné ukončení prohlížeče před zápisem může ztratit poslední část streamu. Před odchodem počkej na potvrzení uložení. Pokračování vyžaduje dostupný kontext a nový požadavek. Nad limitem API 800 000 bajtů může být nutné rozdělit zdroj ručně.
+- **14 • P2** GitHub načítá první stovku repozitářů a větví a 15 commitů. Filtr cest zobrazuje prvních 200 shod. Zkrácený vzdálený strom je odmítnut.
+- **15 • P2** U velkých projektů stále roste cena klonování a ukládání celé historie do IndexedDB. Konflikty mezi kartami se neslučují automaticky.
+
+## Omezení ověření
+
+Externí přihlášený portál, živý GitHub a jeho zápisy, schéma JSON u všech kombinací poskytovatelů, plná obousměrná věrnost Office, všechny typy grafů, extrémní objemy a skutečné přeplnění disku nebyly ověřeny. Simulovaná kvóta ověřuje chybovou větev. Nestačí k potvrzení všech podmínek havárie. Importované a generované aplikace mohou mít vlastní logické chyby. Testovací finance slouží jen k regresním testům s fiktivními daty, nemají ověřené mazání při aktivním filtru ani sanitaci nedůvěryhodných vstupů. Kontrola návrhu ověřuje strukturu a cíl, funkčnost vždy prověř v náhledu.
+
+## 1.2 Pro
+
+- **16 • P1** Fronta je lokální. Přerušení před uložením může ztratit poslední změny. Cyklus více ručně zvolených závislostí blokuje start, dokud vazbu neuvolníš. Agent neprovádí vzdálené operace samostatně. Zrušení během přenosu vyžaduje nejprve zastavení. Textová odpověď kroku neprokazuje splnění zadání.
+- **17 • P2** Router je heuristika pro jednu službu. Otázku ceny řeší konzervativně. Dostupná metadata i počty se mění. Zbývající kvóta se uvádí jen u rozpoznané hlavičky, statistika slučuje chyby a přerušení. Limit požadavků platí místně. Výběr Vision a čtení přílohy byly testovány s náhradou vzdáleného API.
+- **18 • P2** Výběr prvku je orientační, může minout dynamický zdroj. Diagnostika nekontroluje celý překlad TS ani úplnost chování aplikace. U běhové chyby nabízí první soubor JS jako výchozí. Vlastní backend a projekty s bundlerem vyžadují jiné prostředí pro běh. Krátká ochrana vstupu při načítání rámce snižuje riziko ztráty prvního kliknutí. Ověřeno pouze v Chromiu.
+- **19 • P2** Rich text se převádí do Markdownu. Složitý obsah nemusí zachovat rozvržení, externí obrázky se nenačítají. Poznámky jsou součástí textu. PPTX podporuje základní tabulky, text a motivy. Embedding obrázků, živých grafů ani samostatný export prezentace do PDF není hotový. Složitá tabulka může přesáhnout plochu snímku. Není kombinovaný graf.
+- **20 • P2** Průzkum pokrývá českou Wikipedii. Lokální znalosti používají překrývající se úryvky a shodu slov. Předané zdroje dokládají vstup, ne původ každého výroku AI. Zvolený asistent má oprávnění podle pracovního režimu, bez samostatného seznamu práv pro každý nástroj.
+- **21 • P2** Přímé služby mimo OpenRouter, živý GitHub a Vercel vyžadují další ověření. Vercel podporuje jen jednoduché statické podklady pro existující projekt. Nevystavuj citlivá data. Import GitHubu, logy a texty z webu mohou obsahovat nedůvěryhodné pokyny.
+
+## 1.3 Christmas Release
+
+- **P0.** GitHub App nemá ověřený přístup k cílovému soukromému repozitáři. Při ztrátě workspace použij soukromý ZIP a Git bundle. Trvalé nasazení s účtem otce se neuskutečnilo. Windows launcher má ověřený odpovídající Node server na Linuxu.
+- **P1.** Agent běží ve zvolené kartě. Automaticky ukládá jen deterministicky validované změny v povolených typech. Při kvótě čeká. Nastavení tokenů je místní odhad. Pokračování u existujícího kódu závisí na stále platné revizi a případné obnově ručního výběru.
+- **P1.** Markdown má cílení podle revize a pozice výběru. Stabilní ID bloků napříč přesuny a hromadné rozhodování o více nezávislých návrzích zůstávají otevřené. Těžké importy a velmi objemné databáze mohou být pomalé.
+- **P2.** Náhled Reactu a TSX používá lokální importy a omezenou podmnožinu Reactu. Nemá plnou kontrolu typů, běh testů projektu ani npm instalaci. Visual Edit určuje kandidátní zdroje podle textové shody a výsledného prvku.
+- **P2.** PPTX importuje základní texty a pravidelné tabulky, obrázky, grafy a rozložení se mohou ztratit. PDF čte text bez OCR. Tisk PDF závisí na prohlížeči.
+- **P3.** Brave Search vyžaduje klíč a vědomé povolení možného účtování. Získané výsledky se neprocházejí na serveru. Manifest je dostupný. Offline cache hostované instalace a skutečná instalace na Windows vyžadují další ověření.

@@ -1,0 +1,51 @@
+# VibeDesk 1.3.0 • release/v1.3-christmas
+
+Vydání navazuje na d527f17. Rozsah a hranice dodávky shrnuje CHRISTMAS_RELEASE_REPORT.md. Všechna opatření a provozní postupy jsou v SECURITY.md a DEPLOYMENT_GUIDE.md.
+
+- Čistá instalace Node 24, lint, typecheck a produkční build prošly. Vitest **29/29** včetně integračních zkoušek serveru, Playwright **33/33** za 53,7 s a npm audit bez známých zranitelností.
+- Skutečný produkční build odpověděl HTTP 200 na místním portu. Přihlášení bylo úspěšné. Chat a repozitáře bez relace vrátily 401. Manifest je dostupný. Linuxový lokální spouštěč je ověřený.
+- Skutečné bezplatné AI požadavky stály podle OpenRouteru 0 USD. Nový dlouhý běh 201,564 s vrátil tři plné soubory. Samostatný průchod serverovou bránou s řízeným poskytovatelem dokončil 60/180/300/600 s v lokální konfiguraci s limitem 660 s. Testy portálu po uspání zůstávají otevřené.
+- Github Krystof570/vibedesk je pro GitHub App nepřístupný. Přístup vrátil 404, vytvoření skončilo odmítnutím oprávnění. Zachována úplná Git historie, zdroje, nabídka osobního náhledu a soukromá záloha na Disku.
+- Windows CMD, živý GitHub zápis, Vercel, obrazový vstup živého modelu a ostatní AI účty zůstávají k ověření. Agent pokračuje v otevřené kartě. Nastavení lokálního serveru a přesný další postup jsou v NEXT_SESSION.md.
+
+# VibeDesk 1.2.0 Pro • feature/christmas
+
+Navazuje na 3715894. Poslední změna kódu je 835913a. Zdroj i historie jsou lokální. Připojení GitHub vrací pro Krystof570/vibedesk HTTP 404. Nebyl proveden push, zápis do cizího repozitáře ani veřejné nasazení.
+
+## Stav po ověření
+
+- Čistá instalace Node 24, npm ci, lint, typecheck a produkční build prošly. Vitest 25/25, Playwright Chromium 28/28. Dodatečné tři běhy sandboxu, Business Workspace a obnovy konceptu 9/9. Otevření a první kliknutí v novém rámci 32/32. npm audit bez známých zranitelností.
+- Živý OpenRouter, ověření klíče a katalogu, Super VL zdarma vytvořil a upravil HTML. Původní pokus o úpravu selhal na kontrole cíle, po doplnění přesných údajů prošly obě akce s reloadem a kliknutím. Živý Ultra zdarma dokončil tři soubory za 176,008 s, 9 172 výstupních tokenů, 0 USD. Simulovaný pomalý přenos 180,132 s včetně ověření následné obnovy a interakce.
+- Při přehrání nového výstupu Ultra nastala chyba dateStr.substring. Živý Auto Debug odstranil výjimku. Teprve cílená oprava předávání data z každé transakce vyřešila příčinu. Ověřen zůstatek 2 100 Kč, průměr výdajů 100 Kč za dva měsíce a prázdný panel problémů. Oprava proběhla v testovacím projektu, uživatelských dat se nedotkla.
+- Živá Wikipedie vrátila pět výsledků a načtený úvod. V soukromém náhledu je povolen přepínač RESEARCH_ENABLED, ve výchozí šabloně vypnutý. Server po restartu vrací 200, chat a GitHub bez relace 401. Aktivní klíč a heslo nebyly nalezeny v klientských skriptech ani v kontrolovaných revizích zdrojů.
+- Ostatní poskytovatelé, Vision, vzdálené zápisy i CI nemají živé ověření. Agent potřebuje otevřenou kartu a potvrzení kroků. Přenos přes vnější přihlášený portál a probuzení cloudu zůstávají k ověření. Podrobnosti viz NIGHTLY_REPORT.md a NEXT_SESSION.md.
+
+# VibeDesk 1.1.1 • feature/christmas
+
+Změna 580328b přidává přípravu uložení z chatu, ověření dočasného tokenu, výběr souborů a odeslání na novou větev po potvrzení. Přímý pokyn nevyžaduje AI. Zvolený repozitář se ukládá v projektu. Při generování samostatného HTML jsme odstranili přidávání výchozích CSS a JS do návrhu.
+
+Lint, typecheck a build prošly. Vitest 18/18 a Playwright 22/22 v izolované kopii. Oba nové scénáře pokrývají zrušení, potvrzení a odkaz na výsledek se simulovaným GitHubem. Produkční server po restartu vrací 200, bez relace repos i chat vracejí 401. OpenRouter je dostupný. GitHub zatím není připojen. Dotaz konektoru na Krystof570/vibedesk vrátil 404, žádný živý zápis neproběhl.
+
+Další krok je připojit v panelu GitHub omezený token pro neprázdný repozitář a ověřit výslednou pracovní větev podle TESTING.md.
+
+# VibeDesk 1.1.0 • feature/christmas
+
+Stav po úpravách 2a9c9d2, e80f421 a testech 7114088. Lokální Git, bez push na GitHub. Produkční server běží na portu 3000 s konfigurací mimo Git. Přístup k náhledu závisí na životnosti cloudového prostředí.
+
+## Výsledky
+
+- Lint, typecheck a produkční build prošly. Vitest 16/16, Playwright v izolované kopii 20/20. npm audit --omit=dev hlásí 0 známých zranitelností.
+- **A** Živý OpenRouter překročil 60 sekund a dokončil tři soubory. Samostatná simulace 180,113 s prošla včetně obnovení. Diagnostika v AUDIT_REPORT.md.
+- **B** Výstup Super VL přehrán v Chromiu. Příjem 1100, výdaj 210, zůstatek 890, kategorie, filtr, graf, tmavý režim, stažení CSV, uložení a načtení JSON. První AI návrh odečítal zůstatek. Nové zadání vyžádalo jen výdaje aktuálního měsíce. Upravený modelový výstup zachoval funkce, po zadání 500 zbývá 290. U výstupu Ultra byl po opravě sandboxu přidán příjem 2300.
+- **C** Pět kapitol s tabulkou. Živá náhrada Super VL přehrána na vybraném textu. Porovnán celý výsledný zdroj, vytvořen DOCX i PDF. V PDF ověřen text kapitol a tabulky.
+- **D** Rodinný rozpočet s B5 = B2-B3-B4 se přepočítal ze 14000 na 9000. Změnil se i obraz grafu, XLSX se stáhl. Samostatně prošel zpětný import.
+- **E** GitHub pouze simulovaný. Ověřeny výpisy, soubor, historie, potvrzení, nová větev, commit, PR, konflikt a odpovědi 400, 401, 403, 404, 429 a 500. Produkční status hlásí chybějící token.
+- **F–G** Přerušený soubor, navázání po reloadu, offline, stop, izolace projektů, obnova zálohy, starý řádek bez revize, simulovaná kvóta a souběh dvou karet prošly.
+- **H** Kontrola přihlášení, původu, zákazu placeného modelu, izolace rodiče a cookies prošla. Oprávnění sandboxu zůstává allow-scripts.
+- **Vizuální kontrola** 20 snímků včetně obou motivů při 1920 × 1080, 2560 × 1440, 1366 × 768, 1024 × 768 a 390 × 844. Snímky vznikly v testovacích profilech. github-simulace používá fiktivní data.
+
+Po restartu ověřen HTTP 200 a katalog 477 modelů, z toho 14 bezplatných v daném okamžiku. Živý prohlížečový test Nemotron 3.5 Super VL vytvořil tlačítko Start a upravil ho na Spustit. Po každém schválení a reloadu vedlo kliknutí na Hotovo. Ceny obou volání 0 USD. Testový adaptér předával požadavky lokálnímu serveru a odpověď do prohlížeče po načtení celého těla. Průběžné vykreslení pokrývá oddělený HTTP simulátor.
+
+## Další krok
+
+Spustit tentýž dlouhý úkol přes přihlášený vnější portál a porovnat čas a důvody ukončení s auditem. Pro živý GitHub je nutný přístup k testovacímu repozitáři a samostatný serverový token. Otevřené problémy 13 až 15 a další omezení jsou v KNOWN_ISSUES.md.

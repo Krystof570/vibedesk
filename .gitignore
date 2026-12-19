@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*
+!.env.example
+*.tsbuildinfo
+test-results
+playwright-report
+public/pdf.worker.min.mjs
+public/pptx.js
+public/preview-compiler.wasm
+public/preview-react.js
+public/preview-react.js.LEGAL.txt

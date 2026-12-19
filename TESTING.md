@@ -1,0 +1,62 @@
+# Ověření
+
+Na čisté kopii s Node 24 spusť v kořeni projektu
+
+```sh
+npm ci
+npx playwright install chromium
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run test:e2e
+npm audit --omit=dev
+```
+
+Playwright použije systémové /usr/bin/chromium, pokud existuje. Testy startují sestavenou aplikaci na 127.0.0.1:3044 nebo použijí již běžící server. Před testy vypni vlastní server s klíči. Použij izolovanou kopii bez .env.local a bez DESK_PASSWORD, DESK_ORIGIN, GITHUB_DESK_TOKEN a OPENROUTER_API_KEY. Testovací profily začínají prázdné.
+
+## Rozsah
+
+- Vitest ověřuje přepočty, cykly, cenovou kontrolu, neplatné revize, cílenou náhradu, vytváření dat a grafu, filtr cest, izolaci změn kódu a částečnou validaci zálohy. Serverové testy používají NextRequest a nahrazují vzdálený fetch. Kontrolují odmítnutí nepřihlášeného uživatele a cizího původu, blokování placené volby, chybu 429, načtení dat GitHubu, schválení a pořadí požadavků pro commit, větev a PR.
+- Chromium ověřuje místní ukládání, projekty, zálohu, Word, PDF, CSV, XLSX, přepočet a graf, HTML sandbox, mobilní přepnutí, Markdown a návrhy změn. PDF vzniká přes prohlížečové tiskové rozhraní Playwrightu. Systémový dialog uživatele test neobsluhuje. Pro AI scénáře Playwright vrací simulované události SSE.
+- Samostatně zkontroluj, že sestavený klient neobsahuje skutečné hodnoty prostředí ani odkazy na serverové proměnné. Do logů nepiš hodnoty. V ostrém prostředí nepoužívej testovací klíče.
+
+## Ruční integrační kontrola před vydáním
+
+1. Spusť místní server se silným heslem. Ověř zamítnutí chybného hesla, přihlášení a odhlášení. Bez cookie musí chat a repozitáře vrátit 401. Požadavek s cizím Origin musí vrátit 403.
+2. S vlastním omezeným klíčem vyber bezplatný model. Ověř stream, zastavení, přepnutí modelu, historii, hlášení limitů, zobrazené tokeny a skutečné náklady u poskytovatele. Nikdy nezapínej placené požadavky pro test.
+3. Požádej o rozpočet s výpočtem, graf, HTML aplikaci a úpravu jediného odstavce. Před schválením ověř původní data. Mezi návrhem a potvrzením změň zdroj a ověř konflikt. Potom zkus přijetí, odmítnutí a obnovení verze.
+4. Na výslovně schváleném testovacím repozitáři s neprázdnou hlavní větví načti dvě různé větve a soubory. Změň jeden soubor, porovnej ho a ověř, že před potvrzením neproběhl zápis. Vytvoř pracovní větev s PR. Porovnej SHA hlavní větve před a po. Neslučuj. Zkus neplatný token i odmítnutí při změně základní revize.
+5. Ověř obnovu na čistém profilu a odmítnutí chybné verze zálohy. U nasazení zkontroluj HTTPS, záhlaví, Secure cookie a limity na více instancích.
+
+## Opakování kontroly 1.1
+
+Po běžné sadě spusť v izolované kopii bez klíčů v jednom terminálu `npm start -- --hostname 127.0.0.1 --port 3044`. Ve druhém spusť `node checks/slow.mjs` a `node checks/replay.mjs`. První test čeká přes 180 sekund. FAST=1 slouží pouze k ladění. Test vytváří místní HTTP bránu, která simuluje OpenRouter i API, a kontroluje klienta, uložení a kliknutí po reloadu. Produkční časový limit brány tím nelze změřit.
+
+Druhý test používá textové výstupy skutečných volání zdarma uložené v checks/fixtures. Při přehrání se přizpůsobí ID, revize a cesta právě otevřeného cíle. Vzdálená služba se podruhé nevolá. Kód běží jen v sandboxu Chromium. Kapitoly se exportují do test-results. Proměnná SHOTS vybírá adresář pro snímky v obou prohlížečových sadách. GitHub s označením simulace používá umělý repozitář demo/finance.
+
+Pro nový živý test použij oddělený profil, soukromé HTTPS a pouze bezplatný model. Porovnej HTTP stav, čas prvních hlaviček, poslední událost, oba důvody ukončení a spotřebu s AUDIT_REPORT.md. Pro ověření proxy musí přenos projít přihlášeným portálem. Klíče, cookies ani obsah vlastních dat do protokolu nepatří.
+
+## GitHub z chatu v 1.1.1
+
+github.spec.ts pokrývá pokyn pro otevřený dokument bez použití AI i přijetí vygenerovaného HTML. Ověřuje připojení v panelu, výběr souborů, zrušení, jediný potvrzený zápis a odkaz v chatu. GitHub a model jsou zde simulované. Vitest kontroluje oddělení relací, odpojení i odmítnutí nepřihlášeného uživatele. K živému testu použij výhradně vlastní neprázdný testovací repozitář a ověř, že se po zápisu nezměnilo SHA výchozí větve.
+
+## 1.2 Pro
+
+Pro čistý test rozbal zdrojový ZIP bez lokálních tajemství. Do testovacího procesu nepředávej žádné přihlašovací údaje. Postinstall při npm ci připravuje lokální PDF worker a export PPTX. Pro uložení snímků nastav proměnnou SHOTS na cestu k existujícímu soukromému adresáři.
+
+- core.test.ts přidává autentizovaný test klíče, povolené adaptéry a ceny, výběr podle kontextu, převod krátké přílohy Vision, SSE Groq, pevný cíl Průzkumu, schválení statického deploye, migraci 1.1, rozbité reference a deduplikaci. Přístup k cizím API se simuluje.
+- pro.spec.ts používá skutečný prohlížeč s řízenými odpověďmi AI a GitHubu. Ověřuje výběr modelu, plán, pokračování, ASK, limit dotazů, výpadek automaticky vybraného modelu a zachování zadání, jednorázovou přílohu Vision, obnovu vizuálního konceptu a praktický scénář. První řádek původního dokumentu je nadpis. Test očekává jeho zachování i po převodu.
+- Business Workspace začíná vytvořením ukázkového projektu s dokumentem, vzorcem, grafem a třemi soubory. Kontroluj přesnou náhradu odstavce, stažení DOCX, PPTX, XLSX a ZIP, částku 45, přejmenování tlačítka pomocí Visual Edit, zachycení vyvolané chyby test-debug, jednorázový návrh DEBUG, přijetí a částku 88. Po obnovení bodu se tlačítko vrátí do původního stavu. Zkontroluj tři soubory připravené pro GitHub a zachování změny dokumentu po reloadu. Záměrná chyba je v tomto scénáři jediná očekávaná výjimka.
+- Přídavná kontrola při změnách náhledu je `npx playwright test -g 'sandbox|Business Workspace' --repeat-each=3`. Ponech běžná kliknutí bez force, umělého spouštění události a bez uvolnění sandboxu. Při výpadku odliš událost kliknutí na rámec od kliknutí na prvek uvnitř.
+- Živý test prováděj odděleně na bezplatném modelu. Požádej o operaci file pro index.html s tlačítkem Start, které po stisku ukáže Hotovo. Porovnej, přijmi, počkej na uložení, obnov stránku a klikni. Přes Kód → Do kontextu připoj index.html a požádej o nahrazení Start slovem Spustit. Znovu přijmi a po obnovení ověř funkci. Při cizím cíli nebo nesedící revizi nesmí dojít k zápisu. Živé účty se v CI nepoužívají.
+
+## 1.3 Christmas Release
+
+Dlouhý prohlížečový test spouštěj nad samostatným lokálním sestavením. Použij `STREAM_TEST_SECONDS=60 node checks/slow.mjs`, postupně také 180, 300 a 600. Proměnná STREAM_TEST_SITE může přesměrovat statické soubory na jiné keyless sestavení. Test simuluje API. Ověřuje i uložení, reload a skutečný klik v izolovaném rámci.
+
+Pro ověření serverového přenosu `node checks/relay-duration.mjs` spustí produkční server na lokálním portu 3039 a řízený Ollama protějšek na 11434. Porty musí být volné. V režimu FAST=1 běží stejná struktura paketů rychleji. Výchozí test čeká deset skutečných minut. Během testů se neposílají uživatelská data.
+
+Scénář release.spec.ts kontroluje dokument o více než 150 tisících znacích, přesný výběr, návrat, tabulku v exportu DOCX a obnovu JSON zálohy v jiném kontextu prohlížeče. pro.spec.ts kontroluje součásti DOCX, vzorec a český text v XLSX a pořadí a editovatelnou tabulku v PPTX včetně zpětného importu. Přídavný checks/replay.mjs vyžaduje keyless sestavení a čte zaznamenané modelové výstupy. Výsledný PDF lze číst pomocí pdftotext.
+
+Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, stav FREE ONLY, absence skutečných hodnot tajemství v klientských assetech a rozsah Git bundle.

@@ -1,0 +1,329 @@
+import { benchmarkResult } from "./benchmark-result";
+import { executionSettings } from "./agent-settings";
+import { z } from "zod";
+import type { Project, Item } from "./core";
+export const modes = [
+  "ASK",
+  "PLAN",
+  "EDIT",
+  "AGENT",
+  "REVIEW",
+  "DEBUG",
+] as const;
+export const routes = [
+  "Manual",
+  "Auto",
+  "Fast",
+  "Balanced",
+  "Deep Thinking",
+  "Coding",
+  "Documents",
+  "Data Analysis",
+  "Vision",
+] as const;
+export const rules: Record<(typeof modes)[number], string> = {
+  ASK: "Odpověz bez jakýchkoli změn.",
+  PLAN: "Napiš jen číslovaný plán nejvýše pěti samostatně proveditelných kroků. Jeden krok na řádek, bez úvodu a bez kódu.",
+  EDIT: "",
+  AGENT:
+    "Vykonej výhradně zadaný krok. Pro změnu použij jedinou operaci nebo dávku souborů.",
+  REVIEW: "Proveď kontrolu a uveď nálezy s odkazy na zdroje, nic neměň.",
+  DEBUG:
+    "Zjisti příčinu a navrhni jednu přesnou opravu operací replace nebo file.",
+};
+const role = z.enum(modes);
+const assistant = z.object({
+  name: z.string(),
+  icon: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  mode: role,
+  model: z.string(),
+  provider: z.string(),
+  files: z.array(z.string()),
+});
+const presets = [
+  "Senior Developer",
+  "Code Reviewer",
+  "Debugger",
+  "Document Editor",
+  "Data Analyst",
+  "Research Assistant",
+  "Project Manager",
+  "UI/UX Designer",
+];
+export function defaults() {
+  return presets.map((name, i) => ({
+    name,
+    icon: ["⌘", "✓", "⚙", "¶", "Σ", "◎", "◫", "◇"][i],
+    description: name,
+    instructions:
+      "Pracuj v roli " + name + ". Uveď předpoklady a ověřitelné výsledky.",
+    mode: modes[[2, 4, 5, 2, 2, 0, 1, 2][i]],
+    model: "",
+    provider: "",
+    files: [] as string[],
+  }));
+}
+// Stored separately from chat prose because the revision is a write guard.
+const attachment = z.object({
+  id: z.string().min(1),
+  rev: z.number().int().nonnegative(),
+  text: z.string(),
+  path: z.string().optional(),
+  position: z.number().int().nonnegative().optional(),
+  name: z.string().optional(),
+});
+export const contextEntries = z.array(
+  z.string().refine((value) => {
+    try {
+      return attachment.safeParse(JSON.parse(value)).success;
+    } catch {
+      return false;
+    }
+  }, "Poškozená příloha kontextu"),
+);
+const task = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  priority: z.number(),
+  depends: z.string(),
+  status: z.enum([
+    "Čeká",
+    "Plánování",
+    "Probíhá",
+    "Pozastaveno",
+    "Čeká na potvrzení",
+    "Čeká na dostupnost poskytovatele",
+    "Selhalo",
+    "Dokončeno",
+    "Zrušeno",
+  ]),
+  steps: z.array(z.string()),
+  step: z.number().int().nonnegative(),
+  repairs: z.number().int().nonnegative().default(0),
+  history: z.array(z.string()),
+  model: z.string(),
+  chat: z.string(),
+  checkpoint: z.string(),
+  target: z.string().optional(),
+  context: contextEntries,
+});
+const usage = z.object({
+  time: z.number(),
+  provider: z.string(),
+  model: z.string(),
+  mode: z.string(),
+  ms: z.number(),
+  ok: z.boolean(),
+  input: z.number().optional(),
+  output: z.number().optional(),
+  cost: z.number().optional(),
+  estimate: z.number().optional(),
+  remaining: z.string().optional(),
+  reserved: z.number().optional(),
+  task: z.string().optional(),
+});
+export const studio = z
+  .object({
+    mode: role.default("EDIT"),
+    execution: executionSettings,
+    benchmarks: z.array(benchmarkResult).max(50).default([]),
+    historyBudget: z.number().int().min(2000).max(80000).default(16000),
+    route: z.enum(routes).default("Manual"),
+    provider: z.string().default("OpenRouter"),
+    model: z.string().optional(),
+    disabled: z.array(z.string()).default([]),
+    fallbackOther: z.boolean().default(false),
+    tasks: z.array(task).default([]),
+    usage: z.array(usage).default([]),
+    budget: z.number().nonnegative().default(0),
+    limit: z.number().nonnegative().default(0),
+    memory: z.array(z.string()).default(["", "", "", ""]),
+    remember: z.boolean().default(false),
+    assistants: z.array(assistant).default(defaults),
+    active: z.number().default(-1),
+    prompts: z.array(z.string()).default([]),
+    recent: z.array(z.string()).default([]),
+  })
+  .prefault({});
+export type Job = z.infer<typeof task>;
+export type Usage = z.infer<typeof usage>;
+export type Model = {
+  id: string;
+  name: string;
+  provider?: string;
+  free: boolean;
+  context_length: number;
+  max?: number;
+  params?: string[];
+  vision?: boolean;
+  pricing: Record<string, string | number>;
+};
+export function rank(
+  models: Model[],
+  p: Project,
+  text: string,
+  tokens: number,
+  paid: boolean,
+  exclude = "",
+) {
+  const { route, usage, mode } = p.studio;
+  const style =
+    route === "Auto"
+      ? /kód|aplikac|html|code|js|web/i.test(text)
+        ? "Coding"
+        : /tabulk|analýz|graf/i.test(text)
+          ? "Data Analysis"
+          : /dokument|kapitol/i.test(text)
+            ? "Documents"
+            : "Balanced"
+      : route;
+  function score(m: Model) {
+    const records = usage
+      .filter(
+        (v) =>
+          v.model === m.id &&
+          v.provider === p.studio.provider &&
+          v.mode === mode,
+      )
+      .slice(-20);
+    const quality =
+      records.reduce(
+        (n, r) =>
+          n +
+          (r.ok ? 2 : -4) -
+          Math.min(3, r.ms / (style === "Fast" ? 6000 : 60000)),
+        0,
+      ) / Math.max(1, records.length);
+    return (
+      quality +
+      (m.free ? 10 : 0) -
+      Number(m.pricing?.prompt || 0) * 1e6 +
+      Math.min(2, (m.max || 0) / 8000) +
+      Math.min(2, m.context_length / 100000) +
+      (style === "Coding" && /cod|dev/i.test(m.id) ? 4 : 0) +
+      (["Coding", "Documents", "Data Analysis"].includes(style) &&
+      m.params?.includes("structured_outputs")
+        ? 3
+        : 0) +
+      (style === "Deep Thinking" && m.params?.includes("reasoning") ? 5 : 0) +
+      (style === "Fast" && /flash|mini|small|fast/i.test(m.id) ? 3 : 0)
+    );
+  }
+  return models
+    .filter(
+      (m) =>
+        m.id !== exclude &&
+        (m.free || paid) &&
+        (!m.context_length || m.context_length > tokens + 500) &&
+        (style !== "Vision" || m.vision),
+    )
+    .sort((a, b) => score(b) - score(a));
+}
+export function enqueue(p: Project, text: string, context: string[] = []) {
+  const t: Job = {
+    id: crypto.randomUUID(),
+    description: text,
+    name: text.slice(0, 55),
+    status: "Čeká",
+    priority: 1,
+    depends: "",
+    steps: [],
+    step: 0,
+    repairs: 0,
+    history: [],
+    model: "",
+    chat: p.active,
+    checkpoint: "",
+    context: [...context],
+  };
+  p.studio.tasks.push(t);
+  return t;
+}
+export function record(t: Job, status: Job["status"], note: string) {
+  t.status = status;
+  t.history.push(new Date().toLocaleString("cs") + " · " + note);
+}
+export function snapshot(p: Project, name: string) {
+  const refs = p.items.map(({ id, name, rev, kind, data }) => {
+    const found = p.pool.find(
+      (v) =>
+        v.id === id &&
+        v.rev === rev &&
+        v.name === name &&
+        JSON.stringify(data) === JSON.stringify(v.data),
+    );
+    if (found) return found.key;
+    const key = crypto.randomUUID();
+    p.pool.push({ key, id, name, kind, rev, data: structuredClone(data) });
+    return key;
+  });
+  const point = {
+    name,
+    refs,
+    time: new Date().toISOString(),
+    id: crypto.randomUUID(),
+  };
+  p.points.unshift(point);
+  return point.id;
+}
+export function contents(p: Project, id: string): Item[] {
+  const point = p.points.find((x) => x.id === id);
+  if (!point) throw Error("Chybí bod obnovy");
+  return point.refs.map((k) => {
+    const v = p.pool.find((x) => x.key === k);
+    if (!v) throw Error("Chybí data bodu");
+    const { name, id, rev, kind, data } = v;
+    return { id, name, rev, kind, data: structuredClone(data), history: [] };
+  });
+}
+export function restore(
+  p: Project,
+  id: string,
+  target?: string,
+  path?: string,
+) {
+  const items = contents(p, id);
+  snapshot(p, "Před obnovením");
+  const changed = items.filter((i) => !target || i.id === target);
+  for (const i of changed) {
+    const old = p.items.find((x) => x.id === i.id);
+    if (path && old)
+      i.data = {
+        ...old.data,
+        files: { ...old.data.files, [path]: i.data.files[path] },
+      };
+    i.rev =
+      1 +
+      Math.max(
+        i.rev,
+        old?.rev || 0,
+        ...p.pool.filter((x) => x.id === i.id).map((x) => x.rev),
+      );
+  }
+  p.items = target
+    ? [...changed, ...p.items.filter((i) => i.id !== target)]
+    : changed;
+  p.panel = target || "";
+}
+export function indexItems(items: Item[]) {
+  return items.flatMap((item) =>
+    Object.entries(
+      item.kind === "Aplikace"
+        ? item.data.files
+        : {
+            "":
+              item.kind === "Dokumenty"
+                ? item.data.text
+                : JSON.stringify(item.data.graph || item.data.sheets),
+          },
+    ).flatMap(([path, value]) => {
+      const blocks = [];
+      for (let i = 0; i < value.length; i += 850)
+        blocks.push({ item, path, start: i, text: value.slice(i, i + 1000) });
+      return blocks;
+    }),
+  );
+}

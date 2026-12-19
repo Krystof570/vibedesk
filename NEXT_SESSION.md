@@ -1,0 +1,16 @@
+# Navázání po VibeDesk 1.3
+
+Pracovní větev je `release/v1.3-christmas`. Počátek aktualizace byl `d527f17` ve verzi 1.2 Pro. Zdroj, historie, snímky a dokumentace jsou v soukromých zálohách. Pro aktuální stav použij `git status -sb`, `git log -8 --oneline` a [zprávu k vydání](CHRISTMAS_RELEASE_REPORT.md).
+
+## Hranice ověření
+
+Produkční build běží v osobním Cloud Preview. Linuxový lokální postup byl prověřen. Windows CMD, trvalý veřejný hosting, produkční ochrana Vercelu a GitHub vzdálené zápisy nemají živé ověření. GitHub identita je Krystof570. Přístup k přesné cestě vrací 404 a GitHub App odmítá založení repozitáře. Historii obnovíš z VibeDesk-1.3.0.bundle podle DEPLOYMENT_GUIDE.md.
+
+## Doporučení podle priority
+
+1. Ověřit Windows s vlastním uživatelským profilem, místním Node 24 a zálohou z původního původu. Po spuštění zkontrolovat ze samostatné neočekávané adresy, že je server vázaný na loopback.
+2. Pokud bude soukromý repozitář přístupný, ověřit viditelnost a oprávnění. Poslat samostatnou větev bez force a potvrdit SHA na vzdálené straně. Případně otestovat čtení, PR a CI pouze na schváleném testovacím cíli.
+3. Problémy dlouhého přenosu ověřit za vnějším přihlášeným portálem. Srovnat čas z aplikace, brány a poskytovatele včetně uspání a probuzení. Pozor na rozdíl mezi chybou výstupního stropu a ukončením síťového spojení.
+4. Zlepšit obnovu velkých strukturovaných operací pomocí atomických dílů, oddělit IndexedDB záznamy po projektech a navrhnout schopnost bezpečně použít lokální worker při zavřené kartě.
+5. Ověřit vlastní tarif jednotlivých přímých poskytovatelů a získat důvěryhodný zdroj cen a kvót. Později změřit spotřebu stejných úloh s úpravami kontextového okna.
+6. Rozšířit Document Studio o stabilní identifikátory bloků při přesunech, více nezávislých návrhů, kotvené komentáře a test věrnosti Office na dvou skutečných editorech.

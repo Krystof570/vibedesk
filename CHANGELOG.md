@@ -1,0 +1,31 @@
+# Verze 1.3.0 Christmas Release
+
+- Spouštěč Windows a lokální produkční režim. Manuál trvalého provozu, migrace, kontrolní seznam a manifest.
+- Serverový režim FREE ONLY, blokování neznámé ceny, limit skutečné velikosti požadavků, omezený výstup agenta a nastavitelná doba lokálního přenosu.
+- Agent s automatickým plánem, limity, výběrem úryvků, lokálními checkpointy a obnovou po kvótě. Ruční autorizace externích změn zůstala.
+- Volba náhradního poskytovatele, kratší odesílaná historie a pokračování podle seznamu dokončených souborů.
+- Akce nad výběrem dokumentu včetně opakovaných úryvků, fokus, textový import PPTX a kontrola obsahu exportů.
+- Kompilace Reactu a TypeScriptu v prohlížeči, editace zdroje, zvýraznění prvku a zobrazení rozměrů a stylů.
+- Volitelný Brave Search, testovací centrum bezplatných modelů, ukázková prezentace a vánoční průvodce.
+
+# Verze 1.2.0 Pro
+
+- Osm konfigurací poskytovatelů, směrování podle účelu, Spotřeba AI, jednorázová příloha Vision, lokální vyhledávání a paměť projektu.
+- Režimy ASK, PLAN, EDIT, AGENT, REVIEW a DEBUG, obnovitelná fronta, historie úkolů, body obnovy s porovnáním, vlastní asistenti, knihovna promptů a zkratky.
+- Úvodní přehled a Business Workspace. Výběr prvků v izolovaném náhledu, diagnostika kódu, jednorázový návrh opravy, formátování a hromadné změny.
+- Rozpracované vizuální úpravy dokumentu, obsah, poznámky, záporné hodnoty v tabulkách, prezentace s tématy a editovatelným exportem PPTX.
+- Rozšíření GitHubu o porovnání, kontroly a přenos issue do fronty. Volitelné vyhledávání na české Wikipedii a adaptér statického Preview Vercelu.
+- Opravy obnovy kontextu, volby náhradního modelu, přepnutí po DEBUG, ověření klíče, prvního kliknutí v náhledu a zranitelné závislosti exportu. Podrobnosti a hranice ověření jsou v NIGHTLY_REPORT.md.
+
+# Verze 1.1.1
+
+Pokyny v chatu připraví uložení položky na GitHub. Přibyl výběr změn, připojení na dobu relace a odkaz na výsledek. Nově generovaný samostatný index.html už nepřebírá pomocné soubory z prázdné šablony.
+
+# Změny ve verzi 1.1.0
+
+- Generování rozlišuje limit modelu, timeout, přerušení, chybu poskytovatele a ruční zastavení. Zobrazuje dobu, model a dostupné údaje o spotřebě.
+- Přibyly bloky pro více souborů, pokračování, nové odeslání a přesná náhrada s volitelným schématem.
+- Místní data mají ochranu proti přepisu jinou kartou, stav zápisu a možnost opakovat vrácenou úpravu.
+- Pracovní plocha dostala záložky, celou obrazovku, přehled návrhů, barevné bloky kódu a úpravy pro telefon i klávesnici.
+- Náhled má dočasnou paměť, lokální obsluhu formuláře a potvrzované stažení CSV/JSON.
+- Přibyly testy přerušení, obnovy, staršího úložiště, oprávnění a skutečných výstupů modelů. Příčiny a rozsah ověření uvádí AUDIT_REPORT.md.

@@ -1,0 +1,694 @@
+@@APP {"id":"new","rev":0,"name":"Osobní finance"}
+@@FILE index.html
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Osobní finance</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+<header class="header">
+<h1>💰 Osobní finance</h1>
+<div class="header-controls">
+<button id="dark" class="btn-icon" aria-label="Tmavý režim">🌙</button>
+<button id="save" class="btn-icon" aria-label="Export dat">💾</button>
+<input type="file" id="load" accept=".json" hidden aria-label="Import dat">
+<button id="load-btn" class="btn-icon" aria-label="Import dat">📁</button>
+</div>
+</header>
+
+<main class="main">
+<section class="panel form-panel">
+<h2>Přidat záznam</h2>
+<form id="form">
+<div class="row">
+<label>Typ</label>
+<select id="type" required>
+<option value="in">💚 Příjem</option>
+<option value="out">💸 Výdaj</option>
+</select>
+</div>
+<div class="row">
+<label>Částka (Kč)</label>
+<input type="number" id="amount" step="0.01" min="0.01" required placeholder="0.00">
+</div>
+<div class="row">
+<label>Kategorie</label>
+<input type="text" id="category" list="categories" required placeholder="např. Jídlo, Mzda">
+<datalist id="categories"></datalist>
+</div>
+<div class="row">
+<label>Datum</label>
+<input type="date" id="date" required>
+</div>
+<div class="row">
+<label>Poznámka</label>
+<input type="text" id="note" placeholder="Volitelné">
+</div>
+<button type="submit" id="add">Přidat</button>
+</form>
+</section>
+
+<section class="panel filter-panel">
+<h2>Filtry a akce</h2>
+<div class="row">
+<label>Filtrovat kategorie</label>
+<input type="text" id="filter" placeholder="Vše nebo část názvu">
+</div>
+<div class="row">
+<label>Měsíc</label>
+<select id="month-filter">
+<option value="">Všechny měsíce</option>
+</select>
+</div>
+<div class="actions">
+<button id="csv" class="btn-secondary">📊 Export CSV</button>
+<button id="clear-filter" class="btn-secondary">🔄 Zrušit filtry</button>
+</div>
+</section>
+
+<section class="panel stats-panel">
+<h2>Přehled</h2>
+<div class="balance-card">
+<div class="balance-item income">
+<span class="label">Příjmy</span>
+<span id="total-in" class="value">0.00 Kč</span>
+</div>
+<div class="balance-item expense">
+<span class="label">Výdaje</span>
+<span id="total-out" class="value">0.00 Kč</span>
+</div>
+<div class="balance-item balance">
+<span class="label">Zůstatek</span>
+<span id="balance" class="value">0.00 Kč</span>
+</div>
+</div>
+<div class="monthly-summary" id="monthly-summary"></div>
+</section>
+</main>
+
+<section class="panel chart-panel">
+<h2>Graf výdajů dle kategorií</h2>
+<div class="chart-container">
+<svg id="chart" viewBox="0 0 400 300" role="img" aria-label="Kruhový graf výdajů"></svg>
+<div id="chart-legend" class="chart-legend"></div>
+</div>
+<div id="chart-empty" class="chart-empty hidden">Žádná data k zobrazení</div>
+</section>
+
+<section class="panel list-panel">
+<h2>Seznam transakcí <span id="count">(0)</span></h2>
+<div class="table-wrapper">
+<table id="list">
+<thead>
+<tr>
+<th>Datum</th>
+<th>Typ</th>
+<th>Kategorie</th>
+<th>Částka</th>
+<th>Poznámka</th>
+<th>Akce</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+<div id="empty-state" class="empty-state hidden">Žádné transakce</div>
+</section>
+</div>
+
+<dialog id="edit-dialog" class="dialog">
+<form method="dialog">
+<h3>Upravit záznam</h3>
+<input type="hidden" id="edit-id">
+<div class="row">
+<label>Typ</label>
+<select id="edit-type" required>
+<option value="in">💚 Příjem</option>
+<option value="out">💸 Výdaj</option>
+</select>
+</div>
+<div class="row">
+<label>Částka</label>
+<input type="number" id="edit-amount" step="0.01" min="0.01" required>
+</div>
+<div class="row">
+<label>Kategorie</label>
+<input type="text" id="edit-category" list="categories" required>
+</div>
+<div class="row">
+<label>Datum</label>
+<input type="date" id="edit-date" required>
+</div>
+<div class="row">
+<label>Poznámka</label>
+<input type="text" id="edit-note">
+</div>
+<div class="dialog-actions">
+<button value="cancel" class="btn-secondary">Zrušit</button>
+<button id="edit-save" value="default" class="btn-primary">Uložit</button>
+</div>
+</form>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
+@@END
+@@FILE styles.css
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+--bg: #f8f9fa; --surface: #ffffff; --text: #212529; --text-muted: #6c757d;
+--primary: #2563eb; --primary-hover: #1d4ed8; --primary-light: #dbeafe;
+--success: #16a34a; --success-light: #dcfce7; --danger: #dc2626; --danger-light: #fee2e2;
+--border: #e5e7eb; --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+--shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+--radius: 12px; --radius-sm: 8px; --transition: 0.2s ease;
+--font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+[data-theme="dark"] {
+--bg: #111827; --surface: #1f2937; --text: #f9fafb; --text-muted: #9ca3af;
+--primary: #3b82f6; --primary-hover: #2563eb; --primary-light: #1e3a5f;
+--success: #22c55e; --success-light: #14532d; --danger: #ef4444; --danger-light: #7f1d1d;
+--border: #374151; --shadow: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+--shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.4), 0 4px 6px -2px rgba(0,0,0,0.3);
+}
+html { font-size: 16px; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; min-height: 100vh; transition: background var(--transition), color var(--transition); }
+.app { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
+.header h1 { font-size: 1.75rem; font-weight: 700; color: var(--text); }
+.header-controls { display: flex; gap: 0.5rem; }
+.btn-icon { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); width: 44px; height: 44px; font-size: 1.25rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--transition); }
+.btn-icon:hover { background: var(--primary-light); border-color: var(--primary); transform: translateY(-1px); }
+.main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; }
+.panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.5rem; transition: all var(--transition); border: 1px solid var(--border); }
+.panel:hover { box-shadow: var(--shadow-lg); }
+.panel h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 1rem; color: var(--text); display: flex; align-items: center; gap: 0.5rem; }
+.form-panel { grid-column: 1 / -1; max-width: 500px; }
+.row { display: flex; flex-direction: column; gap: 0.375rem; margin-bottom: 1rem; }
+.row label { font-size: 0.875rem; font-weight: 500; color: var(--text-muted); }
+.row input, .row select { padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font-size: 1rem; transition: all var(--transition); }
+.row input:focus, .row select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+#form button[type="submit"] { width: 100%; padding: 0.875rem; background: var(--primary); color: white; border: none; border-radius: var(--radius-sm); font-size: 1rem; font-weight: 600; cursor: pointer; transition: all var(--transition); }
+#form button[type="submit"]:hover { background: var(--primary-hover); transform: translateY(-1px); }
+.filter-panel { max-width: 380px; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.btn-secondary { flex: 1; min-width: 140px; padding: 0.75rem 1rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: all var(--transition); display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.btn-secondary:hover { background: var(--bg); border-color: var(--primary); color: var(--primary); }
+.balance-card { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.balance-item { background: var(--bg); border-radius: var(--radius-sm); padding: 1rem; text-align: center; border: 1px solid var(--border); }
+.balance-item.income { border-top: 3px solid var(--success); }
+.balance-item.expense { border-top: 3px solid var(--danger); }
+.balance-item.balance { border-top: 3px solid var(--primary); grid-column: 1 / -1; }
+.balance-item .label { display: block; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.25rem; }
+.balance-item .value { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.balance-item.income .value { color: var(--success); }
+.balance-item.expense .value { color: var(--danger); }
+.balance-item.balance .value { color: var(--primary); }
+.monthly-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.75rem; }
+.month-card { background: var(--bg); border-radius: var(--radius-sm); padding: 1rem; border: 1px solid var(--border); transition: all var(--transition); }
+.month-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.month-card.header { background: var(--primary-light); border-color: var(--primary); font-weight: 600; }
+.month-card .month-name { font-size: 0.875rem; font-weight: 600; color: var(--text); margin-bottom: 0.5rem; }
+.month-card .month-values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; font-size: 0.75rem; }
+.month-card .month-values div { display: flex; flex-direction: column; }
+.month-card .month-values .val { font-weight: 600; font-variant-numeric: tabular-nums; }
+.month-card .month-values .in { color: var(--success); }
+.month-card .month-values .out { color: var(--danger); }
+.month-card .month-values .bal { color: var(--primary); }
+.chart-panel { grid-column: 1 / -1; }
+.chart-container { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }
+#chart { flex: 1; min-width: 280px; max-width: 400px; height: 300px; }
+.chart-legend { flex: 1; min-width: 200px; max-width: 300px; display: flex; flex-direction: column; gap: 0.5rem; }
+.legend-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; background: var(--bg); border-radius: var(--radius-sm); border: 1px solid var(--border); transition: all var(--transition); }
+.legend-item:hover { transform: translateX(4px); }
+.legend-color { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+.legend-info { flex: 1; min-width: 0; }
+.legend-name { font-weight: 500; font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend-value { font-size: 0.75rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.legend-percent { font-weight: 600; font-size: 0.875rem; color: var(--text); }
+.chart-empty { grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--text-muted); font-size: 1rem; }
+.list-panel { grid-column: 1 / -1; }
+.table-wrapper { overflow-x: auto; }
+#list { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+#list th, #list td { padding: 0.875rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+#list th { background: var(--bg); font-weight: 600; color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; position: sticky; top: 0; }
+#list tbody tr { transition: background var(--transition); }
+#list tbody tr:hover { background: var(--bg); }
+#list tbody tr.income td:nth-child(4) { color: var(--success); }
+#list tbody tr.expense td:nth-child(4) { color: var(--danger); }
+#list .type-badge { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.625rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; }
+#list .type-badge.in { background: var(--success-light); color: var(--success); }
+#list .type-badge.out { background: var(--danger-light); color: var(--danger); }
+#list .action-btns { display: flex; gap: 0.375rem; }
+#list .action-btn { background: none; border: none; cursor: pointer; font-size: 1rem; padding: 0.375rem; border-radius: var(--radius-sm); transition: all var(--transition); opacity: 0.6; }
+#list .action-btn:hover { opacity: 1; background: var(--bg); }
+#list .action-btn.delete:hover { background: var(--danger-light); color: var(--danger); }
+#list .action-btn.edit:hover { background: var(--primary-light); color: var(--primary); }
+.empty-state { text-align: center; padding: 3rem; color: var(--text-muted); }
+.hidden { display: none !important; }
+.dialog { border: none; border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 0; max-width: 420px; width: 90%; background: var(--surface); }
+.dialog::backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+.dialog form { padding: 1.5rem; }
+.dialog h3 { margin-bottom: 1rem; font-size: 1.125rem; }
+.dialog .row { margin-bottom: 1rem; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
+.btn-primary { padding: 0.75rem 1.5rem; background: var(--primary); color: white; border: none; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; transition: all var(--transition); }
+.btn-primary:hover { background: var(--primary-hover); }
+@media (max-width: 640px) {
+.app { padding: 1rem; }
+.header { flex-direction: column; align-items: flex-start; }
+.main { grid-template-columns: 1fr; }
+.balance-card { grid-template-columns: 1fr; }
+.balance-item.balance { grid-column: auto; }
+.chart-container { flex-direction: column; align-items: center; }
+#chart { max-width: 100%; }
+.monthly-summary { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+*, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+@@END
+@@FILE script.js
+(function() {
+'use strict';
+
+const state = {
+transactions: [],
+categories: new Set(),
+editingId: null
+};
+
+const els = {
+type: document.getElementById('type'),
+amount: document.getElementById('amount'),
+category: document.getElementById('category'),
+date: document.getElementById('date'),
+note: document.getElementById('note'),
+add: document.getElementById('add'),
+form: document.getElementById('form'),
+filter: document.getElementById('filter'),
+monthFilter: document.getElementById('month-filter'),
+csv: document.getElementById('csv'),
+clearFilter: document.getElementById('clear-filter'),
+dark: document.getElementById('dark'),
+save: document.getElementById('save'),
+load: document.getElementById('load'),
+loadBtn: document.getElementById('load-btn'),
+list: document.getElementById('list').querySelector('tbody'),
+count: document.getElementById('count'),
+balance: document.getElementById('balance'),
+totalIn: document.getElementById('total-in'),
+totalOut: document.getElementById('total-out'),
+chart: document.getElementById('chart'),
+chartLegend: document.getElementById('chart-legend'),
+chartEmpty: document.getElementById('chart-empty'),
+monthlySummary: document.getElementById('monthly-summary'),
+emptyState: document.getElementById('empty-state'),
+categoriesList: document.getElementById('categories'),
+editDialog: document.getElementById('edit-dialog'),
+editId: document.getElementById('edit-id'),
+editType: document.getElementById('edit-type'),
+editAmount: document.getElementById('edit-amount'),
+editCategory: document.getElementById('edit-category'),
+editDate: document.getElementById('edit-date'),
+editNote: document.getElementById('edit-note'),
+editSave: document.getElementById('edit-save')
+};
+
+const fmt = (n) => n.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kč';
+const parseNum = (s) => parseFloat(s.replace(/[^\d.-]/g, '')) || 0;
+const today = () => new Date().toISOString().split('T')[0];
+const monthKey = (d) => d.slice(0, 7);
+
+function init() {
+els.date.value = today();
+els.editDate.value = today();
+loadTheme();
+render();
+bindEvents();
+}
+
+function bindEvents() {
+els.form.addEventListener('submit', onAdd);
+els.filter.addEventListener('input', debounce(render, 150));
+els.monthFilter.addEventListener('change', render);
+els.csv.addEventListener('click', exportCSV);
+els.clearFilter.addEventListener('click', clearFilters);
+els.dark.addEventListener('click', toggleTheme);
+els.save.addEventListener('click', exportJSON);
+els.load.addEventListener('change', importJSON);
+els.loadBtn.addEventListener('click', () => els.load.click());
+els.list.addEventListener('click', onListClick);
+els.editDialog.addEventListener('close', onDialogClose);
+els.editSave.addEventListener('click', onEditSave);
+document.addEventListener('keydown', (e) => {
+if (e.key === 'Escape' && els.editDialog.open) els.editDialog.close();
+});
+}
+
+function onAdd(e) {
+e.preventDefault();
+const t = {
+id: crypto.randomUUID(),
+type: els.type.value,
+amount: parseFloat(els.amount.value),
+category: els.category.value.trim(),
+date: els.date.value,
+note: els.note.value.trim(),
+created: Date.now()
+};
+state.transactions.unshift(t);
+state.categories.add(t.category);
+saveCategories();
+resetForm();
+render();
+}
+
+function resetForm() {
+els.amount.value = '';
+els.category.value = '';
+els.note.value = '';
+els.date.value = today();
+els.type.value = 'out';
+}
+
+function onListClick(e) {
+const btn = e.target.closest('.action-btn');
+if (!btn) return;
+const row = btn.closest('tr');
+const id = row.dataset.id;
+const tx = state.transactions.find(t => t.id === id);
+if (!tx) return;
+if (btn.classList.contains('delete')) {
+if (confirm(`Smazat "${tx.category}" za ${fmt(tx.amount)}?`)) {
+state.transactions = state.transactions.filter(t => t.id !== id);
+rebuildCategories();
+render();
+}
+} else if (btn.classList.contains('edit')) {
+openEdit(tx);
+}
+}
+
+function openEdit(tx) {
+state.editingId = tx.id;
+els.editId.value = tx.id;
+els.editType.value = tx.type;
+els.editAmount.value = tx.amount;
+els.editCategory.value = tx.category;
+els.editDate.value = tx.date;
+els.editNote.value = tx.note;
+els.editDialog.showModal();
+}
+
+function onEditSave(e) {
+e.preventDefault();
+const id = els.editId.value;
+const idx = state.transactions.findIndex(t => t.id === id);
+if (idx === -1) return;
+const updated = {
+...state.transactions[idx],
+type: els.editType.value,
+amount: parseFloat(els.editAmount.value),
+category: els.editCategory.value.trim(),
+date: els.editDate.value,
+note: els.editNote.value.trim()
+};
+state.transactions[idx] = updated;
+state.categories.add(updated.category);
+saveCategories();
+els.editDialog.close();
+render();
+}
+
+function onDialogClose() {
+state.editingId = null;
+}
+
+function getFiltered() {
+const term = els.filter.value.toLowerCase().trim();
+const month = els.monthFilter.value;
+return state.transactions.filter(t => {
+const catMatch = !term || t.category.toLowerCase().includes(term);
+const monthMatch = !month || monthKey(t.date) === month;
+return catMatch && monthMatch;
+});
+}
+
+function computeStats(list) {
+let income = 0, expense = 0;
+const byCat = {};
+list.forEach(t => {
+if (t.type === 'in') income += t.amount;
+else {
+expense += t.amount;
+byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+}
+});
+return { income, expense, balance: income - expense, byCat };
+}
+
+function render() {
+const filtered = getFiltered();
+renderList(filtered);
+renderBalance(filtered);
+renderChart(filtered);
+renderMonthly();
+renderMonthFilter();
+renderCategories();
+}
+
+function renderList(list) {
+els.list.innerHTML = '';
+els.count.textContent = `(${list.length})`;
+if (list.length === 0) {
+els.emptyState.classList.remove('hidden');
+els.list.parentElement.style.display = 'none';
+return;
+}
+els.emptyState.classList.add('hidden');
+els.list.parentElement.style.display = '';
+list.forEach(t => {
+const tr = document.createElement('tr');
+tr.dataset.id = t.id;
+tr.className = t.type;
+tr.innerHTML = `
+<td>${formatDate(t.date)}</td>
+<td><span class="type-badge ${t.type === 'in' ? 'in' : 'out'}">${t.type === 'in' ? '💚 Příjem' : '💸 Výdaj'}</span></td>
+<td>${escapeHtml(t.category)}</td>
+<td>${fmt(t.amount)}</td>
+<td>${escapeHtml(t.note) || '—'}</td>
+<td>
+<div class="action-btns">
+<button class="action-btn edit" aria-label="Upravit" title="Upravit">✏️</button>
+<button class="action-btn delete" aria-label="Smazat" title="Smazat">🗑️</button>
+</div>
+</td>
+`;
+els.list.appendChild(tr);
+});
+}
+
+function renderBalance(list) {
+const { income, expense, balance } = computeStats(list);
+els.totalIn.textContent = fmt(income);
+els.totalOut.textContent = fmt(expense);
+els.balance.textContent = fmt(balance);
+els.balance.className = 'value ' + (balance >= 0 ? 'positive' : 'negative');
+}
+
+function renderChart(list) {
+const { byCat } = computeStats(list);
+const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+const total = entries.reduce((s, e) => s + e[1], 0);
+if (total === 0) {
+els.chart.innerHTML = '';
+els.chartLegend.innerHTML = '';
+els.chartEmpty.classList.remove('hidden');
+return;
+}
+els.chartEmpty.classList.add('hidden');
+const colors = ['#2563eb', '#16a34a', '#dc2626', '#ea580c', '#9333ea', '#0891b2', '#65a30d', '#db2777', '#f59e0b', '#6366f1'];
+let currentAngle = -90;
+const radius = 100;
+const centerX = 200;
+const centerY = 150;
+const paths = [];
+entries.forEach(([cat, val], i) => {
+const sliceAngle = (val / total) * 360;
+const startAngle = currentAngle;
+const endAngle = currentAngle + sliceAngle;
+const largeArc = sliceAngle > 180 ? 1 : 0;
+const start = polarToCartesian(centerX, centerY, radius, startAngle);
+const end = polarToCartesian(centerX, centerY, radius, endAngle);
+const d = `M ${centerX} ${centerY} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
+paths.push({ d, color: colors[i % colors.length], cat, val, percent: ((val / total) * 100).toFixed(1) });
+currentAngle = endAngle;
+});
+els.chart.innerHTML = paths.map((p, i) => `<path d="${p.d}" fill="${p.color}" data-index="${i}" style="transition: transform 0.2s" onmouseover="this.style.transform='scale(1.05)';this.style.transformOrigin='${centerX}px ${centerY}px'" onmouseout="this.style.transform='scale(1)'"></path>`).join('');
+els.chartLegend.innerHTML = paths.map(p => `
+<div class="legend-item">
+<div class="legend-color" style="background:${p.color}"></div>
+<div class="legend-info">
+<div class="legend-name">${escapeHtml(p.cat)}</div>
+<div class="legend-value">${fmt(p.val)}</div>
+</div>
+<div class="legend-percent">${p.percent}%</div>
+</div>
+`).join('');
+}
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+const rad = (angleDeg - 90) * Math.PI / 180;
+return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function renderMonthly() {
+const byMonth = {};
+state.transactions.forEach(t => {
+const mk = monthKey(t.date);
+if (!byMonth[mk]) byMonth[mk] = { in: 0, out: 0 };
+if (t.type === 'in') byMonth[mk].in += t.amount;
+else byMonth[mk].out += t.amount;
+});
+const months = Object.keys(byMonth).sort().reverse();
+const current = monthKey(today());
+let html = `
+<div class="month-card header"><div class="month-name">Měsíc</div><div class="month-values"><div><span class="val in">Příjmy</span></div><div><span class="val out">Výdaje</span></div><div><span class="val bal">Zůstatek</span></div></div></div>
+`;
+months.forEach(m => {
+const d = byMonth[m];
+const bal = d.in - d.out;
+const label = formatMonth(m);
+const isCurrent = m === current;
+html += `
+<div class="month-card ${isCurrent ? 'current' : ''}">
+<div class="month-name">${escapeHtml(label)}${isCurrent ? ' <span style="font-size:0.7rem;background:var(--primary);color:white;padding:0.1rem 0.3rem;border-radius:4px;margin-left:0.35rem">Teď</span>' : ''}</div>
+<div class="month-values">
+<div><span class="val in">${fmt(d.in)}</span></div>
+<div><span class="val out">${fmt(d.out)}</span></div>
+<div><span class="val bal">${fmt(bal)}</span></div>
+</div>
+</div>
+`;
+});
+if (months.length === 0) {
+html = '<div class="chart-empty" style="padding:1rem">Žádná data za měsíce</div>';
+}
+els.monthlySummary.innerHTML = html;
+}
+
+function renderMonthFilter() {
+const months = [...new Set(state.transactions.map(t => monthKey(t.date)))].sort().reverse();
+const currentVal = els.monthFilter.value;
+els.monthFilter.innerHTML = '<option value="">Všechny měsíce</option>' + months.map(m => `<option value="${m}"${m === currentVal ? ' selected' : ''}>${formatMonth(m)}</option>`).join('');
+}
+
+function renderCategories() {
+const cats = [...state.categories].sort();
+els.categoriesList.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">`).join('');
+}
+
+function formatDate(d) {
+return new Date(d + 'T00:00:00').toLocaleDateString('cs-CZ', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+function formatMonth(m) {
+return new Date(m + '-01T00:00:00').toLocaleDateString('cs-CZ', { month: 'long', year: 'numeric' });
+}
+function escapeHtml(s) {
+return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function rebuildCategories() {
+state.categories.clear();
+state.transactions.forEach(t => state.categories.add(t.category));
+saveCategories();
+}
+function saveCategories() {}
+
+function exportCSV() {
+if (state.transactions.length === 0) return alert('Žádná data k exportu');
+const headers = ['ID','Typ','Kategorie','Částka','Datum','Poznámka','Vytvořeno'];
+const rows = state.transactions.map(t => [
+t.id, t.type === 'in' ? 'Příjem' : 'Výdaj', t.category, t.amount, t.date, t.note, new Date(t.created).toISOString()
+].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+download('finance.csv', csv, 'text/csv;charset=utf-8');
+}
+
+function exportJSON() {
+const data = { transactions: state.transactions, exported: new Date().toISOString() };
+download('finance-backup.json', JSON.stringify(data, null, 2), 'application/json');
+}
+
+function importJSON(e) {
+const file = e.target.files[0];
+if (!file) return;
+const reader = new FileReader();
+reader.onload = ev => {
+try {
+const data = JSON.parse(ev.target.result);
+if (data.transactions && Array.isArray(data.transactions)) {
+state.transactions = data.transactions.map(t => ({
+...t,
+id: t.id || crypto.randomUUID(),
+amount: parseFloat(t.amount),
+created: t.created || Date.now()
+}));
+rebuildCategories();
+render();
+alert(`Načteno ${state.transactions.length} transakcí`);
+} else throw new Error('Neplatný formát');
+} catch (err) {
+alert('Chyba při načítání: ' + err.message);
+}
+els.load.value = '';
+};
+reader.readAsText(file);
+}
+
+function download(name, content, type) {
+const blob = new Blob([content], { type });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = name;
+a.click();
+URL.revokeObjectURL(url);
+}
+
+function clearFilters() {
+els.filter.value = '';
+els.monthFilter.value = '';
+render();
+}
+
+function toggleTheme() {
+const html = document.documentElement;
+const isDark = html.getAttribute('data-theme') === 'dark';
+html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+localStorage.setItem('theme', isDark ? 'light' : 'dark');
+els.dark.textContent = isDark ? '🌙' : '☀️';
+}
+
+function loadTheme() {
+const saved = localStorage.getItem('theme');
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+const isDark = saved ? saved === 'dark' : prefersDark;
+document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+els.dark.textContent = isDark ? '☀️' : '🌙';
+}
+
+function debounce(fn, ms) {
+let t;
+return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+init();
+})();
+@@END
+@@DONE

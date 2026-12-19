@@ -1,0 +1,3133 @@
+"use client";
+import { finishError, parseProposal, completedPrefix } from "../generation";
+import { events, ResponseError, retryDelay } from "../transport";
+import { useId, useEffect, useRef, useState, type ReactNode } from "react";
+import Dexie from "dexie";
+import {
+  PanelLeft,
+  Plus,
+  Search,
+  FolderClosed,
+  FileText,
+  Table2,
+  ChartColumn,
+  CodeXml,
+  GitBranch,
+  History,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  ArrowUp,
+  ArrowUpRight,
+  Paperclip,
+  Layers,
+  ShieldCheck,
+  Moon,
+  Sun,
+  Box,
+  X,
+  Maximize2,
+  Minimize2,
+  Undo2,
+  Pencil,
+  Copy,
+  RotateCcw,
+  Square,
+  MessageSquare,
+  Star,
+  Upload,
+  HardDrive,
+  CircleHelp,
+  Trash2,
+  Check,
+} from "lucide-react";
+import {
+  newChat,
+  fresh,
+  create,
+  kinds,
+  uid,
+  operation,
+  propose,
+  backup,
+  project,
+  type State,
+  type Kind,
+  type Item,
+  type Content,
+  type Project,
+} from "../core";
+import {
+  api,
+  attempt,
+  download,
+  request,
+  notify,
+  listenForNotice,
+} from "../client";
+import { read } from "../formats";
+import { Doc, Sheet, Plot, Code, graph, Diff, MD } from "./editors";
+import { ConnectGithub, GithubSave } from "./github-save";
+import { githubCommand, sensitive } from "../core";
+import { Studio, pages, demo } from "./studio";
+import {
+  rules,
+  routes,
+  modes,
+  record,
+  rank,
+  snapshot,
+  enqueue,
+  indexItems,
+  type Job,
+  type Usage,
+  type Model,
+} from "../studio";
+import { Git } from "./git";
+import { agentCapacity, localChange, relevantContext } from "../agent";
+import { problems } from "./diagnostics";
+const db = new Dexie("VibeDesk");
+db.version(1).stores({ desk: "id" });
+const icons = [FileText, Table2, ChartColumn, CodeXml],
+  names = ["Dokument", "Tabulka", "Graf", "Aplikace"];
+const stringify = (v: unknown) => JSON.stringify(v, null, 2);
+type Status = {
+  paidEnabled?: boolean;
+  providers?: { name: string; env: string; enabled: boolean }[];
+  temporary?: boolean;
+  ai: boolean;
+  git: boolean;
+  enabled: boolean;
+  auth: boolean;
+};
+const free = "openrouter/free";
+function Logo() {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 80 70" className="logo" aria-hidden>
+      <defs>
+        <linearGradient id={id + "l"} x2="1" y2="1">
+          <stop stopColor="#92acff" />
+          <stop offset=".48" stopColor="#6655f8" />
+          <stop offset="1" stopColor="#3623b8" />
+        </linearGradient>
+        <linearGradient id={id + "r"} x1="0" x2="1" y1="1" y2="0">
+          <stop stopColor="#4a2bd7" />
+          <stop offset=".52" stopColor="#8062ff" />
+          <stop offset="1" stopColor="#ac88ff" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={"url(#" + id + "l)"}
+        d="M2 12Q0 7 6 7H22Q29 7 32 14L51 53L46 63Q44 67 39 67H36Q31 67 28 61Z"
+      />
+      <path
+        fill={"url(#" + id + "r)"}
+        d="M28 61Q33 68 39 54L56 13Q59 6 66 6H77Q81 6 78 12L53 60Q50 67 42 67H36Q31 67 28 61"
+      />
+    </svg>
+  );
+}
+function Waves() {
+  return (
+    <svg
+      className="waves"
+      viewBox="0 0 1400 300"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      <defs>
+        <linearGradient id="wave">
+          <stop stopColor="#a899ff" />
+          <stop offset=".45" stopColor="#a8cbff" />
+          <stop offset="1" stopColor="#a995ff" />
+        </linearGradient>
+      </defs>
+      {Array.from({ length: 42 }, (_, i) => (
+        <path
+          key={i}
+          d={`M-20 ${45 + i * 4} C 220 ${260 - i * 3} 340 ${65 + i * 5} 700 ${205 + i * 1.6} S 1150 ${-45 + i * 8} 1420 ${140 - i * 2.7}`}
+          fill="none"
+          stroke="url(#wave)"
+          strokeWidth=".85"
+        />
+      ))}
+    </svg>
+  );
+}
+function initial(): State {
+  const p = fresh();
+  return {
+    projects: [p],
+    current: p.id,
+    model: free,
+    favorites: [],
+    size: 14,
+    dark: false,
+    window: 12,
+    requests: 0,
+    version: 1,
+    guide: true,
+  };
+}
+export default function Page() {
+  const [s, set] = useState<State>(),
+    [startupError, setStartupError] = useState(""),
+    [connectionError, setConnectionError] = useState(""),
+    [saveError, setSaveError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [status, statusSet] = useState<Status>(),
+    [password, P] = useState(""),
+    [signingIn, setSigningIn] = useState(false),
+    [saving, setSaving] = useState(false);
+  const revision = useRef(0);
+  const queued = useRef<State | undefined>(undefined);
+  const writing = useRef(false);
+  const checking = useRef<Promise<void> | undefined>(undefined);
+  const loginPending = useRef(false);
+  useEffect(() => listenForNotice(setNotice), []);
+  useEffect(() => {
+    const guard = (e: BeforeUnloadEvent) => {
+      if (writing.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, []);
+  function check() {
+    if (checking.current) return checking.current;
+    checking.current = api("status")
+      .then((value) => {
+        statusSet(value);
+        setConnectionError("");
+      })
+      .catch(() =>
+        setConnectionError(
+          "Spojení se serverem selhalo. Zkus obnovit připojení.",
+        ),
+      )
+      .finally(() => {
+        checking.current = undefined;
+      });
+    return checking.current;
+  }
+  useEffect(() => {
+    void check();
+    db.table("desk")
+      .get(1)
+      .then((v) => {
+        revision.current = v?.revision || 0;
+        const state = v ? backup.parse(v.data) : initial();
+        for (const proj of state.projects) proj.studio.model ??= state.model;
+        state.model = state.projects.find(
+          (x) => x.id === state.current,
+        )!.studio.model!;
+        for (const proj of state.projects)
+          for (const job of proj.studio.tasks)
+            if (["Probíhá", "Plánování"].includes(job.status))
+              record(job, "Pozastaveno", "Stránka byla obnovena");
+        set(state);
+      })
+      .catch(() =>
+        setStartupError("Nelze načíst úložiště. Data nebyla přepsána."),
+      );
+  }, []);
+  async function saveQueued() {
+    if (writing.current || !queued.current) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      const table = db.table("desk");
+      while (queued.current) {
+        const next = queued.current;
+        queued.current = undefined;
+        const expected = revision.current;
+        const data = structuredClone(next);
+        await db.transaction("rw", table, async () => {
+          const stored = await table.get(1);
+          if ((stored?.revision || 0) !== expected) throw Error("conflict");
+          await table.put({ id: 1, data, revision: expected + 1 });
+        });
+        revision.current = expected + 1;
+      }
+      setSaveError("");
+    } catch (error) {
+      // The visible state still holds the newest draft, including edits made during the failed write.
+      queued.current = undefined;
+      setSaveError(
+        error instanceof Error && error.message === "conflict"
+          ? "Data změnila jiná karta. Stáhni zálohu této práce a obnov stránku."
+          : "Zápis selhal. Zkus uložit znovu nebo stáhni zálohu.",
+      );
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+  function update(next: State) {
+    set({ ...next });
+    queued.current = next;
+    void saveQueued();
+  }
+  const connection = connectionError && (
+    <div className="deskNotice" role="status">
+      {connectionError} <button onClick={check}>Obnovit připojení</button>
+    </div>
+  );
+  if (!s || !status)
+    return <center>{startupError || connection || "VibeDesk…"}</center>;
+  if (status.enabled && !status.auth)
+    return (
+      <form
+        className="login"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (loginPending.current) return;
+          loginPending.current = true;
+          setSigningIn(true);
+          setNotice("");
+          void attempt(async () => {
+            try {
+              await api("login", { password });
+              P("");
+              await check();
+            } finally {
+              loginPending.current = false;
+              setSigningIn(false);
+            }
+          });
+        }}
+      >
+        <Logo />
+        <h2>VibeDesk</h2>
+        <input
+          placeholder="Heslo"
+          type="password"
+          value={password}
+          autoComplete="current-password"
+          onChange={(e) => P(e.target.value)}
+        />
+        <button className="primary" disabled={signingIn}>
+          {signingIn ? "Přihlašuji…" : "Přihlásit se"}
+        </button>
+        {notice && <p role="alert">{notice}</p>}
+        {connection}
+      </form>
+    );
+  return (
+    <>
+      {saveError && (
+        <div className="deskNotice deskSaveNotice">
+          <strong role="alert">{saveError}</strong>
+          <button onClick={() => update(s)} disabled={saving}>
+            Zkusit uložit znovu
+          </button>
+          <button
+            onClick={() =>
+              download("VibeDesk-rozpracovano.json", JSON.stringify(s))
+            }
+          >
+            Stáhnout zálohu
+          </button>
+        </div>
+      )}
+      {connection}
+      {notice && (
+        <div className="deskNotice" role="status">
+          <span>{notice}</span>
+          <button onClick={() => setNotice("")}>Zavřít oznámení</button>
+        </div>
+      )}
+      <Desk
+        refresh={check}
+        saved={
+          saveError ? "Neuloženo" : saving ? "Ukládám…" : "Uloženo lokálně"
+        }
+        key={s.current}
+        s={s}
+        update={update}
+        status={status}
+      />
+    </>
+  );
+}
+
+async function prepareImage(file: File) {
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    file.size > 8000000
+  )
+    throw Error("Zvol PNG, JPEG nebo WebP do 8 MB.");
+  const bmp = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.84, 0.65, 0.45]) {
+      const url = canvas.toDataURL("image/jpeg", quality);
+      if (url.length <= 390000) return url;
+    }
+    throw Error("Obrázek je příliš složitý, vyber menší výřez.");
+  } finally {
+    bmp.close();
+  }
+}
+function Desk({
+  refresh,
+  saved,
+  s,
+  update,
+  status,
+}: {
+  s: State;
+  update: (s: State) => void;
+  status: Status;
+  refresh: () => void;
+  saved: string;
+}) {
+  const p = s.projects.find((v) => v.id === s.current)!,
+    c = p.chats.find((v) => v.id === p.active)!,
+    a = p.items.find((v) => v.id === p.panel);
+  const u = p.studio,
+    assistant = u.assistants[u.active];
+  const provider = u.provider;
+  const providerReady =
+    status.ai &&
+    !u.disabled.includes(provider) &&
+    (status.providers?.some((x) => x.name === provider && x.enabled) ?? true);
+  const [modal, M] = useState(""),
+    [query, Q] = useState(""),
+    [collapsed, C] = useState(() => window.innerWidth < 900),
+    [wide, W] = useState(false),
+    [width, R] = useState(51),
+    [side, L] = useState(244),
+    [models, B] = useState<Model[]>([]),
+    [paid, F] = useState(false),
+    [photo, setPhoto] = useState(""),
+    [context, A] = useState<string[]>([]),
+    [generating, H] = useState(false),
+    [preparing, setPreparing] = useState(false),
+    [stream, V] = useState(""),
+    [index, I] = useState(0),
+    [version, J] = useState(0),
+    [warning, Z] = useState(""),
+    [phone, O] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null),
+    file = useRef<HTMLInputElement>(null),
+    abort = useRef<AbortController | null>(null),
+    end = useRef<HTMLDivElement>(null),
+    last = useRef("");
+  const importing = useRef(false);
+  const cooldown = useRef<Record<string, number>>({});
+  const fallbackPending = useRef(false);
+  const busy = generating || preparing;
+  const panel = !!p.panel && !phone,
+    empty = !c.messages.length,
+    model = models.find((m) => m.id === s.model),
+    proposal = c.messages[index]?.op;
+  const latest = useRef(s);
+  latest.current = s;
+  function commit(patch: Partial<State> = {}) {
+    p.time = new Date().toISOString();
+    if (patch.model !== undefined && !patch.current) u.model = patch.model;
+    Object.assign(latest.current, patch);
+    update(latest.current);
+  }
+  function show(v = "") {
+    Q("");
+    M(v);
+    if (window.innerWidth < 900) C(true);
+  }
+  useEffect(() => {
+    const query = matchMedia("(max-width:899px)");
+    const change = () => {
+      C(query.matches);
+      O(false);
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const [tabs, setTabs] = useState<string[]>(p.panel ? [p.panel] : []);
+  const redo = useRef(new Map<string, Content[]>());
+  const [strictEdit, setStrictEdit] = useState(false);
+  const [phase, setPhase] = useState("");
+  const pendingDebug = useRef("");
+  const execution = useRef<
+    | {
+        job: string;
+        provider: string;
+        pending: boolean;
+        limits: typeof u.execution;
+      }
+    | undefined
+  >(undefined);
+  useEffect(() => {
+    const run = execution.current;
+    if (!run?.pending || busy || saved !== "Uloženo lokálně" || abort.current)
+      return;
+    const job = u.tasks.find((entry) => entry.id === run.job);
+    if (
+      !job ||
+      job.chat !== c.id ||
+      u.provider !== run.provider ||
+      !u.execution.auto ||
+      job.status !== "Čeká"
+    ) {
+      execution.current = undefined;
+      return;
+    }
+    run.pending = false;
+    startJob(job, true);
+  });
+  function stopAgent() {
+    const job = u.tasks.find((entry) => entry.id === execution.current?.job);
+    execution.current = undefined;
+    if (job?.status === "Čeká") {
+      record(
+        job,
+        "Pozastaveno",
+        "Automatické pokračování zastaveno uživatelem",
+      );
+      commit();
+    }
+    abort.current?.abort();
+  }
+  useEffect(() => {
+    // Only a trusted UI action can arm a single request. Consume before awaiting.
+    if (!pendingDebug.current) return;
+    const id = pendingDebug.current;
+    pendingDebug.current = "";
+    if (id === c.id && u.mode === "DEBUG" && !busy) void send();
+  });
+  const [githubSave, prepare] = useState<{ id: string; chat: string }>();
+  function saveToGithub(id: string, repo?: string) {
+    if (repo) p.repo = repo;
+    open("GitHub");
+    prepare({ id, chat: c.id });
+  }
+  function open(id: string) {
+    prepare(undefined);
+    if (p.items.some((i) => i.id === id))
+      u.recent = [id, ...u.recent.filter((x) => x !== id)].slice(0, 10);
+    if (id) setTabs((prev) => [...new Set([...prev, id])]);
+    last.current = "";
+    p.panel = id;
+    O(false);
+    W(false);
+    show();
+    commit();
+  }
+  function add(v: Item) {
+    p.items.unshift(v);
+    open(v.id);
+  }
+  function make(k: Kind): void {
+    if (k === "Grafy") {
+      const src = p.items.find((v) => v.kind === "Tabulky");
+      if (!src) {
+        notify("Nejdřív vyplň tabulku a vyber oblast pro graf.");
+        return make("Tabulky");
+      }
+      return add(graph(src));
+    }
+    add(
+      create(
+        k,
+        k === "Dokumenty"
+          ? "Nový dokument"
+          : "Nová " + names[kinds.indexOf(k)].toLowerCase(),
+      ),
+    );
+  }
+  function edit(
+    v: Item,
+    patch: Partial<Content>,
+    force = false,
+    persist = true,
+  ) {
+    if (
+      !force &&
+      (Object.keys(patch.files || {}).filter(
+        (k) => patch.files?.[k] !== v.data.files[k],
+      ).length > 1 ||
+        (JSON.stringify(patch).length > 3000 && last.current !== v.id))
+    )
+      snapshot(p, "Před úpravou · " + v.name);
+    if (
+      force ||
+      last.current !== v.id ||
+      !v.history.length ||
+      Date.now() - Date.parse(v.history[0].time) > 4000
+    ) {
+      v.history.unshift({ time: new Date().toISOString(), data: v.data });
+      v.history.length = Math.min(40, v.history.length);
+    }
+    last.current = force ? "" : v.id;
+    redo.current.delete(v.id);
+    v.data = { ...v.data, ...patch };
+    v.rev++;
+    if (persist) commit();
+  }
+  function attach(text: string, path?: string, item = a, position?: number) {
+    if (!item) return;
+    const rest = context.filter((x) => {
+      const v = JSON.parse(x);
+      return v.id !== item.id || (v.rev === item.rev && v.path !== path);
+    });
+    A([
+      ...rest,
+      JSON.stringify({
+        id: item.id,
+        rev: item.rev,
+        name: item.name,
+        kind: item.kind,
+        path,
+        position,
+        text,
+      }),
+    ]);
+    show("Kontext");
+  }
+  function chat(id?: string) {
+    if (busy) return;
+    stopAgent();
+    if (!id) {
+      const n = newChat();
+      p.chats.unshift(n);
+      id = n.id;
+    }
+    p.active = id;
+    setPhoto("");
+    A([]);
+    setStrictEdit(false);
+    Z("");
+    open("");
+    setTimeout(() => input.current?.focus(), 50);
+  }
+  function rename(obj: { name: string }) {
+    const n = prompt("Nový název", obj.name)?.trim();
+    if (n) {
+      obj.name = n;
+      commit();
+    }
+  }
+  function switchTo(v: Project, insert = false) {
+    if (busy) return;
+    if (insert) s.projects.unshift(v);
+    commit({ current: v.id, model: v.studio.model ?? free });
+    show();
+  }
+  function resize(sidebar: boolean) {
+    document.onpointermove = (e) =>
+      sidebar
+        ? L(Math.max(198, Math.min(360, e.clientX)))
+        : R(Math.min(68, Math.max(32, 100 - (e.clientX / innerWidth) * 100)));
+    document.onpointerup = () => (document.onpointermove = null);
+  }
+  useEffect(() => {
+    if (modal && !document.activeElement?.closest(".dialog"))
+      document
+        .querySelector<HTMLElement>(".dialog input,.dialog button")
+        ?.focus();
+    if (
+      modal === "AI modely" &&
+      !models.length &&
+      !u.disabled.includes(provider)
+    )
+      api("models", { provider })
+        .then(B)
+        .catch(() => Z("Katalog modelů je nedostupný."));
+  }, [modal, provider]);
+  useEffect(() => {
+    end.current?.scrollIntoView();
+  }, [stream, c.messages.length]);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === "Tab" && modal) {
+        const nodes = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".dialog button:not(:disabled),.dialog input,.dialog select,.dialog textarea,.dialog summary",
+          ),
+        ).filter((x) => x.offsetWidth);
+        if (
+          nodes.length &&
+          (!nodes.includes(document.activeElement as HTMLElement) ||
+            document.activeElement === nodes[e.shiftKey ? 0 : nodes.length - 1])
+        ) {
+          e.preventDefault();
+          nodes[e.shiftKey ? nodes.length - 1 : 0].focus();
+          return;
+        }
+      }
+      if (e.key === "Escape") {
+        show();
+        W(false);
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "k") {
+          e.preventDefault();
+          show("Vyhledávání");
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          chat();
+        }
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const history = c.messages
+    .filter((m) => !m.recovery && m.info !== "GitHub")
+    .slice(-s.window)
+    .map((m) => ({
+      role: m.role,
+      content:
+        m.target || m.op
+          ? "Projektová změna · " +
+            (p.items.find((i) => i.id === m.target)?.name ||
+              m.op?.name ||
+              "návrh")
+          : m.text,
+    }));
+  const messages: typeof history = [];
+  let historyRemaining = u.historyBudget;
+  for (const entry of [...history].reverse()) {
+    if (entry.content.length <= historyRemaining) messages.unshift(entry);
+    else if (historyRemaining >= 500)
+      messages.unshift({
+        ...entry,
+        content: "[konec zprávy]\n" + entry.content.slice(-historyRemaining),
+      });
+    historyRemaining -= entry.content.length;
+    if (historyRemaining <= 0) break;
+  }
+  function selectProvider(name: string, id: string) {
+    stopAgent();
+    B([]);
+    F(false);
+    u.provider = name;
+    u.route = "Manual";
+    commit({ model: id || (name === "OpenRouter" ? free : "") });
+  }
+  function startJob(job: Job, automatic = false) {
+    if (
+      busy ||
+      abort.current ||
+      (job.depends &&
+        !u.tasks.some((t) => t.id === job.depends && t.status === "Dokončeno"))
+    )
+      return;
+    if (job.chat !== c.id) {
+      chat(job.chat);
+      show(pages[0]);
+      return;
+    }
+    const prior = [...c.messages].reverse().find((m) => m.job === job.id);
+    if (prior?.op) {
+      I(c.messages.indexOf(prior));
+      show("Návrh změny");
+      return;
+    }
+    if (!automatic) {
+      if (u.execution.auto) {
+        if (
+          !confirm(
+            "Spustit automatické kroky? Vybrané úryvky projektu a historie se odešlou službě " +
+              provider +
+              ". Nejvýše " +
+              u.execution.requests +
+              " požadavků zdarma. Lokální úpravy: " +
+              (u.execution.write
+                ? "povolené v rámci projektu."
+                : "s jednotlivým potvrzením."),
+          )
+        )
+          return;
+        execution.current = {
+          job: job.id,
+          provider,
+          pending: false,
+          limits: { ...u.execution },
+        };
+      } else execution.current = undefined;
+    }
+    show();
+    const instruction = job.steps.length
+      ? job.description +
+        "\nPlán: " +
+        job.steps.join(" / ") +
+        "\nProveď nyní jen krok: " +
+        job.steps[job.step]
+      : job.description;
+    void send(instruction, prior?.recovery ? prior : undefined, false, job);
+  }
+  const memory = u.remember ? u.memory.join("\n") : "";
+  const linked =
+    assistant?.files.flatMap((id) => {
+      const x = p.items.find((i) => i.id === id);
+      const b = x && indexItems([x])[0];
+      return b
+        ? [
+            JSON.stringify({
+              id,
+              rev: x!.rev,
+              name: x!.name,
+              path: b.path,
+              text: b.text,
+            }),
+          ]
+        : [];
+    }) || [];
+  const extra = [
+    p.instructions,
+    c.summary,
+    memory,
+    assistant?.instructions,
+    ...context,
+    ...linked,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const tokens = Math.ceil(
+    (JSON.stringify(messages).length + extra.length + c.draft.length) / 3,
+  );
+  function canResume(message: (typeof c.messages)[number]) {
+    if (!message.recovery || message.superseded) return false;
+    if (!message.job) return true;
+    const job = u.tasks.find((entry) => entry.id === message.job);
+    return (
+      !!job &&
+      !["Zrušeno", "Dokončeno"].includes(job.status) &&
+      c.messages.findLast((entry) => entry.job === job.id) === message
+    );
+  }
+  async function send(
+    text = c.draft,
+    recover?: (typeof c.messages)[number],
+    retry = false,
+    job?: Job,
+  ) {
+    if (abort.current || (recover && !canResume(recover))) return;
+    job ??= u.tasks.find((t) => t.id === recover?.job);
+    const run =
+      job &&
+      execution.current?.job === job.id &&
+      execution.current.provider === provider
+        ? execution.current
+        : undefined;
+    if (job && ["Zrušeno", "Dokončeno"].includes(job.status)) return;
+    const mode = job
+      ? job.steps.length
+        ? "AGENT"
+        : "PLAN"
+      : (recover?.recovery?.mode ?? u.mode);
+    const strict =
+      (recover?.recovery?.strict ?? strictEdit) &&
+      (mode === "EDIT" || mode === "DEBUG") &&
+      !job;
+    const attachments = [...(job?.context ?? context), ...linked];
+    const selected = recover?.recovery?.context ?? [
+      ...attachments,
+      ...(run ? relevantContext(p.items, text, attachments) : []),
+    ];
+    const task = recover?.recovery?.prompt ?? text;
+    const targets = selected.map((entry) => {
+      const { id, rev, path } = JSON.parse(entry);
+      return JSON.stringify({ id, rev, path });
+    });
+    const targetHint =
+      targets.length && !["ASK", "PLAN", "REVIEW"].includes(mode)
+        ? "\nPři úpravě existujícího obsahu zkopíruj přesně id, rev a případnou path z odpovídajícího cíle. Neměň číslo revize. Povolené cíle (data): " +
+          targets.join(" ")
+        : "";
+    const instructions = [
+      p.instructions,
+      c.summary,
+      memory,
+      assistant?.instructions,
+      ...selected,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const prefix = recover && !retry ? completedPrefix(recover.text) : "";
+    const resume = prefix
+      ? "\nLokálně dokončené soubory: " +
+        [...prefix.matchAll(/^@@FILE (.+)$/gm)]
+          .map((match) => match[1])
+          .join(", ") +
+        "\nDoplň pouze chybějící celé bloky @@FILE až @@END. Začni @@FILE, neopakuj hlavičku ani dokončené soubory. Zakonči @@DONE. Rozpracovaný soubor začni znovu. Začátek nedokončené části (data): " +
+        recover!.text
+          .trimStart()
+          .split(/\r?\n/)
+          .slice(prefix.trimEnd().split("\n").length)
+          .join("\n")
+          .slice(0, 2400)
+      : recover && !retry && recover.text
+        ? "\nRozpracovaná odpověď (pouze data):\n" +
+          recover.text.slice(0, 6000) +
+          "\nPokračuj podle rozpracovaného obsahu. Vrať celou opravenou odpověď včetně začátku. Pro soubory použij úplné bloky @@APP, zachovej id a rev."
+        : "";
+    if (busy || !text.trim()) return;
+    if (text.length > 150000) {
+      Z("Zpráva je příliš dlouhá. Rozděl ji na části.");
+      return;
+    }
+    if (sensitive(text)) {
+      Z("Zpráva může obsahovat tajný údaj. Token vlož jen v panelu GitHub.");
+      return;
+    }
+    const cmd = githubCommand(task);
+    if (
+      photo &&
+      (mode === "AGENT" || job || recover || provider !== "OpenRouter" || cmd)
+    ) {
+      Z(
+        "Obrázek lze poslat jen v nové běžné zprávě přes OpenRouter. Odeber ho pro jiné akce.",
+      );
+      return;
+    }
+    if (!job && mode === "AGENT" && !recover) {
+      const j = enqueue(p, task, context);
+      c.draft = "";
+      commit();
+      startJob(j);
+      return;
+    }
+    if (!job && (mode === "EDIT" || mode === "DEBUG") && cmd && !cmd.generate) {
+      const named = p.items.filter(
+        (i) =>
+          i.name.trim() && task.toLowerCase().includes(i.name.toLowerCase()),
+      );
+      const chosen =
+        named.length === 1
+          ? named[0]
+          : (a ??
+            p.items.find(
+              (i) =>
+                i.id ===
+                [...c.messages].reverse().find((m) => m.target)?.target,
+            ) ??
+            (p.items.length === 1 ? p.items[0] : undefined));
+      if (!p.items.length) {
+        Z("Nejdřív vytvoř nebo přijmi soubor, který chceš uložit na GitHub.");
+        return;
+      }
+      if (!c.messages.length) c.name = text.slice(0, 44);
+      c.messages.push(
+        { role: "user", text, info: "GitHub" },
+        {
+          role: "assistant",
+          text: "Otevřel jsem přípravu uložení na GitHub. Zkontroluj výběr a potvrď změny v panelu.",
+          info: "GitHub",
+        },
+      );
+      c.draft = "";
+      Z("");
+      saveToGithub(chosen?.id || "", cmd.repo);
+      return;
+    }
+    if (
+      !status.ai ||
+      u.disabled.includes(provider) ||
+      status.providers?.some((x) => x.name === provider && !x.enabled)
+    ) {
+      if (job) {
+        record(job, "Čeká na dostupnost poskytovatele", "Služba nepřipojena");
+        commit();
+      }
+      show(status.providers ? pages[1] : "Připojení");
+      return;
+    }
+    const wait = Math.ceil(
+      ((cooldown.current[provider] ?? 0) - Date.now()) / 1000,
+    );
+    if (wait > 0) {
+      Z(
+        "Poskytovatel omezil počet požadavků. Zkus pokračovat za " +
+          wait +
+          " s.",
+      );
+      return;
+    }
+    const today = u.usage.filter((r) => r.time > Date.now() - 86400000);
+    const paidAllowed =
+      paid && status.paidEnabled !== false && !u.budget && !job;
+    if (
+      (u.limit && today.length >= u.limit) ||
+      (u.budget &&
+        today.reduce((n, r) => n + (r.cost ?? r.estimate ?? 0), 0) >= u.budget)
+    ) {
+      Z("Denní limit projektu byl dosažen.");
+      return;
+    }
+    let pick = model;
+    if (u.route !== "Manual" || (photo && !pick)) {
+      const lookup = new AbortController();
+      abort.current = lookup;
+      setPreparing(true);
+      try {
+        const pool: Model[] = await api("models", { provider }, lookup.signal);
+        if (lookup.signal.aborted) return;
+        B(pool);
+        pick =
+          u.route === "Manual"
+            ? pool.find((m) => m.id === s.model)
+            : rank(
+                photo ? pool.filter((m) => m.vision) : pool,
+                p,
+                text,
+                Math.ceil(
+                  (instructions.length +
+                    text.length +
+                    resume.length +
+                    JSON.stringify(messages).length) /
+                    3,
+                ),
+                paidAllowed,
+              )[0];
+      } catch (error) {
+        if (!lookup.signal.aborted) {
+          if (
+            error instanceof ResponseError &&
+            error.status === 429 &&
+            error.retryAfter
+          )
+            cooldown.current[provider] = Date.now() + error.retryAfter;
+          Z(
+            error instanceof Error
+              ? error.message
+              : "Katalog modelů je nedostupný.",
+          );
+        }
+        return;
+      } finally {
+        if (abort.current === lookup) abort.current = null;
+        setPreparing(false);
+      }
+      if (!pick) {
+        Z("Kompatibilní model není dostupný. Změň režim nebo poskytovatele.");
+        return;
+      }
+    }
+    if (photo && !pick?.vision) {
+      Z("Pro obrázek zvol směrování Vision nebo model označený Vision.");
+      return;
+    }
+    const chosen = pick?.id || s.model;
+    if (!chosen || (!paidAllowed && pick && !pick.free)) {
+      show("AI modely");
+      return;
+    }
+    if (
+      !run &&
+      (photo ||
+        selected.length ||
+        p.instructions ||
+        memory ||
+        assistant ||
+        c.summary ||
+        provider !== "OpenRouter" ||
+        job) &&
+      !confirm(
+        (photo ? "Odeslat i přiložený obrázek? " : "") +
+          "Odeslat zadání, historii a vybraný kontext modelu " +
+          provider +
+          " / " +
+          chosen +
+          "?",
+      )
+    )
+      return;
+    if (
+      paidAllowed &&
+      !confirm(
+        "Povolit pro tento požadavek případné poplatky " + provider + "?",
+      )
+    )
+      return;
+    if (
+      abort.current ||
+      latest.current.current !== p.id ||
+      p.active !== c.id ||
+      provider !== u.provider ||
+      u.disabled.includes(provider)
+    )
+      return;
+    const outgoing = [
+      ...(recover && messages.at(-1)?.content === task
+        ? messages.slice(0, -1)
+        : messages),
+      {
+        role: "user" as const,
+        content:
+          instructions +
+          "\nPožadavek: " +
+          task +
+          resume +
+          "\n" +
+          rules[mode] +
+          targetHint,
+      },
+    ];
+    const requestSize = new TextEncoder().encode(
+      JSON.stringify(outgoing),
+    ).length;
+    if (requestSize + (photo?.length ?? 0) > 798000) {
+      Z(
+        "Kontext je příliš velký. Odeber některé přílohy nebo vyber menší část souboru.",
+      );
+      return;
+    }
+    const inputReservation = requestSize + 3500;
+    const maxOutput =
+      job && run
+        ? agentCapacity(p, job, inputReservation, run.limits)
+        : undefined;
+    if (maxOutput !== undefined && maxOutput < 256 && job) {
+      execution.current = undefined;
+      record(job, "Pozastaveno", "Dosažen limit požadavků nebo odhadu tokenů.");
+      Z("Dosažen limit běhu agenta. Zkontroluj spotřebu a nastavení úkolu.");
+      commit();
+      return;
+    }
+    if (job) {
+      job.model = chosen;
+      job.checkpoint = snapshot(p, "Agent · " + job.name);
+      record(
+        job,
+        job.steps.length ? "Probíhá" : "Plánování",
+        job.steps[job.step] || "Plánování",
+      );
+    }
+    const metric: Usage = {
+      time: Date.now(),
+      ms: 0,
+      ok: false,
+      mode,
+      provider,
+      model: chosen,
+      task: job?.id,
+      reserved:
+        maxOutput === undefined ? undefined : inputReservation + maxOutput,
+    };
+    u.usage.push(metric);
+    const controller = new AbortController();
+    abort.current = controller;
+    const started = performance.now();
+    let finish = "",
+      native = "",
+      usage = "",
+      actual = chosen;
+    const elapsed = () =>
+      ((performance.now() - started) / 1000).toFixed(3) + " s";
+    setPhase("Připojování k modelu");
+    H(true);
+    Z("");
+    if (!c.messages.length) c.name = text.slice(0, 44);
+    setStrictEdit(false);
+    if (!recover)
+      c.messages.push({
+        role: "user",
+        text,
+        info: photo
+          ? "Obrázek odeslán jednorázově · při opakování ho přilož znovu"
+          : undefined,
+      });
+    if (photo) setPhoto("");
+    if (!recover || c.draft === task) c.draft = "";
+    const partial: (typeof c.messages)[number] = {
+      role: "assistant",
+      text: prefix || (retry ? "" : (recover?.text ?? "")),
+      info: "Nedokončená odpověď",
+      job: job?.id,
+      sources: selected.map((x) => {
+        const ref = JSON.parse(x);
+        return {
+          id: String(ref.id),
+          name: String(ref.name || ref.path || "Zdroj"),
+        };
+      }),
+      recovery: {
+        prompt: task,
+        model: chosen,
+        provider,
+        strict,
+        mode,
+        context: selected,
+        reason: "Přerušení před dokončením",
+      },
+    };
+    if (recover) recover.superseded = true;
+    c.messages.push(partial);
+    commit({ requests: latest.current.requests + 1 });
+    let lastSave = 0;
+    function checkpoint() {
+      if (!result) return;
+      partial.text = result;
+      lastSave = Date.now();
+      commit();
+    }
+    let result = prefix,
+      info = chosen;
+    window.addEventListener("pagehide", checkpoint);
+    try {
+      const r = await request(
+        "chat",
+        {
+          model: chosen,
+          mode,
+          provider,
+          strictEdit: strict && selected.length === 1,
+          paid: paidAllowed,
+          image: photo || undefined,
+          messages: outgoing,
+          outputLimit: maxOutput,
+        },
+        controller.signal,
+      );
+      if (!r.body) throw Error("Prázdný stream.");
+      let remaining = "";
+      setPhase("Model zpracovává požadavek");
+      for await (const v of events(r.body)) {
+        if (v.error)
+          throw new ResponseError(
+            v.error.message || "Poskytovatel přerušil odpověď.",
+            Number.isInteger(v.error.status) ? v.error.status : 502,
+            retryDelay(v.error.retryAfter),
+          );
+        if (v.remaining) metric.remaining = remaining = String(v.remaining);
+        const choice = v.choices?.[0];
+        if (choice?.finish_reason) finish = String(choice.finish_reason);
+        if (choice?.native_finish_reason)
+          native = String(choice.native_finish_reason);
+        const delta = choice?.delta?.content;
+        if (typeof delta === "string" && delta) {
+          result += delta;
+          if (
+            prefix &&
+            result.startsWith(prefix) &&
+            result.slice(prefix.length).trimStart().startsWith("@@APP ")
+          ) {
+            result = prefix;
+            throw Error(
+              "Model zopakoval hlavičku. Dokončené soubory zůstaly uložené, zkus pokračovat.",
+            );
+          }
+          if (result.length > 1000000)
+            throw Error(
+              "Odpověď překročila bezpečnou velikost 1 milion znaků.",
+            );
+          setPhase(
+            /^\s*(?:@@APP|[<{])/.test(result)
+              ? "Generování souborů"
+              : "Generování odpovědi",
+          );
+          V(result);
+          if (Date.now() - lastSave >= 750) checkpoint();
+        }
+        if (typeof v.model === "string") actual = v.model;
+        if (v.usage) {
+          if (Number.isFinite(v.usage.prompt_tokens))
+            metric.input = v.usage.prompt_tokens;
+          if (Number.isFinite(v.usage.completion_tokens))
+            metric.output = v.usage.completion_tokens;
+          if (Number.isFinite(v.usage.cost)) metric.cost = v.usage.cost;
+          if (
+            pick?.pricing?.prompt != null &&
+            pick.pricing.completion != null &&
+            metric.input != null &&
+            metric.output != null
+          ) {
+            const amount =
+              metric.input * Number(pick.pricing.prompt) +
+              metric.output * Number(pick.pricing.completion);
+            if (Number.isFinite(amount) && amount >= 0)
+              metric.estimate = amount;
+          }
+        }
+
+        if (v.usage)
+          usage =
+            " • vstup " +
+            (metric.input ?? "neznámý") +
+            " / výstup " +
+            (metric.output ?? "neznámý") +
+            (v.usage.completion_tokens_details?.reasoning_tokens != null
+              ? " • uvažování " +
+                v.usage.completion_tokens_details.reasoning_tokens
+              : "") +
+            (v.usage.cost != null ? " • $" + v.usage.cost : "");
+      }
+      const failure = finishError(finish);
+      if (failure) throw Error(failure);
+      info =
+        actual +
+        usage +
+        " • " +
+        elapsed() +
+        " • " +
+        (finish || "DONE") +
+        (native ? " / " + native : "");
+      setPhase("Ověřování změn");
+      if (!result.trim()) throw Error("Model neodeslal žádný text.");
+      if (remaining) info += " • zbývá " + remaining;
+      let op;
+      try {
+        if (!["ASK", "PLAN", "REVIEW"].includes(mode))
+          op = parseProposal(result, p.items, selected);
+        if (
+          strict &&
+          selected.length === 1 &&
+          (op?.type !== "replace" ||
+            op.id !== JSON.parse(selected[0]).id ||
+            op.before !== JSON.parse(selected[0]).text ||
+            (op.path || "") !== (JSON.parse(selected[0]).path || ""))
+        )
+          throw Error("Model nedodržel přesný výběr. Zkus to znovu.");
+      } catch (e) {
+        throw Error(
+          e instanceof SyntaxError ||
+            (e instanceof Error && e.name === "ZodError")
+            ? "Neplatný nebo nedokončený návrh. Zdroj zůstal uložený."
+            : String(e),
+        );
+      }
+      if (job) {
+        if (mode === "PLAN") {
+          const steps = result
+            .split("\n")
+            .filter((x) => /^\s*(?:\d+[.)]|[-*])\s+/.test(x))
+            .slice(0, run?.limits.steps ?? 5);
+          if (!steps.length) throw Error("Plán nemá číslované kroky.");
+          job.steps = steps.map((x) =>
+            x.replace(/^\s*(?:\d+[.)]|[-*])\s+/, ""),
+          );
+          record(job, run ? "Čeká" : "Pozastaveno", "Plán připraven");
+        } else if (op) {
+          const old = p.items.find((item) => item.id === op!.id);
+          const next = propose(op, p.items);
+          if (run?.limits.write && localChange(op, old, next)) {
+            const prior = new Set(
+              problems(old?.data.files ?? {}).map(
+                (issue) => issue.path + " " + issue.detail,
+              ),
+            );
+            if (
+              problems(next.data.files).some(
+                (issue) => !prior.has(issue.path + " " + issue.detail),
+              )
+            )
+              throw Error("Navržený kód přidal problém při statické kontrole.");
+            applyProposal(partial, next, old, job, true);
+            op = undefined;
+          } else record(job, "Čeká na potvrzení", "Ověřený návrh");
+        } else advanceJob(job, "Textový výsledek v chatu", !!run);
+        if (run) {
+          run.pending = job.status === "Čeká";
+          if (job.status === "Dokončeno") execution.current = undefined;
+        }
+      }
+      metric.ok = true;
+      if (u.route !== "Manual")
+        info += " • " + u.route + " podle schopností, ceny a historie";
+      setPhase("Ukládání výsledku");
+      Object.assign(partial, {
+        text: result,
+        info:
+          info + (partial.target ? " • Lokální změna uložena" : " • Dokončeno"),
+        op,
+        recovery: undefined,
+      });
+    } catch (e) {
+      const reason = controller.signal.aborted
+        ? "Generování zastaveno uživatelem"
+        : e instanceof TypeError
+          ? "Přerušené síťové spojení."
+          : e instanceof Error
+            ? e.message
+            : "Chyba při generování.";
+      const status = e instanceof ResponseError ? e.status : undefined;
+      if (status === 429 && e instanceof ResponseError && e.retryAfter)
+        cooldown.current[provider] = Date.now() + e.retryAfter;
+      if (job)
+        record(
+          job,
+          controller.signal.aborted
+            ? "Pozastaveno"
+            : status === 429 ||
+                (status !== undefined && status >= 500) ||
+                /síť/.test(reason)
+              ? "Čeká na dostupnost poskytovatele"
+              : "Selhalo",
+          reason,
+        );
+      if (
+        run &&
+        job &&
+        !controller.signal.aborted &&
+        job.steps.length &&
+        reason.includes("přidal problém při statické kontrole") &&
+        job.repairs < run.limits.repairs
+      ) {
+        job.repairs++;
+        partial.recovery!.prompt +=
+          "\nPředchozí návrh přidal problém při statické kontrole. Vrať jednu menší validní změnu.";
+        record(job, "Čeká", "Pokus o opravu " + job.repairs);
+        run.pending = true;
+      }
+      partial.recovery!.reason = reason;
+      partial.info =
+        actual +
+        usage +
+        " • " +
+        elapsed() +
+        " • " +
+        [finish, native].filter(Boolean).join(" / ");
+      checkpoint();
+      Z("");
+      if (run && !run.pending && execution.current === run)
+        execution.current = undefined;
+      if (!job && !c.draft && !recover) c.draft = text;
+    } finally {
+      metric.ms = Math.round(performance.now() - started);
+      window.removeEventListener("pagehide", checkpoint);
+      abort.current = null;
+      H(false);
+      V("");
+      commit();
+    }
+  }
+  function partialMessage() {
+    return generating ? c.messages.at(-1) : undefined;
+  }
+  function advanceJob(job: Job, note: string, automatic: boolean) {
+    job.step++;
+    job.repairs = 0;
+    record(
+      job,
+      job.step >= job.steps.length
+        ? "Dokončeno"
+        : automatic
+          ? "Čeká"
+          : "Pozastaveno",
+      note,
+    );
+  }
+  function applyProposal(
+    msg: (typeof c.messages)[number],
+    next: Item,
+    old: Item | undefined,
+    job?: Job,
+    automatic = false,
+  ) {
+    const point = snapshot(p, "Před AI · " + next.name);
+    if (u.mode === "DEBUG") u.mode = "EDIT";
+    if (job) {
+      job.checkpoint = point;
+      job.target = next.id;
+      job.context = job.context.filter((v) => JSON.parse(v).id !== next.id);
+      const first = indexItems([next])[0];
+      if (first)
+        job.context.push(
+          JSON.stringify({
+            id: next.id,
+            name: next.name,
+            rev: old ? old.rev + 1 : next.rev,
+            path: first.path,
+            text: first.text,
+          }),
+        );
+      advanceJob(job, "Uloženo · " + next.name, automatic);
+    }
+    msg.op = undefined;
+    msg.target = next.id;
+    msg.info += " • Přijato";
+    if (old) {
+      old.name = next.name;
+      edit(old, next.data, true, !automatic);
+      if (!automatic) open(old.id);
+    } else if (automatic) p.items.unshift(next);
+    else add(next);
+  }
+  function review() {
+    if (!proposal) return;
+    if (
+      u.tasks.some(
+        (t) => t.id === c.messages[index].job && t.status === "Zrušeno",
+      )
+    )
+      return <p>Úkol byl zrušen.</p>;
+    try {
+      const next = propose(proposal, p.items),
+        old = p.items.find((v) => v.id === proposal.id);
+      return (
+        <>
+          <h3>{next.name}</h3>
+          {proposal.type === "deleteFile" && (
+            <p>
+              Soubor {proposal.path} bude odebrán z místní aplikace. Před změnou
+              vznikne bod obnovy.
+            </p>
+          )}
+          <Diff
+            before={old ? stringify(old.data) : ""}
+            after={stringify(next.data)}
+          />
+          <button
+            className="primary"
+            onClick={() => {
+              const msg = c.messages[index];
+              const current = propose(proposal, p.items);
+              const task = u.tasks.find((t) => t.id === msg.job);
+              const run =
+                task &&
+                execution.current?.job === task.id &&
+                execution.current.provider === provider
+                  ? execution.current
+                  : undefined;
+              applyProposal(msg, current, old, task, !!run);
+              if (run && task) run.pending = task.status === "Čeká";
+              commit();
+              const request = c.messages
+                .slice(0, index)
+                .reverse()
+                .find((m) => m.role === "user");
+              const publish = request && githubCommand(request.text);
+
+              if (!task && publish?.generate)
+                saveToGithub(current.id, publish.repo);
+              A([]);
+            }}
+          >
+            Přijmout
+          </button>
+        </>
+      );
+    } catch (e) {
+      return <p>{String(e)}</p>;
+    }
+  }
+  const settings = (
+    <>
+      <h3>Připojení</h3>
+      <p>
+        {provider} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
+        <br />
+        GitHub • {status.git ? "token nastaven" : "bez tokenu"}
+      </p>
+      <p>
+        Lokální editory fungují bez klíčů. Pro připojení vlož do .env.local
+        heslo DESK_PASSWORD (min. 16 znaků), OPENROUTER_API_KEY z
+        openrouter.ai/keys nebo GITHUB_DESK_TOKEN s přístupem k vybraným
+        repozitářům. Restartuj server.
+      </p>
+      <p>
+        Zprávy a kontext opouštějí zařízení. Neposílej hesla ani citlivé údaje.
+        Bezplatné modely mají vlastní limity.
+      </p>
+      {status.temporary && (
+        <button
+          onClick={() =>
+            attempt(async () => {
+              await api("disconnectGithub");
+              refresh();
+            })
+          }
+        >
+          Odpojit GitHub
+        </button>
+      )}
+      {status.auth && (
+        <button
+          onClick={() =>
+            attempt(async () => {
+              await api("logout");
+              location.reload();
+            })
+          }
+        >
+          Odhlásit
+        </button>
+      )}
+    </>
+  );
+  function dialog(): ReactNode {
+    if (modal === "Studio")
+      return (
+        <div className="studio menu">
+          {pages.map((x) => (
+            <button key={x} onClick={() => show(x)}>
+              {x}
+              <ChevronRight />
+            </button>
+          ))}
+          <button disabled={busy} onClick={() => switchTo(demo(), true)}>
+            Vyzkoušet ukázkový projekt
+          </button>
+        </div>
+      );
+    if (pages.includes(modal))
+      return (
+        <Studio
+          p={p}
+          s={s}
+          view={modal}
+          context={context}
+          commit={commit}
+          providers={status.providers || []}
+          show={show}
+          open={open}
+          add={add}
+          attach={attach}
+          busy={busy}
+          start={startJob}
+          stop={stopAgent}
+          running={execution.current?.job}
+          select={selectProvider}
+        />
+      );
+    if (kinds.includes(modal as Kind))
+      return (
+        <>
+          <button className="primary" onClick={() => make(modal as Kind)}>
+            <Plus />
+            Vytvořit
+          </button>
+          <button onClick={() => file.current?.click()}>
+            <Upload />
+            Importovat
+          </button>
+          {p.items
+            .filter((v) => v.kind === modal)
+            .map((v) => (
+              <div className="row" key={v.id}>
+                <button className="grow" onClick={() => open(v.id)}>
+                  {v.name}
+                </button>
+                <button onClick={() => rename(v)}>
+                  <Pencil />
+                </button>
+                <button
+                  onClick={() => {
+                    if (confirm("Odstranit " + v.name + "?")) {
+                      p.items = p.items.filter((i) => i !== v);
+                      if (v === a) {
+                        p.panel = "";
+                        W(false);
+                      }
+                      A([]);
+                      commit();
+                    }
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            ))}
+        </>
+      );
+    switch (modal) {
+      case "Připojení":
+        return settings;
+      case "Začínáme":
+        return (
+          <>
+            {s.guide && (
+              <section className="onboardingGreeting">
+                <Logo />
+                <h3>Vítej ve VibeDesku.</h3>
+                <p>
+                  Tvoje vlastní AI pracovní prostředí. Vytvořeno pro tebe.
+                  Veselé Vánoce!
+                </p>
+              </section>
+            )}
+            <button disabled={busy} onClick={() => switchTo(demo(), true)}>
+              Vyzkoušet ukázkový projekt
+            </button>
+            <p>
+              Založ projekt nebo vyzkoušej plán, tabulku, graf, prezentaci a
+              aplikaci Výdaje v ukázce.
+            </p>
+            <button onClick={() => show(pages[1])}>
+              Připojit AI pro FREE ONLY
+            </button>
+            <button onClick={() => show(pages[0])}>
+              Otevřít frontu agenta
+            </button>
+            <button onClick={() => open("GitHub")}>Připojit GitHub</button>
+            <button onClick={() => show("Nastavení")}>Zálohovat data</button>
+            <p>
+              Otevři editor z nabídky nebo nahraj soubor přes sponku. Výběr
+              přidej do kontextu.
+            </p>
+            <p>Návrhy AI nejdřív porovnej a pak potvrď.</p>
+            {settings}
+            <button
+              className="primary"
+              onClick={() => {
+                commit({ guide: false });
+                show();
+              }}
+            >
+              Rozumím
+            </button>
+          </>
+        );
+      case "Nastavení":
+        return (
+          <>
+            <button onClick={() => show("Začínáme")}>Průvodce</button>
+            <div className="row">
+              <button onClick={() => commit({ dark: !s.dark })}>
+                {s.dark ? "Světlý" : "Tmavý"} režim
+              </button>
+              Text{" "}
+              <input
+                type="range"
+                min="13"
+                max="19"
+                value={s.size}
+                onChange={(e) => commit({ size: +e.target.value })}
+              />
+            </div>
+            <button onClick={() => show("AI modely")}>{s.model}</button>
+            <button onClick={() => show("Kontext")}>Kontext</button>
+            <p>Požadavky • {s.requests}</p>
+            {settings}
+            <h3>Místní data</h3>
+            <p>
+              Data se nesynchronizují. Vymazáním dat prohlížeče je ztratíš.
+              Záloha není šifrovaná.
+            </p>
+            <button
+              onClick={() => download("VibeDesk.json", JSON.stringify(s))}
+            >
+              Stáhnout zálohu
+            </button>
+            <button disabled={busy} onClick={() => file.current?.click()}>
+              Obnovit zálohu
+            </button>
+          </>
+        );
+      case "Projekty":
+        return (
+          <>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                const name = prompt("Název projektu")?.trim();
+                if (name) switchTo(fresh(name), true);
+              }}
+            >
+              + Nový projekt
+            </button>
+            <button disabled={busy} onClick={() => file.current?.click()}>
+              Importovat
+            </button>
+            {s.projects.map((v) => (
+              <div key={v.id} className="row">
+                <button
+                  disabled={busy}
+                  className={"grow " + (v === p ? "accent" : "")}
+                  onClick={() => switchTo(v)}
+                >
+                  {v.name}
+                </button>
+                <small>{new Date(v.time).toLocaleDateString("cs")}</small>
+                <button title="Přejmenovat" onClick={() => rename(v)}>
+                  <Pencil />
+                </button>
+                <button
+                  title="Duplikovat"
+                  disabled={busy}
+                  onClick={() =>
+                    switchTo(
+                      {
+                        ...structuredClone(v),
+                        id: uid(),
+                        name: v.name + " • kopie",
+                      },
+                      true,
+                    )
+                  }
+                >
+                  <Copy />
+                </button>
+                <button
+                  disabled={busy || s.projects.length === 1}
+                  onClick={() => {
+                    if (confirm("Smazat projekt " + v.name + "?")) {
+                      s.projects = s.projects.filter((x) => x !== v);
+                      switchTo(v === p ? s.projects[0] : p);
+                    }
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            ))}
+            <h3>{p.name}</h3>
+            <input
+              placeholder="Popis"
+              value={p.description}
+              onChange={(e) => {
+                p.description = e.target.value;
+                commit();
+              }}
+            />
+            <textarea
+              placeholder="Instrukce pro AI"
+              value={p.instructions}
+              onChange={(e) => {
+                p.instructions = e.target.value;
+                commit();
+              }}
+            />
+            <button
+              onClick={() =>
+                download(
+                  p.name + ".json",
+                  JSON.stringify({ version: 1, project: p }),
+                )
+              }
+            >
+              Exportovat projekt
+            </button>
+          </>
+        );
+      case "Vyhledávání":
+      case "Historie":
+        return (
+          <>
+            <input
+              autoFocus
+              placeholder="Hledat projekty, chaty a soubory"
+              value={query}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {modal === "Vyhledávání" && (
+              <div className="bar">
+                {["Nový chat", "AI modely", ...pages, "Nastavení", ...modes]
+                  .filter((x) => x.toLowerCase().includes(query.toLowerCase()))
+                  .map((x) => (
+                    <button
+                      key={x}
+                      onClick={() => {
+                        if (x === "Nový chat") chat();
+                        else if (modes.some((m) => m === x)) {
+                          u.mode = x as typeof u.mode;
+                          commit();
+                          show();
+                        } else show(x);
+                      }}
+                    >
+                      {x}
+                    </button>
+                  ))}
+              </div>
+            )}
+            {(modal === "Historie" ? [p] : s.projects).map((v) => (
+              <section key={v.id}>
+                <h3>{v.name}</h3>
+                {[...v.chats, ...v.items]
+                  .filter((x) =>
+                    JSON.stringify([v.name, x])
+                      .toLowerCase()
+                      .includes(query.toLowerCase()),
+                  )
+                  .map((x) => (
+                    <div className="row" key={x.id}>
+                      <button
+                        disabled={busy}
+                        className="grow"
+                        onClick={() => {
+                          if ("messages" in x) {
+                            v.active = x.id;
+                            v.panel = "";
+                            A([]);
+                          } else v.panel = x.id;
+                          O(false);
+                          switchTo(v);
+                        }}
+                      >
+                        {"messages" in x ? "Chat" : x.kind} • {x.name}
+                      </button>
+                      <button onClick={() => rename(x)}>
+                        <Pencil />
+                      </button>
+                    </div>
+                  ))}
+              </section>
+            ))}
+          </>
+        );
+      case "AI modely":
+        return (
+          <>
+            <button
+              onClick={() => {
+                selectProvider("OpenRouter", free);
+                show();
+              }}
+            >
+              Automaticky • openrouter/free
+            </button>
+            <label>
+              <input
+                type="checkbox"
+                checked={!paid}
+                disabled={status.paidEnabled === false}
+                onChange={() => {
+                  if (paid) {
+                    F(false);
+                    selectProvider("OpenRouter", free);
+                  } else if (
+                    confirm("Povolit i placené modely do obnovení stránky?")
+                  )
+                    F(true);
+                }}
+              />{" "}
+              FREE ONLY
+            </label>
+            <button onClick={() => show(pages[1])}>
+              {provider} · změnit službu
+            </button>
+            <label>
+              Směrování
+              <select
+                aria-label="Směrování"
+                value={u.route}
+                onChange={(e) => {
+                  u.route = e.target.value as typeof u.route;
+                  commit();
+                }}
+              >
+                {routes.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={u.fallbackOther}
+                onChange={(e) => {
+                  u.fallbackOther = e.target.checked;
+                  commit();
+                }}
+              />
+              Nabízet bezplatné modely také u dalších připojených služeb
+            </label>
+            <p>
+              {s.requests} požadavků · {provider} · ruční režim nepřepíná model.
+              Aktivní rozpočet povoluje jen bezplatné modely.
+            </p>
+            <div className="presets">
+              {["Chat", "Dokumenty", "Kód", "Tabulky", "Dlouhý kontext"].map(
+                (label, i) => (
+                  <button
+                    disabled={busy || !models.some((m) => m.free)}
+                    key={label}
+                    onClick={() => {
+                      const rank = (m: Model) =>
+                        i === 4
+                          ? m.context_length
+                          : i === 0
+                            ? m.id === free
+                              ? 1
+                              : 0
+                            : (m.max || 0) +
+                              (m.params?.includes("structured_outputs")
+                                ? 20000
+                                : 0) +
+                              (i === 2 && /coder|code/i.test(m.id)
+                                ? 50000
+                                : 0) +
+                              (i === 3 && m.params?.includes("tools")
+                                ? 25000
+                                : 0);
+                      const choice = models
+                        .filter(
+                          (m) => m.free && m.context_length > tokens + 500,
+                        )
+                        .sort((a, b) => rank(b) - rank(a))[0];
+                      if (!choice)
+                        return notify(
+                          "Bezplatný model pro tento kontext není dostupný.",
+                        );
+                      commit({ model: choice.id });
+                      show();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </div>
+            <input
+              placeholder="Hledat model"
+              value={query}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {!models.length &&
+              (u.disabled.includes(provider)
+                ? "Poskytovatel vypnut."
+                : warning || "Načítám katalog…")}
+            {models
+              .filter(
+                (v) =>
+                  (v.free || paid) &&
+                  (v.name + v.id).toLowerCase().includes(query.toLowerCase()),
+              )
+              .sort(
+                (a, b) =>
+                  +s.favorites.includes(b.id) - +s.favorites.includes(a.id),
+              )
+              .map((v) => (
+                <div className="row" key={v.id}>
+                  <button
+                    onClick={() =>
+                      commit({
+                        favorites: s.favorites.includes(v.id)
+                          ? s.favorites.filter((k) => k !== v.id)
+                          : [v.id, ...s.favorites],
+                      })
+                    }
+                  >
+                    <Star
+                      fill={s.favorites.includes(v.id) ? "orange" : "none"}
+                    />
+                  </button>
+                  <button
+                    disabled={busy}
+                    className="grow"
+                    onClick={() => {
+                      u.route = "Manual";
+                      commit({ model: v.id });
+                      show();
+                    }}
+                  >
+                    {s.model === v.id && <Check />}
+                    {v.name}
+                    <small>
+                      {v.context_length} tokenů{" "}
+                      {v.max ? " · výstup " + v.max : ""}{" "}
+                      {v.vision ? " · Vision" : ""}{" "}
+                      {v.params?.includes("reasoning") ? " · reasoning" : ""}{" "}
+                      {v.params?.includes("tools") ? " · tools" : ""}{" "}
+                      {v.params?.includes("structured_outputs")
+                        ? " · JSON schema"
+                        : ""}{" "}
+                      •{" "}
+                      {v.free
+                        ? "zdarma"
+                        : v.pricing?.prompt == null
+                          ? "cena neznámá"
+                          : "$" +
+                            +v.pricing.prompt * 1e6 +
+                            " / " +
+                            +v.pricing.completion * 1e6 +
+                            " za 1M"}
+                    </small>
+                  </button>
+                </div>
+              ))}
+          </>
+        );
+      case "Kontext":
+        return (
+          <>
+            <p>
+              Odhad vstupu bez systémových pokynů • {tokens} tokenů
+              {model && " / " + model.context_length} •{" "}
+              {model?.pricing?.prompt != null
+                ? "odhad vstupu $" +
+                  (tokens * Number(model.pricing?.prompt ?? 0)).toFixed(5)
+                : s.model === free
+                  ? "zdarma"
+                  : "cena podle katalogu"}
+            </p>
+            {context.length === 1 && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={strictEdit}
+                  onChange={(e) => setStrictEdit(e.target.checked)}
+                />{" "}
+                Pouze přesná náhrada úryvku (JSON podle možností modelu)
+              </label>
+            )}
+            <label>
+              Rozpočet historie ve znacích
+              <input
+                aria-label="Rozpočet historie ve znacích"
+                key={p.id}
+                type="number"
+                min={2000}
+                max={80000}
+                defaultValue={u.historyBudget}
+                onBlur={(e) => {
+                  u.historyBudget = Math.min(
+                    80000,
+                    Math.max(2000, Math.floor(+e.target.value)),
+                  );
+                  e.currentTarget.value = String(u.historyBudget);
+                  commit();
+                }}
+              />
+            </label>
+            Posledních {s.window} zpráv
+            <input
+              type="range"
+              min="1"
+              max="100"
+              value={s.window}
+              onChange={(e) => commit({ window: +e.target.value })}
+            />
+            <textarea
+              placeholder="Vlastní shrnutí starších zpráv"
+              value={c.summary}
+              onChange={(e) => {
+                c.summary = e.target.value;
+                commit();
+              }}
+            />
+            {c.messages.length > s.window && (
+              <button
+                onClick={() => {
+                  const lines = c.messages
+                    .slice(0, -s.window)
+                    .map(
+                      (m) =>
+                        (m.role === "user" ? "Ty: " : "AI: ") +
+                        m.text.split(/[.!?\n]/)[0].slice(0, 120),
+                    )
+                    .join("\n");
+                  if (
+                    !c.summary ||
+                    confirm("Nahradit shrnutí výtahem prvních vět?")
+                  ) {
+                    c.summary = lines.slice(-3000);
+                    commit();
+                  }
+                }}
+              >
+                Vytvořit výtah starších zpráv
+              </button>
+            )}
+            <details>
+              <summary>Historie a instrukce</summary>
+              <pre>
+                {extra}
+                {rules[u.mode]}
+                {c.draft}
+                {stringify(messages)}
+              </pre>
+            </details>
+            {context.map((v, i) => (
+              <div key={i}>
+                <button onClick={() => A(context.filter((x) => x !== v))}>
+                  <X /> Odebrat
+                </button>
+                <pre>{v}</pre>
+              </div>
+            ))}
+            <button onClick={() => show(pages[3])}>
+              Hledat úryvky · Znalosti
+            </button>
+            <h3>Připojit soubor</h3>
+            <p>
+              Obrázek přes sponku · OpenRouter Vision. Odesílá se jednou po
+              potvrzení. Do historie se obrázek neukládá.
+            </p>
+            {p.items.map((v) =>
+              v.kind === "Aplikace" ? (
+                Object.entries(v.data.files).map(([k, t]) => (
+                  <button key={v.id + k} onClick={() => attach(t, k, v)}>
+                    + {v.name} / {k}
+                  </button>
+                ))
+              ) : (
+                <button
+                  key={v.id}
+                  onClick={() =>
+                    attach(
+                      v.data.text || stringify(v.data.graph || v.data.sheets),
+                      undefined,
+                      v,
+                    )
+                  }
+                >
+                  + {v.name}
+                </button>
+              ),
+            )}
+            <button onClick={() => file.current?.click()}>
+              <Upload />
+              Importovat
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                show();
+                if (window.innerWidth < 900) O(true);
+              }}
+            >
+              Zpět do chatu
+            </button>
+          </>
+        );
+      case "Návrh změny":
+        return (
+          <>
+            {review()}
+            <button
+              onClick={() => {
+                const task = u.tasks.find(
+                  (t) => t.id === c.messages[index].job,
+                );
+                if (task) record(task, "Pozastaveno", "Odmítnuto");
+                c.messages[index].op = undefined;
+                c.messages[index].info += " • Odmítnuto";
+                commit();
+                show();
+              }}
+            >
+              Odmítnout
+            </button>
+          </>
+        );
+      case "Verze": {
+        const v = a?.history[version];
+        return a && v ? (
+          <>
+            <select value={version} onChange={(e) => J(+e.target.value)}>
+              {a.history.map((h, i) => (
+                <option key={i} value={i}>
+                  {new Date(h.time).toLocaleString("cs")}
+                </option>
+              ))}
+            </select>
+            <Diff before={stringify(a.data)} after={stringify(v.data)} />
+            <button
+              onClick={() => {
+                edit(a, v.data, true);
+                show();
+              }}
+            >
+              Obnovit verzi
+            </button>
+          </>
+        ) : (
+          "Zatím žádné změny"
+        );
+      }
+    }
+  }
+  const editor =
+    a &&
+    { Dokumenty: Doc, Tabulky: Sheet, Grafy: Plot, Aplikace: Code }[a.kind];
+  const Editor = editor;
+  return (
+    <main className={s.dark ? "dark" : ""} style={{ fontSize: s.size }}>
+      <input
+        hidden
+        ref={file}
+        type="file"
+        accept={
+          ["Projekty", "Nastavení"].includes(modal)
+            ? ".json"
+            : ".txt,.md,.docx,.pdf,.csv,.xlsx,.pptx,.html,.js,.css,.zip,.ts,.jsx,.tsx,.jpg,.jpeg,.png,.webp"
+        }
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f || importing.current) return;
+          if (abort.current) {
+            notify("Nejdřív dokonči nebo zastav generování.");
+            return;
+          }
+          importing.current = true;
+          const sameWorkspace = () =>
+            latest.current.current === p.id &&
+            p.active === c.id &&
+            !abort.current;
+          void attempt(async () => {
+            try {
+              if (["Projekty", "Nastavení"].includes(modal)) {
+                if (f.size > 80000000) throw Error("Limit 80 MB");
+                const v = JSON.parse(await f.text());
+                if (!sameWorkspace())
+                  throw Error(
+                    "Pracovní prostor se změnil. Otevři import znovu.",
+                  );
+                if (modal === "Projekty") {
+                  if (v.version !== 1) throw Error("Jiná verze");
+                  const imported = project.parse(v.project);
+                  snapshot(p, "Před importem projektu");
+                  switchTo({ ...imported, id: uid() }, true);
+                } else {
+                  const data = backup.parse(v);
+                  if (confirm("Nahradit všechna místní data?")) {
+                    A([]);
+                    F(false);
+                    show();
+                    setPhoto("");
+                    update(data);
+                  }
+                }
+              } else {
+                if (/^image\//.test(f.type)) {
+                  if (busy) throw Error("Počkej na dokončení odpovědi.");
+                  const url = await prepareImage(f);
+                  if (sameWorkspace()) {
+                    setPhoto(url);
+                    show();
+                    O(window.innerWidth < 900);
+                  }
+                  return;
+                }
+                const v = await read(f);
+                if (!sameWorkspace())
+                  throw Error(
+                    "Pracovní prostor se změnil. Otevři import znovu.",
+                  );
+                snapshot(p, "Před importem · " + v.name);
+                add(v);
+                if (!modal || modal === "Kontext") {
+                  if (v.kind === "Aplikace") show("Kontext");
+                  else
+                    attach(
+                      v.data.text || stringify(v.data.sheets),
+                      undefined,
+                      v,
+                    );
+                }
+              }
+            } finally {
+              importing.current = false;
+            }
+          });
+        }}
+      />
+      {!collapsed && !wide && (
+        <aside style={{ width: side }}>
+          <div className="brand">
+            <Logo />
+            VibeDesk
+            <button title="Skrýt nabídku" onClick={() => C(true)}>
+              <PanelLeft />
+            </button>
+          </div>
+          <button
+            className="primary new"
+            disabled={busy}
+            onClick={() => chat()}
+          >
+            <Plus />
+            Nový chat<kbd>Ctrl ↵</kbd>
+          </button>
+          <button onClick={() => show("Vyhledávání")}>
+            <Search />
+            Vyhledávání<kbd>Ctrl K</kbd>
+          </button>
+          <button className="agentLink" onClick={() => show(pages[0])}>
+            <Layers />
+            Agent Studio
+            <kbd>
+              {
+                u.tasks.filter(
+                  (x) => !["Dokončeno", "Zrušeno"].includes(x.status),
+                ).length
+              }
+            </kbd>
+          </button>
+          <button onClick={() => show("Studio")}>
+            <Box />
+            Nástroje Pro
+            <ChevronRight />
+          </button>
+          <h4>Pracovní prostor</h4>
+          {["Projekty", ...kinds, "GitHub", "Historie"].map((k, i) => {
+            const Icon = [FolderClosed, ...icons, GitBranch, History][i];
+            return (
+              <button
+                key={k}
+                className={k === a?.kind || k === p.panel ? "accent" : ""}
+                onClick={() => (k === "GitHub" ? open(k) : show(k))}
+              >
+                <Icon />
+                {k}
+              </button>
+            );
+          })}
+          <hr />
+          <h4>Poslední chaty</h4>
+          <div className="recent">
+            {p.chats
+              .filter((v) => v.messages.length || v.draft || v === c)
+              .map((v) => (
+                <button
+                  key={v.id}
+                  className={v === c ? "active" : ""}
+                  onClick={() => chat(v.id)}
+                >
+                  <MessageSquare />
+                  <span>{v.name}</span>
+                </button>
+              ))}
+          </div>
+          {s.guide && (
+            <button onClick={() => show("Začínáme")}>
+              <CircleHelp />
+              Začínáme
+              <ChevronRight />
+            </button>
+          )}
+          <button onClick={() => show("Nastavení")}>
+            <Settings />
+            Nastavení
+          </button>
+          <div className="handle" onPointerDown={() => resize(true)} />
+        </aside>
+      )}
+      {!collapsed && <div className="shade" onClick={() => C(true)} />}
+      {!wide && (
+        <div className="center">
+          <header>
+            {collapsed && (
+              <button onClick={() => C(false)}>
+                <PanelLeft />
+              </button>
+            )}
+            <button onClick={() => show("Projekty")}>
+              <FolderClosed />
+              <span>{p.name}</span>
+              <ChevronDown />
+            </button>
+            <div className="grow" />
+            {phone && p.panel && (
+              <button onClick={() => O(false)}>Editor</button>
+            )}
+            <button
+              className={"free " + (paid ? "paid" : "")}
+              title={paid ? "Placené povoleny" : "Free only"}
+              onClick={() => show("AI modely")}
+            >
+              <ShieldCheck />
+              {paid ? "Placené povoleny" : "Free only"}
+            </button>
+            <button
+              title="Změnit motiv"
+              onClick={() => commit({ dark: !s.dark })}
+            >
+              {s.dark ? <Sun /> : <Moon />}
+            </button>
+            <button
+              aria-label="Profil a nastavení"
+              className="avatar"
+              onClick={() => show("Nastavení")}
+            >
+              T
+            </button>
+          </header>
+          <div className={"stage " + (empty ? "welcome" : "")}>
+            {empty ? (
+              <>
+                <Waves />
+                <div className="hello">
+                  <Logo />
+                  <h1>S čím ti dnes pomůžu?</h1>
+                  <div className="homeMeta">
+                    <button onClick={() => show(pages[1])}>
+                      {providerReady ? provider : "Lokální režim"}
+                    </button>{" "}
+                    ·{" "}
+                    <button onClick={() => show(pages[2])}>
+                      {u.usage.length} požadavků
+                    </button>{" "}
+                    ·{" "}
+                    <button onClick={() => show(pages[0])}>
+                      {
+                        u.tasks.filter(
+                          (t) => !["Zrušeno", "Dokončeno"].includes(t.status),
+                        ).length
+                      }{" "}
+                      úkolů
+                    </button>
+                  </div>
+                  {!panel && (
+                    <div className="homeMeta">
+                      {s.projects
+                        .filter((x) => x !== p)
+                        .sort((a, b) => b.time.localeCompare(a.time))
+                        .slice(0, 1)
+                        .map((x) => (
+                          <button key={x.id} onClick={() => switchTo(x)}>
+                            ↗ {x.name}
+                          </button>
+                        ))}
+                      {p.chats
+                        .filter((v) => v !== c && v.messages.length)
+                        .slice(0, 1)
+                        .map((v) => (
+                          <button key={v.id} onClick={() => chat(v.id)}>
+                            ↩ {v.name}
+                          </button>
+                        ))}
+                      {u.recent.slice(0, 3).map((id) => {
+                        const v = p.items.find((i) => i.id === id);
+                        return v ? (
+                          <button key={id} onClick={() => open(id)}>
+                            {v.name}
+                          </button>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="feed scroll">
+                <div className="inner">
+                  {c.messages.map((m, i) => (
+                    <section className={m.role} key={i}>
+                      <b>{m.role === "user" ? "Ty" : "VibeDesk"}</b>
+                      {m === partialMessage() ||
+                      m.recovery ||
+                      m.op ||
+                      m.target ||
+                      /^\s*(?:<|@@APP|\{)/.test(m.text) ? (
+                        <div className="result">
+                          <strong role="status">
+                            {m === partialMessage()
+                              ? phase
+                              : m.superseded
+                                ? "Předchozí pokus"
+                                : m.recovery
+                                  ? "Nedokončená odpověď"
+                                  : m.op
+                                    ? "Návrh změny"
+                                    : m.target
+                                      ? "Uložená změna"
+                                      : "Zdrojový text"}
+                          </strong>
+                          {m.op && (
+                            <p>
+                              {m.op.name ||
+                                m.op.path ||
+                                p.items.find((v) => v.id === m.op?.id)?.name ||
+                                "Nový soubor"}
+                            </p>
+                          )}
+                          {Array.from(
+                            (m === partialMessage() ? stream : m.text).matchAll(
+                              /^@@FILE (.+)$/gm,
+                            ),
+                            (v, j) => (
+                              <div key={j}>
+                                {v[1]} ·{" "}
+                                {m.op
+                                  ? "ověřeno"
+                                  : m.target
+                                    ? "uloženo"
+                                    : (m === partialMessage() ? stream : m.text)
+                                          .slice(v.index)
+                                          .includes("\n@@END")
+                                      ? "dokončený blok"
+                                      : "rozpracováno"}
+                              </div>
+                            ),
+                          )}
+                          {m.recovery && m !== partialMessage() && (
+                            <p role={canResume(m) ? "alert" : undefined}>
+                              {m.recovery.reason}
+                            </p>
+                          )}
+                          {canResume(m) && m !== partialMessage() && (
+                            <>
+                              <button
+                                disabled={busy}
+                                onClick={() => send(m.recovery!.prompt, m)}
+                              >
+                                Pokračovat v generování
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  send(m.recovery!.prompt, m, true)
+                                }
+                              >
+                                Zkusit znovu
+                              </button>
+                            </>
+                          )}
+                          {m.target &&
+                            p.items.some((v) => v.id === m.target) && (
+                              <>
+                                <button onClick={() => open(m.target!)}>
+                                  Otevřít editor
+                                </button>
+                                <button onClick={() => saveToGithub(m.target!)}>
+                                  Uložit na GitHub
+                                </button>
+                              </>
+                            )}
+                          {(m.text || stream) && (
+                            <details>
+                              <summary>Zobrazit zdroj</summary>
+                              <pre>
+                                {m === partialMessage() ? stream : m.text}
+                              </pre>
+                            </details>
+                          )}
+                        </div>
+                      ) : (
+                        <MD text={m.text} />
+                      )}
+                      {m.job && (
+                        <button onClick={() => show(pages[0])}>
+                          Otevřít frontu
+                        </button>
+                      )}
+                      {m.sources?.length ? (
+                        <details>
+                          <summary>Předané zdroje · {m.sources.length}</summary>
+                          {m.sources.map((v, j) => (
+                            <button key={j} onClick={() => open(v.id)}>
+                              {v.name}
+                            </button>
+                          ))}
+                        </details>
+                      ) : null}
+                      {canResume(m) && !busy && (
+                        <button
+                          onClick={() =>
+                            attempt(async () => {
+                              if (fallbackPending.current || abort.current)
+                                return;
+                              fallbackPending.current = true;
+                              try {
+                                const enabled =
+                                  status.providers?.filter(
+                                    (service) =>
+                                      service.enabled &&
+                                      !u.disabled.includes(service.name),
+                                  ) ?? [];
+                                const candidates = [
+                                  provider,
+                                  ...(u.fallbackOther
+                                    ? enabled
+                                        .map((service) => service.name)
+                                        .filter((name) => name !== provider)
+                                    : []),
+                                ];
+                                for (const name of candidates) {
+                                  let pool: Model[];
+                                  try {
+                                    pool = await api("models", {
+                                      provider: name,
+                                    });
+                                  } catch {
+                                    continue;
+                                  }
+                                  const alt = rank(
+                                    pool,
+                                    p,
+                                    m.recovery!.prompt,
+                                    tokens,
+                                    false,
+                                    name === (m.recovery!.provider ?? provider)
+                                      ? m.recovery!.model || s.model
+                                      : "",
+                                  )[0];
+                                  if (!alt) continue;
+                                  if (
+                                    !canResume(m) ||
+                                    abort.current ||
+                                    p.active !== c.id ||
+                                    latest.current.current !== p.id
+                                  )
+                                    return;
+                                  if (
+                                    confirm(
+                                      "Po přerušení vybrat " +
+                                        name +
+                                        " / " +
+                                        alt.name +
+                                        "? Při pokračování se zadání a kontext odešlou této službě.",
+                                    )
+                                  ) {
+                                    selectProvider(name, alt.id);
+                                    B(pool);
+                                  }
+                                  return;
+                                }
+                                notify(
+                                  "Bezplatná kompatibilní alternativa mezi povolenými službami není dostupná.",
+                                );
+                              } finally {
+                                fallbackPending.current = false;
+                              }
+                            })
+                          }
+                        >
+                          Najít alternativu zdarma
+                        </button>
+                      )}
+                      {m.op && (
+                        <button
+                          className="accent"
+                          onClick={() => {
+                            I(i);
+                            show("Návrh změny");
+                          }}
+                        >
+                          Zkontrolovat změnu
+                        </button>
+                      )}
+                      <small>
+                        {m.info}
+                        {m.role === "assistant" &&
+                        !m.op &&
+                        !m.target &&
+                        !m.recovery
+                          ? " • Text odpovědi"
+                          : ""}
+                      </small>
+                      <button
+                        title="Kopírovat"
+                        onClick={() =>
+                          attempt(() => navigator.clipboard.writeText(m.text))
+                        }
+                      >
+                        <Copy />
+                      </button>
+                      {m.role === "user" && (
+                        <>
+                          <button
+                            title="Upravit a odeslat znovu"
+                            onClick={() => {
+                              c.draft = m.text;
+                              commit();
+                              input.current?.focus();
+                            }}
+                          >
+                            <Pencil />
+                          </button>
+                          <button title="Opakovat" onClick={() => send(m.text)}>
+                            <RotateCcw />
+                          </button>
+                        </>
+                      )}
+                    </section>
+                  ))}
+
+                  <div ref={end} />
+                </div>
+              </div>
+            )}
+            <div className="inner compose">
+              {photo && (
+                <div className="attachments">
+                  <button
+                    disabled={busy}
+                    onClick={() => setPhoto("")}
+                    title="Odebrat obrázek"
+                  >
+                    <img
+                      src={photo}
+                      alt="Vybraný obrázek"
+                      width={52}
+                      style={{ maxHeight: 52, objectFit: "contain" }}
+                    />{" "}
+                    Obrázek · jen pro příští zprávu ×
+                  </button>
+                </div>
+              )}
+              {context.length > 0 && (
+                <div className="attachments">
+                  {context.map((entry, i) => {
+                    const v = JSON.parse(entry);
+                    return (
+                      <button
+                        key={i}
+                        title="Odebrat z kontextu"
+                        onClick={() => A(context.filter((x) => x !== entry))}
+                      >
+                        {v.path || v.name} ×
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {warning && <p role="alert">{warning}</p>}
+              {preparing && <p role="status">Načítám katalog modelů…</p>}
+              <div className="modeBar">
+                <select
+                  aria-label="Pracovní režim"
+                  disabled={busy}
+                  value={u.mode}
+                  onChange={(e) => {
+                    u.mode = e.target.value as typeof u.mode;
+                    commit();
+                  }}
+                >
+                  {modes.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <button onClick={() => show(pages[5])}>
+                  {assistant?.name || "Asistenti"}
+                </button>
+                <button onClick={() => show(pages[4])}>Body obnovy</button>
+              </div>
+              <div className="box">
+                <textarea
+                  ref={input}
+                  rows={2}
+                  placeholder="Napiš zprávu nebo zadej úkol…"
+                  value={c.draft}
+                  onChange={(e) => {
+                    c.draft = e.target.value;
+                    commit();
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      !e.nativeEvent.isComposing &&
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.ctrlKey &&
+                      !e.metaKey
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <div className="row">
+                  <button
+                    title="Přiložit soubor"
+                    onClick={() => file.current?.click()}
+                  >
+                    <Paperclip />
+                  </button>
+                  <button title="Kontext" onClick={() => show("Kontext")}>
+                    <Layers />
+                    <span>Kontext</span>
+                    {context.length || ""}
+                  </button>
+                  <div className="grow" />
+                  <button className="model" onClick={() => show("AI modely")}>
+                    <Box />
+                    <span>
+                      {u.route !== "Manual"
+                        ? u.route
+                        : s.model === free
+                          ? "Auto (Free)"
+                          : model?.name || s.model}
+                    </span>
+                    <ChevronDown />
+                  </button>
+                  <button
+                    className="primary send"
+                    title={busy ? "Zastavit" : "Odeslat"}
+                    onClick={() => (busy ? stopAgent() : send())}
+                  >
+                    {busy ? <Square /> : <ArrowUp />}
+                  </button>
+                </div>
+              </div>
+              {empty && (
+                <div className="quick">
+                  {["Dokument", "Tabulka", "Graf", "Aplikace"].map((v, i) => {
+                    const Icon = icons[i];
+                    return (
+                      <button key={v} onClick={() => make(kinds[i])}>
+                        <i>
+                          <Icon />
+                        </i>
+                        {v}
+                        <ArrowUpRight />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+          <footer>
+            <HardDrive />
+            {saved}
+            <span>·</span>
+            <button onClick={() => show("Připojení")}>
+              <em className={providerReady ? "on" : ""} />
+              {providerReady ? provider : "Lokální režim"}
+            </button>
+          </footer>
+        </div>
+      )}
+      {panel && (
+        <div className="right" style={{ width: wide ? "100%" : width + "%" }}>
+          {!wide && (
+            <div className="handle left" onPointerDown={() => resize(false)} />
+          )}
+          <header>
+            <button
+              className="mobile"
+              onClick={() => {
+                W(false);
+                O(true);
+              }}
+            >
+              Chat
+            </button>
+            <button
+              className="grow"
+              onClick={() => (a ? rename(a) : show("Připojení"))}
+            >
+              <span>{a?.name || "GitHub"}</span>
+              <Pencil />
+            </button>
+            {a && (
+              <>
+                <button
+                  title="Zpět"
+                  disabled={!a.history.length}
+                  onClick={() => {
+                    const v = a.history.shift()!;
+                    redo.current.set(a.id, [
+                      ...(redo.current.get(a.id) || []),
+                      a.data,
+                    ]);
+                    a.data = v.data;
+                    a.rev++;
+                    last.current = "";
+                    commit();
+                  }}
+                >
+                  <Undo2 />
+                </button>
+                <button
+                  title="Znovu"
+                  disabled={!redo.current.get(a.id)?.length}
+                  onClick={() => {
+                    a.history.unshift({
+                      time: new Date().toISOString(),
+                      data: a.data,
+                    });
+                    a.data = redo.current.get(a.id)!.pop()!;
+                    a.rev++;
+                    last.current = "";
+                    commit();
+                  }}
+                >
+                  ↷
+                </button>
+                <button
+                  title="Verze"
+                  onClick={() => {
+                    J(0);
+                    show("Verze");
+                  }}
+                >
+                  <History />
+                </button>
+              </>
+            )}
+            <button
+              title="Celá obrazovka"
+              onClick={() =>
+                attempt(() =>
+                  document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen(),
+                )
+              }
+            >
+              ⛶
+            </button>
+            <button
+              title={wide ? "Zmenšit" : "Maximalizovat"}
+              onClick={() => W(!wide)}
+            >
+              {wide ? <Minimize2 /> : <Maximize2 />}
+            </button>
+            <button title="Zavřít" onClick={() => open("")}>
+              <X />
+            </button>
+          </header>
+          {tabs.length > 1 && (
+            <nav className="tabs">
+              {tabs.map((id) => {
+                const v = p.items.find((i) => i.id === id);
+                return v ? (
+                  <span key={id}>
+                    <button
+                      className={id === p.panel ? "accent" : ""}
+                      onClick={() => open(id)}
+                    >
+                      {v.name}
+                    </button>
+                    <button
+                      aria-label={"Zavřít " + v.name}
+                      onClick={() => {
+                        const rest = tabs.filter((x) => x !== id);
+                        setTabs(rest);
+                        if (id === p.panel) open(rest.at(-1) || "");
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ) : null;
+              })}
+            </nav>
+          )}
+          <div className="editor" key={p.panel}>
+            {Editor && a ? (
+              <Editor
+                a={a}
+                add={add}
+                inspect={(prompt, paths, mode, runOnce) => {
+                  if (busy) return;
+                  setPhoto("");
+                  u.mode = mode;
+                  u.active = -1;
+                  A(
+                    paths
+                      .filter((k) => Object.hasOwn(a.data.files, k))
+                      .map((path) => {
+                        const src = a.data.files[path];
+                        const idx = Math.max(
+                          0,
+                          src.indexOf(prompt.match(/id="([^"]+)"/)?.[1] || "") -
+                            1500,
+                        );
+                        return JSON.stringify({
+                          id: a.id,
+                          name: a.name,
+                          rev: a.rev,
+                          path,
+                          text: src.slice(idx, idx + 8000),
+                        });
+                      }),
+                  );
+                  setStrictEdit(false);
+                  c.draft = prompt;
+                  if (runOnce) pendingDebug.current = c.id;
+                  commit();
+                  O(window.innerWidth < 900);
+                  W(false);
+                  setTimeout(() => input.current?.focus(), 50);
+                }}
+                attach={(text, path, position) =>
+                  attach(text, path, a, position)
+                }
+                documentAction={(text, position, instruction, explain) => {
+                  if (busy) return;
+                  u.mode = explain ? "ASK" : "EDIT";
+                  u.active = -1;
+                  setStrictEdit(!explain);
+                  attach(text, undefined, a, position);
+                  c.draft = instruction;
+                  commit();
+                }}
+                items={p.items}
+                edit={(v, bulk) => {
+                  if (bulk) snapshot(p, "Před hromadnou úpravou · " + a.name);
+                  edit(a, v, bulk);
+                }}
+              />
+            ) : status.git && githubSave ? (
+              <GithubSave
+                key={githubSave.id + githubSave.chat}
+                initial={githubSave.id}
+                items={p.items}
+                repo={p.repo}
+                choose={(v) => {
+                  p.repo = v;
+                  commit();
+                }}
+                close={() => prepare(undefined)}
+                done={(url, item) => {
+                  p.chats
+                    .find((x) => x.id === githubSave.chat)
+                    ?.messages.push({
+                      role: "assistant",
+                      info: "GitHub",
+                      text:
+                        "Uloženo na GitHub · " +
+                        item.name +
+                        "\n\n[Otevřít novou větev](" +
+                        url +
+                        ")",
+                    });
+                  commit();
+                }}
+              />
+            ) : status.git ? (
+              <Git
+                queue={(txt) => {
+                  enqueue(p, txt);
+                  commit();
+                  show(pages[0]);
+                }}
+                analyze={(txt) => {
+                  c.draft = txt;
+                  u.mode = "REVIEW";
+                  commit();
+                  open("");
+                }}
+                repo={p.repo}
+                choose={(v) => {
+                  p.repo = v;
+                  commit();
+                }}
+                items={p.items}
+                add={add}
+              />
+            ) : status.auth ? (
+              <ConnectGithub refresh={refresh} />
+            ) : (
+              settings
+            )}
+          </div>
+        </div>
+      )}
+      {modal && (
+        <div
+          className="back"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) show();
+          }}
+        >
+          <div
+            className={
+              "dialog " +
+              (pages.includes(modal) || modal === "Studio" ? "proDialog" : "")
+            }
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal}
+          >
+            <header>
+              <h2 className="grow">{modal}</h2>
+              <button title="Zavřít" onClick={() => show()}>
+                <X />
+              </button>
+            </header>
+            <div className="body">{dialog()}</div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

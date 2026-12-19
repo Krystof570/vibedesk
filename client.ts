@@ -1,0 +1,69 @@
+import { media, readJson } from "./transport";
+export async function request(
+  action: string,
+  data: object = {},
+  signal?: AbortSignal,
+) {
+  const r = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...data }),
+    signal:
+      action === "chat"
+        ? signal
+        : AbortSignal.any(
+            signal
+              ? [signal, AbortSignal.timeout(45000)]
+              : [AbortSignal.timeout(45000)],
+          ),
+  });
+  if (!r.ok || (action === "chat" && media(r) !== "text/event-stream")) {
+    await readJson(r, "VibeDesk", true);
+    throw Error("Chat očekával stream SSE. Server vrátil JSON.");
+  }
+  return r;
+}
+export async function api(
+  action: string,
+  data: object = {},
+  signal?: AbortSignal,
+) {
+  return readJson(await request(action, data, signal), "VibeDesk", true);
+}
+export function download(name: string, data: Blob | string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    typeof data === "string" ? new Blob([data]) : data,
+  );
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const noticeEvent = "vibedesk:notice";
+
+export function notify(message: string) {
+  window.dispatchEvent(
+    new CustomEvent(noticeEvent, { detail: message.slice(0, 400) }),
+  );
+}
+
+export function listenForNotice(listener: (message: string) => void) {
+  const receive = (event: Event) =>
+    listener((event as CustomEvent<string>).detail);
+  window.addEventListener(noticeEvent, receive);
+  return () => window.removeEventListener(noticeEvent, receive);
+}
+
+export async function attempt(fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (error) {
+    notify(
+      error instanceof Error && error.name === "TimeoutError"
+        ? "Server neodpověděl včas. Zkontroluj stav operace před opakováním."
+        : error instanceof Error
+          ? error.message
+          : String(error),
+    );
+  }
+}
