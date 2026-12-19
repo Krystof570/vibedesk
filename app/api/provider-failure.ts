@@ -21,7 +21,10 @@ export function providerStatus(status: number, error?: ProviderError) {
   if (status !== 400) return status;
   const raw = error?.metadata?.raw;
   const detail = typeof raw === "string" ? raw : JSON.stringify(raw ?? "");
-  return /DEGRADED\s+function cannot be invoked/i.test(detail) ? 503 : status;
+  return /DEGRADED\s+function cannot be invoked/i.test(detail) ||
+    (/"DEGRADED"/i.test(detail) && /function cannot be invoked/i.test(detail))
+    ? 503
+    : status;
 }
 
 function providerRetryDelay(headers: Headers, error?: ProviderError) {

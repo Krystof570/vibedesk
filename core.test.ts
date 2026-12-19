@@ -136,14 +136,37 @@ test("authentication, origin, price check before upstream", async () => {
 test("GitHub mock creates commit, new ref and PR only after approval", async () => {
   const cookie = await login(),
     sha = "a".repeat(40),
+    baseTree = "b".repeat(40),
+    nextTree = "c".repeat(40),
+    nextCommit = "d".repeat(40),
     calls: string[] = [];
+  let newBranch = "";
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     calls.push(String(init.method) + " " + url);
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    if (url.endsWith("/git/trees")) {
+      expect(body.base_tree).toBe(baseTree);
+      return Response.json({ sha: nextTree });
+    }
+    if (url.endsWith("/git/commits")) {
+      expect(body.parents).toEqual([sha]);
+      expect(body.tree).toBe(nextTree);
+      return Response.json({ sha: nextCommit });
+    }
+    if (url.endsWith("/git/refs")) {
+      expect(body.sha).toBe(nextCommit);
+      expect(body.ref).toMatch(/^refs\/heads\/vibedesk\//);
+      newBranch = body.ref.slice("refs/heads/".length);
+      return Response.json({ ref: body.ref });
+    }
+    if (url.endsWith("/pulls")) {
+      expect(body).toMatchObject({ head: newBranch, base: "main" });
+      return Response.json({ html_url: "https://github.com/test/repo/pull/1" });
+    }
     return Response.json({
       sha,
       private: true,
-      commit: { tree: { sha } },
-      html_url: "https://github.com/test",
+      commit: { tree: { sha: baseTree } },
     });
   });
   const b = {
@@ -911,20 +934,22 @@ test("an upstream degradation inside SSE keeps the delivered content and hides p
   expect(body).not.toContain("[DONE]");
 });
 
-test("OpenRouter recognizes a structured upstream degradation in an HTTP failure", async () => {
-  const { providerFailure } = await import("./app/api/provider-failure");
-  const response = Response.json(
-    {
-      error: {
-        metadata: {
-          raw: { detail: { message: "DEGRADED function cannot be invoked" } },
-        },
+test.each([
+  { detail: { message: "DEGRADED function cannot be invoked" } },
+  { state: "DEGRADED", detail: "function cannot be invoked" },
+])(
+  "OpenRouter recognizes a structured upstream degradation in an HTTP failure (%j)",
+  async (raw) => {
+    const { providerFailure } = await import("./app/api/provider-failure");
+    const response = Response.json(
+      {
+        error: { metadata: { raw } },
       },
-    },
-    { status: 400 },
-  );
-  expect((await providerFailure(response, "OpenRouter")).status).toBe(503);
-});
+      { status: 400 },
+    );
+    expect((await providerFailure(response, "OpenRouter")).status).toBe(503);
+  },
+);
 
 test.each([
   {
@@ -975,3 +1000,106 @@ test.each([
     expect(body).not.toContain("[DONE]");
   },
 );
+
+test("a revoked temporary GitHub token clears the connection, and a valid token reconnects", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 260000);
+  const cookie = await login();
+  vi.stubEnv("GITHUB_DESK_TOKEN", "");
+  let denied = false;
+  vi.stubGlobal("fetch", async (url: string) =>
+    denied
+      ? new Response(null, { status: 401 })
+      : Response.json(
+          url.endsWith("/user")
+            ? { login: "demo" }
+            : [{ full_name: "demo/soukromy" }],
+        ),
+  );
+  const connect = (suffix: string) =>
+    call(
+      { action: "connectGithub", token: "github_pat_" + suffix.repeat(32) },
+      cookie,
+    );
+  expect((await connect("x")).status).toBe(200);
+  expect(
+    (await (await call({ action: "status" }, cookie)).json()).temporary,
+  ).toBe(true);
+  denied = true;
+  expect((await call({ action: "repos" }, cookie)).status).toBe(401);
+  expect((await (await call({ action: "status" }, cookie)).json()).git).toBe(
+    false,
+  );
+  denied = false;
+  expect((await connect("y")).status).toBe(200);
+  expect(await (await call({ action: "repos" }, cookie)).json()).toEqual([
+    "demo/soukromy",
+  ]);
+  await call({ action: "disconnectGithub" }, cookie);
+});
+
+test("publish rejects credentials in a commit title before contacting GitHub", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 270000);
+  const cookie = await login();
+  const secret = "credentialsUsedOnlyByThisTest";
+  vi.stubEnv("GROQ_API_KEY", secret);
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    (
+      await call(
+        {
+          action: "publish",
+          repo: "demo/soukromy",
+          branch: "main",
+          title: "Change " + secret,
+          sha: "a".repeat(40),
+          changes: { "index.html": "Ahoj" },
+          expectedPrivate: true,
+          pr: false,
+          approved: true,
+        },
+        cookie,
+      )
+    ).status,
+  ).toBe(400);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("large chat history keeps the newest eligible messages within the context budget", async () => {
+  const { chatHistory } = await import("./app/chat-history");
+  const file = create("Aplikace", "Testovací aplikace");
+  const history: Parameters<typeof chatHistory>[0] = Array.from(
+    { length: 4000 },
+    () => ({
+      role: "user",
+      text: "Starší práce",
+    }),
+  );
+  history.push(
+    { role: "user", text: "D".repeat(9000) },
+    {
+      role: "assistant",
+      text: "Zdroj o velké délce".repeat(1000),
+      target: file.id,
+    },
+    { role: "assistant", text: "Stav zápisu", info: "GitHub" },
+    {
+      role: "assistant",
+      text: "Rozpracovaný kód",
+      recovery: { prompt: "Zkus", reason: "Výpadek", context: [] },
+    },
+    { role: "user", text: "Přidej tabulku" },
+  );
+  const prefix = "[konec zprávy]\n";
+  const result = chatHistory(history, [file], 3, 2000);
+  expect(result).toHaveLength(3);
+  expect(result[0].content).toMatch(/^\[konec zprávy\]\nD+$/);
+  expect(result[0].content.startsWith(prefix)).toBe(true);
+  expect(result[1].content).toBe("Projektová změna · Testovací aplikace");
+  expect(result[2].content).toBe("Přidej tabulku");
+  expect(result.reduce((sum, item) => sum + item.content.length, 0)).toBe(2000);
+  expect(history).toHaveLength(4005);
+  expect(history.at(-4)?.text).toHaveLength(
+    "Zdroj o velké délce".length * 1000,
+  );
+});

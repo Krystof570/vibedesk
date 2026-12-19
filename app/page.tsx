@@ -1,8 +1,16 @@
 "use client";
 import { finishError, parseProposal, completedPrefix } from "../generation";
 import { cooldownDeadline, rememberCooldown } from "./chat-cooldown";
+import { chatHistory } from "./chat-history";
 import { events, ResponseError, retryDelay } from "../transport";
-import { useId, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useId,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Dexie from "dexie";
 import {
   PanelLeft,
@@ -194,7 +202,7 @@ export default function Page() {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, []);
-  function check() {
+  const check = useCallback(() => {
     if (checking.current) return checking.current;
     checking.current = api("status")
       .then((value) => {
@@ -210,7 +218,7 @@ export default function Page() {
         checking.current = undefined;
       });
     return checking.current;
-  }
+  }, []);
   useEffect(() => {
     void check();
     db.table("desk")
@@ -231,7 +239,7 @@ export default function Page() {
       .catch(() =>
         setStartupError("Nelze načíst úložiště. Data nebyla přepsána."),
       );
-  }, []);
+  }, [check]);
   async function saveQueued() {
     if (writing.current || !queued.current) return;
     writing.current = true;
@@ -682,31 +690,7 @@ function Desk({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const history = c.messages
-    .filter((m) => !m.recovery && m.info !== "GitHub")
-    .slice(-s.window)
-    .map((m) => ({
-      role: m.role,
-      content:
-        m.target || m.op
-          ? "Projektová změna · " +
-            (p.items.find((i) => i.id === m.target)?.name ||
-              m.op?.name ||
-              "návrh")
-          : m.text,
-    }));
-  const messages: typeof history = [];
-  let historyRemaining = u.historyBudget;
-  for (const entry of [...history].reverse()) {
-    if (entry.content.length <= historyRemaining) messages.unshift(entry);
-    else if (historyRemaining >= 500)
-      messages.unshift({
-        ...entry,
-        content: "[konec zprávy]\n" + entry.content.slice(-historyRemaining),
-      });
-    historyRemaining -= entry.content.length;
-    if (historyRemaining <= 0) break;
-  }
+  const messages = chatHistory(c.messages, p.items, s.window, u.historyBudget);
   function selectProvider(name: string, id: string) {
     stopAgent();
     B([]);
@@ -1173,6 +1157,7 @@ function Desk({
     c.messages.push(partial);
     commit({ requests: latest.current.requests + 1 });
     let lastSave = 0;
+    let lastRender = -Infinity;
     function checkpoint() {
       if (!result) return;
       partial.text = result;
@@ -1229,12 +1214,16 @@ function Desk({
             throw Error(
               "Odpověď překročila bezpečnou velikost 1 milion znaků.",
             );
-          setPhase(
-            /^\s*(?:@@APP|[<{])/.test(result)
-              ? "Generování souborů"
-              : "Generování odpovědi",
-          );
-          V(result);
+          const now = performance.now();
+          if (now - lastRender >= 50) {
+            lastRender = now;
+            setPhase(
+              /^\s*(?:@@APP|[<{])/.test(result)
+                ? "Generování souborů"
+                : "Generování odpovědi",
+            );
+            V(result);
+          }
           if (Date.now() - lastSave >= 750) checkpoint();
         }
         if (typeof v.model === "string") actual = v.model;
@@ -3064,6 +3053,7 @@ function Desk({
                 initial={githubSave.id}
                 items={p.items}
                 repo={p.repo}
+                refresh={refresh}
                 choose={(v) => {
                   p.repo = v;
                   commit();
@@ -3087,6 +3077,7 @@ function Desk({
               />
             ) : status.git ? (
               <Git
+                refresh={refresh}
                 queue={(txt) => {
                   enqueue(p, txt);
                   commit();

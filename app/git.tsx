@@ -1,14 +1,22 @@
 import { useRef, useState } from "react";
 import { create, safePath, type Item } from "../core";
 import { api, attempt, notify } from "../client";
+import { ResponseError } from "../transport";
 import { Diff } from "./editors";
-type Node = { path: string; sha: string; size: number; type: string };
+type Node = {
+  path: string;
+  sha: string;
+  size: number;
+  type: string;
+  mode?: string;
+};
 type Branch = { name: string; commit: { sha: string } };
 export function Git({
   queue,
   analyze,
   repo,
   choose,
+  refresh,
   items,
   add,
 }: {
@@ -16,6 +24,7 @@ export function Git({
   analyze: (s: string) => void;
   repo: string;
   choose: (s: string) => void;
+  refresh: () => void;
   items: Item[];
   add: (v: Item) => void;
 }) {
@@ -65,6 +74,9 @@ export function Git({
     attempt(async () => {
       try {
         await fn();
+      } catch (error) {
+        if (error instanceof ResponseError && error.status === 401) refresh();
+        throw error;
       } finally {
         inFlight.current = false;
         H(false);
@@ -125,7 +137,7 @@ export function Git({
               });
               if (v.truncated) throw Error("Neúplný strom");
               C(b);
-              T(v.tree.filter((n: Node) => n.type === "blob"));
+              T(v.tree);
             });
         }}
       >
@@ -212,7 +224,11 @@ export function Git({
             {tree
               .filter(
                 (n) =>
-                  n.size < 200000 && safePath(n.path) && n.path.includes(q),
+                  n.type === "blob" &&
+                  (!n.mode || n.mode === "100644" || n.mode === "100755") &&
+                  n.size < 200000 &&
+                  safePath(n.path) &&
+                  n.path.includes(q),
               )
               .slice(0, 200)
               .map((n) => (
@@ -289,10 +305,24 @@ export function Git({
                       throw Error("Větev se mezitím změnila. Načti ji znovu.");
                     const prev: Record<string, string> = {};
                     const changes: Record<string, string> = {};
+                    const byPath = new Map(
+                      tree.map((entry) => [entry.path, entry]),
+                    );
                     for (const [path, value] of files) {
-                      const node = tree.find((entry) => entry.path === path);
+                      const node = byPath.get(path);
+                      if (
+                        node &&
+                        (node.type !== "blob" ||
+                          (node.mode &&
+                            !["100644", "100755"].includes(node.mode)))
+                      )
+                        throw Error("Nepodporovaný typ souboru: " + path);
                       const original = node ? await file(node) : "";
                       if (!node || original !== value) {
+                        if (node?.mode === "100755")
+                          throw Error(
+                            "Spustitelný soubor uprav přes Git: " + path,
+                          );
                         prev[path] = original;
                         changes[path] = value;
                       }

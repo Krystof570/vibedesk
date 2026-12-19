@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../client";
 import { githubFiles, safePath, sensitive, type Item } from "../core";
 import { Diff } from "./editors";
+import { ResponseError } from "../transport";
 
 export function ConnectGithub({ refresh }: { refresh: () => void }) {
   const [waiting, set] = useState(false),
@@ -80,6 +81,7 @@ export function GithubSave({
   repo,
   choose,
   close,
+  refresh,
   done,
 }: {
   initial: string;
@@ -87,6 +89,7 @@ export function GithubSave({
   repo: string;
   choose: (repo: string) => void;
   close: () => void;
+  refresh: () => void;
   done: (url: string, item: Item) => void;
 }) {
   const [id, pick] = useState(initial),
@@ -167,7 +170,10 @@ export function GithubSave({
           set({ ...dest, old, files: changes, id, rev: item.rev, repo });
         }
       } catch (e) {
-        if (!stale) fail(String(e));
+        if (!stale) {
+          if (e instanceof ResponseError && e.status === 401) refresh();
+          fail(String(e));
+        }
       } finally {
         if (!stale) wait(false);
       }
@@ -177,7 +183,7 @@ export function GithubSave({
       request.abort();
       clearTimeout(timer);
     };
-  }, [item, item?.rev, ready, repo, id, retry]);
+  }, [item, item?.rev, ready, repo, id, retry, refresh]);
   return (
     <fieldset className="gitSave scroll" disabled={busy && !!current}>
       <h3>Uložit na GitHub</h3>
@@ -216,6 +222,7 @@ export function GithubSave({
             try {
               list(await api("repos"));
             } catch (e) {
+              if (e instanceof ResponseError && e.status === 401) refresh();
               fail(String(e));
             }
           }}
@@ -321,6 +328,8 @@ export function GithubSave({
                     result(v.url);
                     done(v.url, item);
                   } catch (e) {
+                    if (e instanceof ResponseError && e.status === 401)
+                      refresh();
                     set(undefined);
                     fail(String(e));
                   } finally {

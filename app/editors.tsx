@@ -1,6 +1,6 @@
 import { compilePreview, scriptEntry } from "./compile";
 import { problems, pretty } from "./diagnostics";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { highlightTree, classHighlighter } from "@lezer/highlight";
 import type { ReactNode } from "react";
 import { useState, useRef, useEffect } from "react";
@@ -43,7 +43,7 @@ function highlighted(source: string, language: string) {
   });
   return [...nodes, source.slice(pos)];
 }
-export function MD({ text }: { text: string }) {
+export const MD = memo(function MD({ text }: { text: string }) {
   return (
     <div className="md">
       <Markdown
@@ -85,7 +85,7 @@ export function MD({ text }: { text: string }) {
       </Markdown>
     </div>
   );
-}
+});
 export function Diff({ before, after }: { before: string; after: string }) {
   return (
     <pre>

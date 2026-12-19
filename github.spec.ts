@@ -109,3 +109,177 @@ for (const generate of [false, true])
       expect(writes).toBe(1);
     },
   );
+
+test("private GitHub files can be imported, edited, reviewed and sent as a PR only after approval", async ({
+  page,
+}) => {
+  const sha = "b".repeat(40);
+  const original = "<h1>Původní</h1>";
+  const updated = "<h1>Upravený</h1>";
+  let connected = false;
+  let writes = 0;
+  let ai = 0;
+  let prConfirmed = false;
+  const click = (name: string) =>
+    page.getByText(name, { exact: true }).first().click();
+  await page.route("**/api", (route) => {
+    const b = route.request().postDataJSON();
+    switch (b.action) {
+      case "status":
+        return route.fulfill({
+          json: { auth: true, git: connected, ai: true },
+        });
+      case "connectGithub":
+        connected = true;
+        return route.fulfill({ json: { ok: true } });
+      case "repos":
+        return route.fulfill({ json: ["demo/soukromy"] });
+      case "branches":
+        return route.fulfill({
+          json: [
+            { name: "main", commit: { sha: "a".repeat(40) } },
+            { name: "prace", commit: { sha } },
+          ],
+        });
+      case "tree":
+        expect(b.branch).toBe(sha);
+        return route.fulfill({
+          json: {
+            tree: [
+              {
+                path: "index.html",
+                type: "blob",
+                mode: "100644",
+                sha: "c".repeat(40),
+                size: 20,
+              },
+              {
+                path: "styles.css",
+                type: "blob",
+                mode: "100644",
+                sha: "d".repeat(40),
+                size: 20,
+              },
+            ],
+          },
+        });
+      case "blob":
+        return route.fulfill({
+          json: {
+            text: b.sha === "c".repeat(40) ? original : "h1{color:navy}",
+          },
+        });
+      case "chat": {
+        ai++;
+        expect(b.paid).toBe(false);
+        const context = b.messages
+          .at(-1)
+          .content.split("\n")
+          .find(
+            (line: string) =>
+              line.startsWith('{"id":') && line.includes('"path":"index.html"'),
+          );
+        expect(context).toBeTruthy();
+        const { id, rev } = JSON.parse(context!);
+        const content = JSON.stringify({
+          type: "replace",
+          id,
+          rev,
+          path: "index.html",
+          before: original,
+          value: updated,
+        });
+        return route.fulfill({
+          contentType: "text/event-stream",
+          body:
+            "data: " +
+            JSON.stringify({
+              choices: [{ delta: { content }, finish_reason: "stop" }],
+            }) +
+            "\n\ndata: [DONE]\n\n",
+        });
+      }
+      case "destination":
+        expect(b.branch).toBe("prace");
+        return route.fulfill({ json: { branch: "prace", sha, private: true } });
+      case "publish":
+        expect(prConfirmed).toBe(true);
+        expect(b).toMatchObject({
+          repo: "demo/soukromy",
+          branch: "prace",
+          sha,
+          approved: true,
+          expectedPrivate: true,
+          pr: true,
+          changes: { "index.html": updated },
+        });
+        expect(Object.keys(b.changes)).toEqual(["index.html"]);
+        writes++;
+        return route.fulfill({
+          json: { url: "https://github.com/demo/soukromy/pull/1" },
+        });
+      default:
+        return route.abort();
+    }
+  });
+  await page.goto("/");
+  await click("GitHub");
+  await page
+    .getByPlaceholder("github_pat_…")
+    .fill("github_pat_" + "x".repeat(30));
+  await page
+    .getByRole("button", { name: "Připojit GitHub", exact: true })
+    .click();
+  async function branch() {
+    await click("Načíst repozitáře");
+    await expect(page.locator("datalist#repos")).toContainText("demo/soukromy");
+    await page.getByPlaceholder("vlastník/repozitář").fill("demo/soukromy");
+    await click("Načíst větve");
+    await page.locator("fieldset select").first().selectOption("prace");
+  }
+  await branch();
+  await click("index.html");
+  await click("styles.css");
+  await expect(page.getByText("✓ styles.css", { exact: true })).toBeVisible();
+  await click("Importovat výběr");
+  await click("Kód");
+  await click("Do kontextu");
+  await click("Zpět do chatu");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".box textarea").fill("Uprav nadpis v index.html.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await click("Zkontrolovat změnu");
+  await click("Přijmout");
+  await click("GitHub");
+  await branch();
+  await page
+    .locator("fieldset select")
+    .nth(1)
+    .selectOption({ label: "demo/soukromy • prace" });
+  await click("Porovnat");
+  await expect(page.locator("fieldset span.del")).toHaveText(original);
+  await expect(page.locator("fieldset span.add")).toHaveText(updated);
+  expect(writes).toBe(0);
+  const reject = async (dialog: import("@playwright/test").Dialog) => {
+    if (dialog.type() === "prompt") await dialog.accept("Upravit nadpis");
+    else await dialog.dismiss();
+  };
+  page.on("dialog", reject);
+  await click("Schválit a odeslat");
+  page.off("dialog", reject);
+  expect(writes).toBe(0);
+  page.on("dialog", async (dialog) => {
+    if (dialog.type() === "prompt") await dialog.accept("Upravit nadpis");
+    else {
+      prConfirmed = true;
+      await dialog.accept();
+    }
+  });
+  await click("Schválit a odeslat");
+  await expect(page.getByText("Otevřít výsledek na GitHubu")).toHaveAttribute(
+    "href",
+    "https://github.com/demo/soukromy/pull/1",
+  );
+  expect(writes).toBe(1);
+  expect(ai).toBe(1);
+});

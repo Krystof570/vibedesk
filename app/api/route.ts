@@ -400,19 +400,28 @@ export async function POST(req: NextRequest) {
         cache: "no-store",
         body: body ? JSON.stringify(body) : undefined,
       });
-      if (!r.ok)
-        return Promise.reject(
-          new ResponseError(
-            "GitHub " +
-              r.status +
-              ({
-                401: " • Přihlas se znovu nebo obnov token.",
-                403: " • Zkontroluj oprávnění nebo limit API.",
-                404: " • Repozitář nebo větev není dostupná.",
-              }[r.status] || " • Požadavek selhal."),
-            r.status,
-          ),
+      if (!r.ok) {
+        void r.body?.cancel().catch(() => {});
+        if (
+          r.status === 401 &&
+          !configuredToken &&
+          connection?.session === session &&
+          connection?.token === token
+        )
+          disconnect();
+        throw new ResponseError(
+          "GitHub " +
+            r.status +
+            ({
+              401: configuredToken
+                ? " • Obnov GITHUB_DESK_TOKEN na serveru."
+                : " • Připoj GitHub pomocí platného tokenu.",
+              403: " • Zkontroluj oprávnění nebo limit API.",
+              404: " • Repozitář nebo větev není dostupná.",
+            }[r.status] || " • Požadavek selhal."),
+          r.status,
         );
+      }
       return readJson(r, "GitHub");
     };
     if (b.action === "connectGithub") {
@@ -515,6 +524,8 @@ export async function POST(req: NextRequest) {
         return json({ text });
       }
       case "publish": {
+        if (!selectedBranch)
+          return fail("Zvol větev a znovu zkontroluj změny.");
         const { changes, title, sha, pr, expectedPrivate } = z
           .object({
             changes: z
@@ -526,7 +537,12 @@ export async function POST(req: NextRequest) {
                   !sensitive(JSON.stringify(v)) &&
                   !Object.values(v).some((value) => containsSecret(value)),
               ),
-            title: z.string().min(1).max(160),
+            title: z
+              .string()
+              .trim()
+              .min(1)
+              .max(160)
+              .refine((value) => !containsSecret(value)),
             sha: z.string().regex(/^[a-f0-9]{40}$/),
             pr: z.boolean(),
             expectedPrivate: z.boolean(),
@@ -578,7 +594,7 @@ export async function POST(req: NextRequest) {
                   await git(base + "pulls", {
                     title,
                     head,
-                    base: b.branch,
+                    base: selectedBranch,
                     body:
                       typeof b.description === "string" &&
                       !containsSecret(b.description)

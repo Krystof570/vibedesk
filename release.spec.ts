@@ -92,14 +92,11 @@ test("long Czech document stays targeted and can be restored in a fresh profile"
     tab.on("dialog", (dialog) => dialog.accept(dialog.defaultValue()));
     await tab.goto(page.url());
     await tab.getByText("Nastavení", { exact: true }).click();
-    await tab
-      .locator('input[type="file"]')
-      .first()
-      .setInputFiles({
-        name: "vibedesk.json",
-        mimeType: "application/json",
-        buffer: backup,
-      });
+    await tab.locator('input[type="file"]').first().setInputFiles({
+      name: "vibedesk.json",
+      mimeType: "application/json",
+      buffer: backup,
+    });
     await expect(tab.locator(".paper")).toHaveValue(await paper.inputValue());
     await expect(tab.locator("footer")).toContainText("Uloženo lokálně");
     await tab.reload();
@@ -108,4 +105,65 @@ test("long Czech document stays targeted and can be restored in a fresh profile"
     await other.close();
   }
   expect(errors).toEqual([]);
+});
+
+test("many generated files survive approval, reload and ZIP export", async ({
+  page,
+}) => {
+  const sources = {
+    "index.html":
+      '<button>Projekt připraven</button><script src="main.js"></script>',
+    "main.js":
+      'document.querySelector("button").onclick = event => { event.target.textContent = "Hotovo"; };',
+    ...Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [
+        "moduly/poznamka-" + index + ".txt",
+        "Fiktivní zdroj " +
+          index +
+          "\n" +
+          "Příliš žluťoučký kůň.\n".repeat(155),
+      ]),
+    ),
+  };
+  const proposal =
+    '@@APP {"id":"new","rev":0,"name":"Rozsáhlý projekt"}\n' +
+    Object.entries(sources)
+      .map(([path, text]) => "@@FILE " + path + "\n" + text + "\n@@END\n")
+      .join("") +
+    "@@DONE";
+  expect(proposal.length).toBeGreaterThan(180000);
+  await page.route("**/api", (route) => {
+    const b = route.request().postDataJSON();
+    if (b.action !== "chat")
+      return route.fulfill({ json: { auth: true, ai: true } });
+    expect(b.paid).toBe(false);
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body:
+        "data: " +
+        JSON.stringify({
+          choices: [{ delta: { content: proposal }, finish_reason: "stop" }],
+        }) +
+        "\n\ndata: [DONE]\n\n",
+    });
+  });
+  const click = (text: string) =>
+    page.getByText(text, { exact: true }).first().click();
+  await page.goto("/");
+  await page.locator(".box textarea").fill("Připrav projekt s více soubory.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await click("Zkontrolovat změnu");
+  await click("Přijmout");
+  await expect(page.locator("footer")).toContainText("Uloženo lokálně");
+  await page.reload();
+  await click("Náhled");
+  const frame = page.frameLocator("iframe");
+  await frame.getByRole("button", { name: "Projekt připraven" }).click();
+  await expect(frame.getByRole("button", { name: "Hotovo" })).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await click("ZIP");
+  const files = unzipSync(await readFile((await (await downloaded).path())!));
+  expect(Object.keys(files).sort()).toEqual(Object.keys(sources).sort());
+  for (const [path, original] of Object.entries(sources))
+    expect(strFromU8(files[path])).toBe(original);
 });
