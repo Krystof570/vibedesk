@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import { useState } from "react";
 import { api, attempt, notify } from "../client";
 import { type Item, create } from "../core";
@@ -9,6 +10,7 @@ type Source = {
   extract?: string;
 };
 export function Research({ add }: { add: (i: Item) => void }) {
+  const ask = useActionDialog();
   const [q, set] = useState(""),
     [sources, S] = useState<Source[]>([]),
     [provider, select] = useState("wikipedia"),
@@ -48,9 +50,11 @@ export function Research({ add }: { add: (i: Item) => void }) {
             try {
               if (
                 provider === "brave" &&
-                !confirm(
-                  "Odeslat tento dotaz Brave Search? Požadavek může být účtovaný.",
-                )
+                (await ask({
+                  title: "Odeslat dotaz Brave Search",
+                  detail: "Požadavek může být účtovaný.",
+                  accept: "Odeslat dotaz",
+                })) === null
               )
                 return;
               const results = await api("research", { query: q, provider });
@@ -136,6 +140,7 @@ export function Deploy({
   items: Item[];
   analyze: (s: string) => void;
 }) {
+  const ask = useActionDialog();
   const [projects, P] = useState<{ name: string; id: string }[]>([]),
     [id, I] = useState(""),
     [app, A] = useState(""),
@@ -212,13 +217,16 @@ export function Deploy({
         ))}
       <button
         disabled={!files?.["index.html"] || !id}
-        onClick={() => {
+        onClick={async () => {
           if (
-            confirm(
-              "Odeslat zobrazené soubory do projektu " +
+            (await ask({
+              title: "Schválit nasazení",
+              detail:
+                "Soubory se odešlou do projektu " +
                 projects.find((p) => p.id === id)?.name +
-                " a povolit potenciálně veřejné nasazení i případné náklady?",
-            )
+                ". Nasazení může být veřejné a účtované.",
+              accept: "Nasadit",
+            })) !== null
           )
             run("start");
         }}

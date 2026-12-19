@@ -1,6 +1,18 @@
 "use client";
-import { finishError, parseProposal, completedPrefix } from "../generation";
-import { cooldownDeadline, rememberCooldown } from "./chat-cooldown";
+import { ActionDialogs, useActionDialog } from "./action-dialog";
+import {
+  finishError,
+  parseProposal,
+  completedPrefix,
+  ProposalError,
+} from "../generation";
+import { exactCommand, localReplacement } from "./exact-edit";
+import { ProposalDiff } from "./proposal-diff";
+import {
+  cooldownDeadline,
+  modelCooldownKey,
+  rememberCooldown,
+} from "./chat-cooldown";
 import { chatHistory } from "./chat-history";
 import { events, ResponseError, retryDelay } from "../transport";
 import {
@@ -75,7 +87,7 @@ import {
   listenForNotice,
 } from "../client";
 import { read } from "../formats";
-import { Doc, Sheet, Plot, Code, graph, Diff, MD } from "./editors";
+import { Doc, Sheet, Plot, Code, graph, MD } from "./editors";
 import { ConnectGithub, GithubSave } from "./github-save";
 import { githubCommand, sensitive } from "../core";
 import { Studio, pages, demo } from "./studio";
@@ -101,6 +113,8 @@ const icons = [FileText, Table2, ChartColumn, CodeXml],
   names = ["Dokument", "Tabulka", "Graf", "Aplikace"];
 const stringify = (v: unknown) => JSON.stringify(v, null, 2);
 type Status = {
+  version?: string;
+  revision?: string;
   paidEnabled?: boolean;
   providers?: { name: string; env: string; enabled: boolean }[];
   temporary?: boolean;
@@ -346,16 +360,18 @@ export default function Page() {
           <button onClick={() => setNotice("")}>Zavřít oznámení</button>
         </div>
       )}
-      <Desk
-        refresh={check}
-        saved={
-          saveError ? "Neuloženo" : saving ? "Ukládám…" : "Uloženo lokálně"
-        }
-        key={s.current}
-        s={s}
-        update={update}
-        status={status}
-      />
+      <ActionDialogs>
+        <Desk
+          refresh={check}
+          saved={
+            saveError ? "Neuloženo" : saving ? "Ukládám…" : "Uloženo lokálně"
+          }
+          key={s.current}
+          s={s}
+          update={update}
+          status={status}
+        />
+      </ActionDialogs>
     </>
   );
 }
@@ -398,6 +414,7 @@ function Desk({
   refresh: () => void;
   saved: string;
 }) {
+  const ask = useActionDialog();
   const p = s.projects.find((v) => v.id === s.current)!,
     c = p.chats.find((v) => v.id === p.active)!,
     a = p.items.find((v) => v.id === p.panel);
@@ -432,6 +449,10 @@ function Desk({
     last = useRef("");
   const importing = useRef(false);
   const cooldown = useRef<Record<string, number>>({});
+  function modelDelay(service: string, id: string) {
+    const key = modelCooldownKey(service, id);
+    return Math.max(0, Math.ceil((cooldownDeadline(key, cooldown.current[key] ?? 0) - Date.now()) / 1000));
+  }
   const fallbackPending = useRef(false);
   const busy = generating || preparing;
   const panel = !!p.panel && !phone,
@@ -617,8 +638,14 @@ function Desk({
     open("");
     setTimeout(() => input.current?.focus(), 50);
   }
-  function rename(obj: { name: string }) {
-    const n = prompt("Nový název", obj.name)?.trim();
+  async function rename(obj: { name: string }) {
+    const n = (
+      await ask({
+        title: "Nový název",
+        initial: obj.name,
+        accept: "Přejmenovat",
+      })
+    )?.trim();
     if (n) {
       obj.name = n;
       commit();
@@ -630,12 +657,46 @@ function Desk({
     commit({ current: v.id, model: v.studio.model ?? free });
     show();
   }
-  function resize(sidebar: boolean) {
-    document.onpointermove = (e) =>
-      sidebar
-        ? L(Math.max(198, Math.min(360, e.clientX)))
-        : R(Math.min(68, Math.max(32, 100 - (e.clientX / innerWidth) * 100)));
-    document.onpointerup = () => (document.onpointermove = null);
+  function resizeHandle(sidebar: boolean) {
+    const current = sidebar ? side : width;
+    const min = sidebar ? 198 : 32;
+    const max = sidebar ? 360 : 68;
+    const change = (next: number) =>
+      (sidebar ? L : R)(Math.max(min, Math.min(max, next)));
+    return {
+      role: "separator",
+      tabIndex: 0,
+      "aria-orientation": "vertical" as const,
+      "aria-label": sidebar
+        ? "Šířka postranního panelu"
+        : "Šířka pracovního panelu",
+      "aria-valuemin": min,
+      "aria-valuemax": max,
+      "aria-valuenow": Math.round(current),
+      onPointerDown: (event: import("react").PointerEvent<HTMLDivElement>) => {
+        if (event.button === 0)
+          event.currentTarget.setPointerCapture(event.pointerId);
+      },
+      onPointerMove: (event: import("react").PointerEvent<HTMLDivElement>) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          change(
+            sidebar ? event.clientX : 100 - (event.clientX / innerWidth) * 100,
+          );
+      },
+      onKeyDown: (event: import("react").KeyboardEvent<HTMLDivElement>) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+          return;
+        event.preventDefault();
+        const step = sidebar ? 12 : -3;
+        change(
+          event.key === "Home"
+            ? min
+            : event.key === "End"
+              ? max
+              : current + (event.key === "ArrowRight" ? step : -step),
+        );
+      },
+    };
   }
   useEffect(() => {
     if (modal && !document.activeElement?.closest(".dialog"))
@@ -656,6 +717,7 @@ function Desk({
   }, [stream, c.messages.length]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (document.querySelector("dialog.actionDialog[open]")) return;
       if (e.key === "Tab" && modal) {
         const nodes = Array.from(
           document.querySelectorAll<HTMLElement>(
@@ -699,7 +761,7 @@ function Desk({
     u.route = "Manual";
     commit({ model: id || (name === "OpenRouter" ? free : "") });
   }
-  function startJob(job: Job, automatic = false) {
+  async function startJob(job: Job, automatic = false) {
     if (
       busy ||
       abort.current ||
@@ -721,16 +783,22 @@ function Desk({
     if (!automatic) {
       if (u.execution.auto) {
         if (
-          !confirm(
-            "Spustit automatické kroky? Vybrané úryvky projektu a historie se odešlou službě " +
+          (await ask({
+            title: "Spustit automatické kroky",
+            detail:
+              "Vybrané úryvky a historie se odešlou službě " +
               provider +
               ". Nejvýše " +
               u.execution.requests +
               " požadavků zdarma. Lokální úpravy: " +
               (u.execution.write
-                ? "povolené v rámci projektu."
+                ? "povolené v projektu."
                 : "s jednotlivým potvrzením."),
-          )
+            accept: "Spustit",
+          })) === null ||
+          abort.current ||
+          latest.current.current !== p.id ||
+          p.active !== c.id
         )
           return;
         execution.current = {
@@ -856,7 +924,11 @@ function Desk({
         ? "\nRozpracovaná odpověď (pouze data):\n" +
           recover.text.slice(0, 6000) +
           "\nPokračuj podle rozpracovaného obsahu. Vrať celou opravenou odpověď včetně začátku. Pro soubory použij úplné bloky @@APP, zachovej id a rev."
-        : "";
+        : retry && recover?.recovery?.repair
+          ? "\nOprav formát předchozího návrhu. " +
+            recover.recovery.repair +
+            " Zachovej stejný soubor a revizi a vrať jen požadovanou operaci."
+          : "";
     if (busy || !text.trim()) return;
     if (text.length > 150000) {
       Z("Zpráva je příliš dlouhá. Rozděl ji na části.");
@@ -864,6 +936,37 @@ function Desk({
     }
     if (sensitive(text)) {
       Z("Zpráva může obsahovat tajný údaj. Token vlož jen v panelu GitHub.");
+      return;
+    }
+    const literal =
+      !job && !recover && !photo && mode === "EDIT" && exactCommand(text);
+    if (literal) {
+      try {
+        const op = localReplacement(
+          p.items,
+          selected,
+          literal.before,
+          literal.value,
+        );
+        if (!c.messages.length) c.name = text.slice(0, 44);
+        c.messages.push(
+          { role: "user", text },
+          {
+            role: "assistant",
+            text: "Přesná místní náhrada",
+            info: "Lokální návrh · bez požadavku AI",
+            op,
+          },
+        );
+        c.draft = "";
+        Z("");
+        setStrictEdit(false);
+        commit();
+      } catch (error) {
+        notify(
+          error instanceof Error ? error.message : "Náhradu nelze připravit.",
+        );
+      }
       return;
     }
     const cmd = githubCommand(task);
@@ -976,6 +1079,12 @@ function Desk({
                     3,
                 ),
                 paidAllowed,
+                "",
+                {
+                  mode,
+                  strict,
+                  unavailable: (m) => modelDelay(provider, m.id) > 0,
+                },
               )[0];
       } catch (error) {
         if (!lookup.signal.aborted) {
@@ -1014,6 +1123,22 @@ function Desk({
       show("AI modely");
       return;
     }
+    const modelWait = modelDelay(provider, chosen);
+    if (modelWait) {
+      Z("Model je dočasně nedostupný. Zkus pokračovat za " + modelWait + " s nebo vyber jiný model.");
+      return;
+    }
+    const sameRepair =
+      recover?.recovery?.repair &&
+      recover.recovery.model === chosen &&
+      recover.recovery.provider === provider;
+    const repairs = sameRepair ? (recover?.recovery?.repairs ?? 0) + 1 : 0;
+    if (repairs > 2) {
+      notify(
+        "Dva opravné pokusy skončily chybou. Vyber jiný model nebo zpřesni zadání.",
+      );
+      return;
+    }
     if (
       !run &&
       (photo ||
@@ -1024,21 +1149,31 @@ function Desk({
         c.summary ||
         provider !== "OpenRouter" ||
         job) &&
-      !confirm(
-        (photo ? "Odeslat i přiložený obrázek? " : "") +
-          "Odeslat zadání, historii a vybraný kontext modelu " +
+      (await ask({
+        title: "Odeslat zadání k AI",
+        detail:
+          "Zadání, historie a vybraný kontext " +
+          (photo ? "včetně přiloženého obrázku " : "") +
+          "se odešlou modelu " +
           provider +
           " / " +
           chosen +
-          "?",
-      )
+          ".",
+        accept: "Odeslat k AI",
+      })) === null
     )
       return;
     if (
       paidAllowed &&
-      !confirm(
-        "Povolit pro tento požadavek případné poplatky " + provider + "?",
-      )
+      (await ask({
+        title: "Povolit případné poplatky",
+        detail:
+          provider +
+          " / " +
+          chosen +
+          ". Souhlas se vztahuje na tento požadavek.",
+        accept: "Povolit poplatky",
+      })) === null
     )
       return;
     if (
@@ -1151,6 +1286,7 @@ function Desk({
         mode,
         context: selected,
         reason: "Přerušení před dokončením",
+        ...(repairs ? { repairs } : {}),
       },
     };
     if (recover) recover.superseded = true;
@@ -1275,18 +1411,15 @@ function Desk({
       let op;
       try {
         if (!["ASK", "PLAN", "REVIEW"].includes(mode))
-          op = parseProposal(result, p.items, selected);
-        if (
-          strict &&
-          selected.length === 1 &&
-          (op?.type !== "replace" ||
-            op.id !== JSON.parse(selected[0]).id ||
-            op.before !== JSON.parse(selected[0]).text ||
-            (op.path || "") !== (JSON.parse(selected[0]).path || ""))
-        )
-          throw Error("Model nedodržel přesný výběr. Zkus to znovu.");
+          op = parseProposal(
+            result,
+            p.items,
+            selected,
+            strict && selected.length === 1,
+          );
       } catch (e) {
-        throw Error(
+        if (e instanceof ProposalError) throw e;
+        throw new ProposalError(
           e instanceof SyntaxError ||
             (e instanceof Error && e.name === "ZodError")
             ? "Neplatný nebo nedokončený návrh. Zdroj zůstal uložený."
@@ -1329,6 +1462,7 @@ function Desk({
         }
       }
       metric.ok = true;
+      metric.outcome = op || partial.target ? "validated" : "text";
       if (u.route !== "Manual")
         info += " • " + u.route + " podle schopností, ceny a historie";
       setPhase("Ukládání výsledku");
@@ -1348,6 +1482,23 @@ function Desk({
             ? e.message
             : "Chyba při generování.";
       const status = e instanceof ResponseError ? e.status : undefined;
+      metric.http = status;
+      metric.outcome = controller.signal.aborted
+        ? "stopped"
+        : e instanceof ProposalError
+          ? "rejected"
+          : "upstream";
+      if (
+        e instanceof ResponseError &&
+        [429, 502, 503, 504].includes(e.status)
+      ) {
+        const key = modelCooldownKey(provider, chosen);
+        cooldown.current[key] = rememberCooldown(
+          key,
+          cooldown.current[key] ?? 0,
+          e.retryAfter || (e.status === 429 ? 60000 : 45000),
+        );
+      }
       if (status === 429 && e instanceof ResponseError && e.retryAfter)
         cooldown.current[provider] = rememberCooldown(
           provider,
@@ -1381,6 +1532,7 @@ function Desk({
         run.pending = true;
       }
       partial.recovery!.reason = reason;
+      if (e instanceof ProposalError) partial.recovery!.repair = e.message;
       partial.info =
         actual +
         usage +
@@ -1395,6 +1547,7 @@ function Desk({
         execution.current = undefined;
       if (!job && !c.draft && !recover) c.draft = text;
     } finally {
+      if (actual !== chosen) metric.actualModel = actual;
       metric.ms = Math.round(performance.now() - started);
       window.removeEventListener("pagehide", checkpoint);
       abort.current = null;
@@ -1475,10 +1628,7 @@ function Desk({
               vznikne bod obnovy.
             </p>
           )}
-          <Diff
-            before={old ? stringify(old.data) : ""}
-            after={stringify(next.data)}
-          />
+          <ProposalDiff before={old} after={next} />
           <button
             className="primary"
             onClick={() => {
@@ -1516,6 +1666,12 @@ function Desk({
   const settings = (
     <>
       <h3>Připojení</h3>
+      {status.version && (
+        <p>
+          VibeDesk {status.version}
+          {status.revision ? " · commit " + status.revision.slice(0, 12) : ""}
+        </p>
+      )}
       <p>
         {provider} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
         <br />
@@ -1614,8 +1770,14 @@ function Desk({
                   <Pencil />
                 </button>
                 <button
-                  onClick={() => {
-                    if (confirm("Odstranit " + v.name + "?")) {
+                  onClick={async () => {
+                    if (
+                      (await ask({
+                        title: "Odstranit položku",
+                        detail: v.name,
+                        accept: "Odstranit",
+                      })) !== null
+                    ) {
                       p.items = p.items.filter((i) => i !== v);
                       if (v === a) {
                         p.panel = "";
@@ -1722,8 +1884,14 @@ function Desk({
             <button
               className="primary"
               disabled={busy}
-              onClick={() => {
-                const name = prompt("Název projektu")?.trim();
+              onClick={async () => {
+                const name = (
+                  await ask({
+                    title: "Název projektu",
+                    initial: "",
+                    accept: "Vytvořit",
+                  })
+                )?.trim();
                 if (name) switchTo(fresh(name), true);
               }}
             >
@@ -1763,8 +1931,15 @@ function Desk({
                 </button>
                 <button
                   disabled={busy || s.projects.length === 1}
-                  onClick={() => {
-                    if (confirm("Smazat projekt " + v.name + "?")) {
+                  onClick={async () => {
+                    if (
+                      (await ask({
+                        title: "Smazat projekt",
+                        detail: v.name,
+                        accept: "Smazat",
+                      })) !== null &&
+                      s.projects.length > 1
+                    ) {
                       s.projects = s.projects.filter((x) => x !== v);
                       switchTo(v === p ? s.projects[0] : p);
                     }
@@ -1885,12 +2060,17 @@ function Desk({
                 type="checkbox"
                 checked={!paid}
                 disabled={status.paidEnabled === false}
-                onChange={() => {
+                onChange={async () => {
                   if (paid) {
                     F(false);
                     selectProvider("OpenRouter", free);
                   } else if (
-                    confirm("Povolit i placené modely do obnovení stránky?")
+                    (await ask({
+                      title: "Povolit placené modely",
+                      detail:
+                        "Povolení platí do obnovení stránky. Každý placený požadavek vyžaduje souhlas.",
+                      accept: "Povolit",
+                    })) !== null
                   )
                     F(true);
                 }}
@@ -2025,6 +2205,9 @@ function Desk({
                       {v.params?.includes("tools") ? " · tools" : ""}{" "}
                       {v.params?.includes("structured_outputs")
                         ? " · JSON schema"
+                        : ""}
+                      {modelDelay(provider, v.id) > 0
+                        ? " · nedávno nedostupný"
                         : ""}{" "}
                       •{" "}
                       {v.free
@@ -2102,7 +2285,7 @@ function Desk({
             />
             {c.messages.length > s.window && (
               <button
-                onClick={() => {
+                onClick={async () => {
                   const lines = c.messages
                     .slice(0, -s.window)
                     .map(
@@ -2113,7 +2296,11 @@ function Desk({
                     .join("\n");
                   if (
                     !c.summary ||
-                    confirm("Nahradit shrnutí výtahem prvních vět?")
+                    (await ask({
+                      title: "Nahradit shrnutí",
+                      detail: "Použije se výtah prvních vět z historie chatu.",
+                      accept: "Nahradit",
+                    })) !== null
                   ) {
                     c.summary = lines.slice(-3000);
                     commit();
@@ -2216,7 +2403,7 @@ function Desk({
                 </option>
               ))}
             </select>
-            <Diff before={stringify(a.data)} after={stringify(v.data)} />
+            <ProposalDiff before={a} after={{ ...a, data: v.data }} />
             <button
               onClick={() => {
                 edit(a, v.data, true);
@@ -2276,7 +2463,15 @@ function Desk({
                   switchTo({ ...imported, id: uid() }, true);
                 } else {
                   const data = backup.parse(v);
-                  if (confirm("Nahradit všechna místní data?")) {
+                  if (
+                    (await ask({
+                      title: "Obnovit zálohu",
+                      detail:
+                        "Nahradí všechny místní projekty a chaty ze souboru zálohy.",
+                      accept: "Obnovit",
+                    })) !== null &&
+                    sameWorkspace()
+                  ) {
                     A([]);
                     F(false);
                     show();
@@ -2396,7 +2591,7 @@ function Desk({
             <Settings />
             Nastavení
           </button>
-          <div className="handle" onPointerDown={() => resize(true)} />
+          <div className="handle" {...resizeHandle(true)} />
         </aside>
       )}
       {!collapsed && <div className="shade" onClick={() => C(true)} />}
@@ -2622,8 +2817,9 @@ function Desk({
                                       service.enabled &&
                                       !u.disabled.includes(service.name),
                                   ) ?? [];
+                                const activeService = status.providers?.find((service) => service.name === provider);
                                 const candidates = [
-                                  provider,
+                                  ...(!u.disabled.includes(provider) && status.ai && activeService?.enabled !== false ? [provider] : []),
                                   ...(u.fallbackOther
                                     ? enabled
                                         .map((service) => service.name)
@@ -2631,6 +2827,13 @@ function Desk({
                                     : []),
                                 ];
                                 for (const name of candidates) {
+                                  if (
+                                    cooldownDeadline(
+                                      name,
+                                      cooldown.current[name] ?? 0,
+                                    ) > Date.now()
+                                  )
+                                    continue;
                                   let pool: Model[];
                                   try {
                                     pool = await api("models", {
@@ -2643,11 +2846,18 @@ function Desk({
                                     pool,
                                     p,
                                     m.recovery!.prompt,
-                                    tokens,
+                                    Math.max(tokens, Math.ceil((m.recovery!.prompt.length + m.recovery!.context.join("\n").length) / 2)),
                                     false,
                                     name === (m.recovery!.provider ?? provider)
                                       ? m.recovery!.model || s.model
                                       : "",
+                                    {
+                                      provider: name,
+                                      mode: m.recovery!.mode,
+                                      strict: m.recovery!.strict,
+                                      unavailable: (m) =>
+                                        modelDelay(name, m.id) > 0,
+                                    },
                                   )[0];
                                   if (!alt) continue;
                                   if (
@@ -2658,13 +2868,19 @@ function Desk({
                                   )
                                     return;
                                   if (
-                                    confirm(
-                                      "Po přerušení vybrat " +
+                                    (await ask({
+                                      title: "Vybrat bezplatný model",
+                                      detail:
                                         name +
                                         " / " +
                                         alt.name +
-                                        "? Při pokračování se zadání a kontext odešlou této službě.",
-                                    )
+                                        ". Při pokračování se zadání a kontext odešlou této službě. Dostupnost ověří až požadavek.",
+                                      accept: "Použít model",
+                                    })) !== null &&
+                                    canResume(m) &&
+                                    !abort.current &&
+                                    p.active === c.id &&
+                                    latest.current.current === p.id
                                   ) {
                                     selectProvider(name, alt.id);
                                     B(pool);
@@ -2877,9 +3093,7 @@ function Desk({
       )}
       {panel && (
         <div className="right" style={{ width: wide ? "100%" : width + "%" }}>
-          {!wide && (
-            <div className="handle left" onPointerDown={() => resize(false)} />
-          )}
+          {!wide && <div className="handle left" {...resizeHandle(false)} />}
           <header>
             <button
               className="mobile"
@@ -2992,10 +3206,11 @@ function Desk({
               })}
             </nav>
           )}
-          <div className="editor" key={p.panel}>
+          <div className="editor" key={p.id + ":" + p.panel}>
             {Editor && a ? (
               <Editor
                 a={a}
+                projectId={p.id}
                 add={add}
                 inspect={(prompt, paths, mode, runOnce) => {
                   if (busy) return;

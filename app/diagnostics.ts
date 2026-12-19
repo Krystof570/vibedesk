@@ -2,8 +2,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 export function problems(files: Record<string, string>) {
   const issues: { path: string; detail: string }[] = [];
-  for (const [path, text] of Object.entries(files)) {
-    if (/\.(css|js|ts|jsx|tsx)$/.test(path) && text.length < 200000) {
+  function syntax(path: string, text: string, firstLine = 1) {
+    if (text.length < 200000) {
       const lang = path.endsWith(".css")
         ? css()
         : javascript({
@@ -17,11 +17,36 @@ export function problems(files: Record<string, string>) {
               path,
               detail:
                 "Chyba syntaxe · řádek " +
-                text.slice(0, n.from).split("\n").length,
+                (firstLine + text.slice(0, n.from).split("\n").length - 1),
             });
         },
       });
     }
+  }
+  for (const [path, text] of Object.entries(files)) {
+    if (/\.(css|js|ts|jsx|tsx)$/.test(path)) syntax(path, text);
+    if (path.endsWith(".html"))
+      for (const match of text.matchAll(
+        /<script\b([^>]*)>([^]*?)<\/script>/gi,
+      )) {
+        const type = /\btype\s*=\s*["']?([^\s"'>]+)/i
+          .exec(match[1])?.[1]
+          .toLowerCase();
+        if (
+          /\bsrc\s*=/i.test(match[1]) ||
+          (type &&
+            !["module", "text/javascript", "application/javascript"].includes(
+              type,
+            ))
+        )
+          continue;
+        syntax(
+          path,
+          match[2],
+          text.slice(0, match.index + match[0].indexOf(">") + 1).split("\n")
+            .length,
+        );
+      }
     if (!/\.(html|js|jsx|ts|tsx)$/.test(path)) continue;
     for (const m of text.matchAll(
       /(?:<(?:script|link|img)\b[^>]*?\b(?:src|href)\s*=|\b(?:import|from)\s*)\s*["']([^"']+)["']/gi,

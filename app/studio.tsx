@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import Benchmarks from "./benchmark";
 import { cyclicDependency } from "../agent";
 import { Research, Deploy } from "./services";
@@ -56,7 +57,7 @@ export function UsagePanel({ p, s, commit }: Props) {
         .map((r) => ({
           ...r,
           Projekt: proj.name,
-          Model: r.model,
+          Model: r.actualModel ? r.model + " → " + r.actualModel : r.model,
           Poskytovatel: r.provider,
         })),
     );
@@ -82,6 +83,15 @@ export function UsagePanel({ p, s, commit }: Props) {
             ? (rows.reduce((a, b) => a + b.ms, 0) / n / 1000).toFixed(2) + " s"
             : "—"}
         </p>
+        {rows.some((v) => v.outcome) && (
+          <p>
+            {rows.filter((v) => v.outcome === "validated").length} platných
+            návrhů · {rows.filter((v) => v.outcome === "rejected").length}{" "}
+            odmítnutých validací · {rows.filter((v) => v.http === 429).length}{" "}
+            omezení kvóty · {rows.filter((v) => v.http === 503).length} výpadků
+            503
+          </p>
+        )}
         <p>
           Tokeny {sum(rows, "input")} vstup / {sum(rows, "output")} výstup
           <br />
@@ -149,13 +159,18 @@ export function UsagePanel({ p, s, commit }: Props) {
   );
 }
 function Points({ p, commit, open }: Props) {
+  const ask = useActionDialog();
   const [other, O] = useState("");
   return (
     <>
       <button
         className="primary"
-        onClick={() => {
-          const n = prompt("Název bodu", "Ruční záloha");
+        onClick={async () => {
+          const n = await ask({
+            title: "Název bodu",
+            initial: "Ruční záloha",
+            accept: "Vytvořit",
+          });
           if (n) {
             snapshot(p, n);
             commit();
@@ -177,8 +192,14 @@ function Points({ p, commit, open }: Props) {
         ))}
       </select>
       {p.points.map((v) => {
-        const load = (id?: string, path?: string) => {
-          if (confirm("Obnovit výběr? Současnou verzi nejdřív zálohuji.")) {
+        const load = async (id?: string, path?: string) => {
+          if (
+            (await ask({
+              title: "Obnovit výběr",
+              detail: "Současná verze se nejprve uloží do bodu obnovy.",
+              accept: "Obnovit",
+            })) !== null
+          ) {
             restore(p, v.id, id, path);
             commit();
             open(id || "");
@@ -192,9 +213,16 @@ function Points({ p, commit, open }: Props) {
               {v.name} · {new Date(v.time).toLocaleString("cs")}
             </summary>
             <button
-              onClick={() => {
-                v.name = prompt("Název", v.name) || v.name;
-                commit();
+              onClick={async () => {
+                const name = await ask({
+                  title: "Název bodu",
+                  initial: v.name,
+                  accept: "Přejmenovat",
+                });
+                if (name) {
+                  v.name = name;
+                  commit();
+                }
               }}
             >
               Přejmenovat

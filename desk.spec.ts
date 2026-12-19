@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./workspace-test";
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => console.log(e.message));
   await page.goto("/");
@@ -63,8 +63,10 @@ test("projects, isolation, local backup", async ({ page: p }) => {
   const file = await download;
   await p.keyboard.press("Escape");
   await p.getByText("Projekty", { exact: true }).click();
-  p.once("dialog", (d) => d.accept("Projekt B"));
   await p.getByText("+ Nový projekt").click();
+  const create = p.getByRole("dialog", { name: "Název projektu" });
+  await create.getByRole("textbox").fill("Projekt B");
+  await create.getByRole("button", { name: "Vytvořit", exact: true }).click();
   await expect(p.locator(".box textarea")).toHaveValue("");
   await expect(
     p.locator("footer").filter({ hasText: "Uloženo lokálně" }),

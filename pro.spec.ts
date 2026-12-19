@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "./workspace-test";
+import type { Page } from "@playwright/test";
 const click = (p: Page, s: string) =>
   p.getByText(s, { exact: true }).filter({ visible: true }).first().click();
 async function shot(p: Page, k: string) {
@@ -180,6 +181,11 @@ test("Business Workspace: chapters, expenses, visual edit, diagnostics, recovery
   await item("Aplikace", "Výdaje");
   await go("Body obnovy");
   await go("Vytvořit bod obnovy");
+  await p
+    .getByRole("dialog", { name: "Název bodu" })
+    .getByRole("button", { name: "Vytvořit", exact: true })
+    .click();
+  await expect(p.getByRole("dialog", { name: "Body obnovy" }).locator("summary").filter({ hasText: "Ruční záloha" })).toBeVisible();
   await p.keyboard.press("Escape");
   await go("Náhled");
   const f = p.frameLocator("iframe");
@@ -290,7 +296,7 @@ test("router offers another free model after a failed automatic selection and ke
     const b = route.request().postDataJSON();
     if (b.action === "models")
       return route.fulfill({
-        json: ["coder", "backup", "paid"].map((id) => ({
+        json: ["coder", "backup", "ready", "paid"].map((id) => ({
           id,
           name: id,
           free: id !== "paid",
@@ -307,6 +313,11 @@ test("router offers another free model after a failed automatic selection and ke
       });
     expect(b.messages.at(-1).content).toContain("Můj původní text");
     expect(b.paid).toBe(false);
+    if (b.model === "backup")
+      return route.fulfill({
+        status: 429,
+        json: { error: "Model má vyčerpanou kvótu" },
+      });
     return route.fulfill({
       contentType: "text/event-stream",
       body: 'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
@@ -318,10 +329,17 @@ test("router offers another free model after a failed automatic selection and ke
   await p.locator(".box textarea").fill("Můj původní text");
   await p.getByTitle("Odeslat", { exact: true }).click();
   await click(p, "Najít alternativu zdarma");
+  await click(p, "Použít model");
   await expect(p.locator(".model")).toContainText("backup");
   await click(p, "Pokračovat v generování");
-  await expect(p.locator(".assistant").last()).toContainText("Dokončeno");
+  await expect(p.getByText(/vyčerpanou kvótu/)).toBeVisible();
   expect(sent).toEqual(["coder", "backup"]);
+  await click(p, "Najít alternativu zdarma");
+  await click(p, "Použít model");
+  await expect(p.locator(".model")).toContainText("ready");
+  await click(p, "Pokračovat v generování");
+  await expect(p.locator(".assistant").last()).toContainText("Dokončeno");
+  expect(sent).toEqual(["coder", "backup", "ready"]);
 });
 test("Vision re-encodes a local image, then removes it from subsequent requests", async ({
   page: p,

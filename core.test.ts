@@ -1103,3 +1103,152 @@ test("large chat history keeps the newest eligible messages within the context b
     "Zdroj o velké délce".length * 1000,
   );
 });
+
+test("exact Czech replacement is local, revision checked, and preserves every other byte", async () => {
+  const { exactCommand, localReplacement } = await import("./app/exact-edit");
+  const item = create("Aplikace", "Rozpočet");
+  const first = "<label>Partka (Kč) <input></label>\n";
+  const rest = "<aside>Partka (Kč)</aside>\n";
+  item.data.files["index.html"] = first + rest;
+  const target = {
+    id: item.id,
+    path: "index.html",
+    rev: item.rev,
+    text: first,
+    position: 0,
+  };
+  const command = exactCommand("Změň text „Partka (Kč)“ na „Částka (Kč)“.");
+  expect(command).toEqual({ before: "Partka (Kč)", value: "Částka (Kč)" });
+  const result = propose(
+    localReplacement(
+      [item],
+      [JSON.stringify(target)],
+      command!.before,
+      command!.value,
+    ),
+    [item],
+  );
+  expect(result.data.files).toEqual({
+    ...item.data.files,
+    "index.html": first.replace("Partka", "Částka") + rest,
+  });
+  expect(item.data.files["index.html"]).toBe(first + rest);
+  expect(() =>
+    localReplacement(
+      [item],
+      [JSON.stringify({ ...target, rev: item.rev + 1 })],
+      command!.before,
+      command!.value,
+    ),
+  ).toThrow(/Cíl/);
+  expect(() =>
+    localReplacement(
+      [item],
+      [JSON.stringify({ ...target, text: first + rest })],
+      command!.before,
+      command!.value,
+    ),
+  ).toThrow(/právě jednou/);
+});
+
+test("strict edits accept well-formed fenced JSON and safe narrowing, never a swapped target", () => {
+  const a = create("Aplikace", "Test");
+  a.data.files["index.html"] =
+    "<label>Partka (Kč)</label>\n<small>Partka (Kč)</small>";
+  const context = JSON.stringify({
+    id: a.id,
+    rev: a.rev,
+    path: "index.html",
+    text: "<label>Partka (Kč)</label>",
+    position: 0,
+  });
+  const op = {
+    id: a.id,
+    rev: a.rev,
+    type: "replace",
+    path: "index.html",
+    before: "Partka",
+    value: "Částka",
+  };
+  const result = parseProposal(
+    "```json\n" + JSON.stringify(op) + "\n```",
+    [a],
+    [context],
+    true,
+  );
+  expect(propose(result, [a]).data.files["index.html"]).toBe(
+    "<label>Částka (Kč)</label>\n<small>Partka (Kč)</small>",
+  );
+  expect(() =>
+    parseProposal(
+      JSON.stringify({ ...op, path: "script.js" }),
+      [a],
+      [context],
+      true,
+    ),
+  ).toThrow(/soubor/);
+  expect(() =>
+    parseProposal(
+      JSON.stringify({ ...op, rev: a.rev + 1 }),
+      [a],
+      [context],
+      true,
+    ),
+  ).toThrow(/revize/);
+  expect(() =>
+    parseProposal(JSON.stringify({ ...op, position: 4 }), [a], [context], true),
+  ).toThrow(/pozici/);
+});
+
+test("a multi-file patch is atomic and refuses changes to a file outside the context", () => {
+  const a = create("Aplikace", "Test");
+  a.data.files = { "index.html": "<b>A</b>", "style.css": "b{color:navy}" };
+  const refs = Object.entries(a.data.files).map(([path, text]) =>
+    JSON.stringify({ path, text, id: a.id, rev: a.rev }),
+  );
+  const op = {
+    id: a.id,
+    rev: a.rev,
+    type: "replaceBatch",
+    edits: [
+      { path: "index.html", before: "<b>A</b>", value: "<b>B</b>" },
+      { path: "style.css", before: "navy", value: "green" },
+    ],
+  };
+  const planned = parseProposal(JSON.stringify(op), [a], refs);
+  expect(propose(planned, [a]).data.files).toEqual({
+    "index.html": "<b>B</b>",
+    "style.css": "b{color:green}",
+  });
+  expect(() =>
+    parseProposal(JSON.stringify(op), [a], refs.slice(0, 1)),
+  ).toThrow(/soubor/);
+  expect(() =>
+    propose({ ...op, edits: [op.edits[0], { ...op.edits[0], before: "A" }] }, [
+      a,
+    ]),
+  ).toThrow(/Překrývající/);
+  expect(a.data.files["index.html"]).toBe("<b>A</b>");
+});
+
+test("preview storage rejects oversized bytes and keys and cannot address another workspace", async () => {
+  const { previewEntries, previewScope } = await import("./app/preview-data");
+  expect(
+    previewEntries([
+      ["total", "42"],
+      ["odd", "<částka>"],
+    ]),
+  ).toEqual([
+    ["total", "42"],
+    ["odd", "<částka>"],
+  ]);
+  expect(
+    previewEntries([
+      ["total", "1"],
+      ["total", "2"],
+    ]),
+  ).toBeUndefined();
+  expect(previewEntries([["amount", "🧪".repeat(18000)]])).toBeUndefined();
+  expect(previewEntries([["x".repeat(129), "1"]])).toBeUndefined();
+  expect(previewScope("a:1", "b")).not.toBe(previewScope("a", "1:b"));
+});

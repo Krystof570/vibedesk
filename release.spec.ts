@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./workspace-test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 
@@ -89,7 +89,15 @@ test("long Czech document stays targeted and can be restored in a fresh profile"
   const other = await browser.newContext();
   try {
     const tab = await other.newPage();
-    tab.on("dialog", (dialog) => dialog.accept(dialog.defaultValue()));
+    const restore = tab.getByRole("dialog", {
+      name: "Obnovit zálohu",
+      exact: true,
+    });
+    await tab.addLocatorHandler(restore, async () => {
+      await restore
+        .getByRole("button", { name: "Obnovit", exact: true })
+        .click();
+    });
     await tab.goto(page.url());
     await tab.getByText("Nastavení", { exact: true }).click();
     await tab.locator('input[type="file"]').first().setInputFiles({

@@ -1,3 +1,10 @@
+import { preview, previewDocument, Sandbox } from "./preview-frame";
+import { useActionDialog } from "./action-dialog";
+import {
+  previewEntries,
+  previewScope,
+  readPreviewEntries,
+} from "./preview-data";
 import { compilePreview, scriptEntry } from "./compile";
 import { problems, pretty } from "./diagnostics";
 import { memo, useMemo } from "react";
@@ -99,6 +106,7 @@ export function Diff({ before, after }: { before: string; after: string }) {
 }
 export type Props = {
   a: Item;
+  projectId?: string;
   edit: (v: Partial<Content>, bulk?: boolean) => void;
   add: (a: Item) => void;
   items: Item[];
@@ -118,6 +126,7 @@ export type Props = {
 };
 const Slides = dynamic(() => import("./slides"), { ssr: false });
 export function Doc({ a, edit, attach, documentAction }: Props) {
+  const ask = useActionDialog();
   const ref = useRef<HTMLTextAreaElement>(null),
     [view, V] = useState(false),
     [selection, setSelection] = useState<{ from: number; to: number }>(),
@@ -221,8 +230,15 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
                 </button>
                 <button onClick={() => setRich(false)}>Zpět ke zdroji</button>
                 <button
-                  onClick={() => {
-                    if (draft && !confirm("Zahodit vizuální koncept?")) return;
+                  onClick={async () => {
+                    if (
+                      draft &&
+                      (await ask({
+                        title: "Zahodit vizuální koncept",
+                        accept: "Zahodit",
+                      })) === null
+                    )
+                      return;
                     if (draft) edit({ richDraft: undefined }, true);
                     setRich(false);
                   }}
@@ -251,20 +267,31 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
                   ))}
                 </details>
                 <button
-                  onClick={() => {
-                    const old = prompt("Hledat");
-                    if (old) {
-                      const val = prompt("Nahradit za");
-                      if (val != null && confirm("Nahradit všechny výskyty?"))
-                        edit({ text: s.replaceAll(old, () => val) }, true);
-                    }
+                  onClick={async () => {
+                    const old = await ask({
+                      title: "Hledat v dokumentu",
+                      initial: "",
+                    });
+                    if (!old) return;
+                    const val = await ask({
+                      title: "Nahradit všechny výskyty",
+                      detail: "Hledaný text: " + old,
+                      initial: "",
+                      accept: "Nahradit",
+                    });
+                    if (val !== null && a.data.text === s)
+                      edit({ text: s.replaceAll(old, () => val) }, true);
                   }}
                 >
                   Nahradit
                 </button>
                 <button
-                  onClick={() => {
-                    const note = prompt("Komentář");
+                  onClick={async () => {
+                    const note = await ask({
+                      title: "Komentář",
+                      initial: "",
+                      accept: "Přidat",
+                    });
                     if (note) insert("", "\n> Poznámka: " + note + "\n");
                   }}
                 >
@@ -291,8 +318,12 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
             {!view && !rich && !slides && (
               <>
                 <button
-                  onClick={() => {
-                    const q = prompt("Hledat");
+                  onClick={async () => {
+                    const q = await ask({
+                      title: "Hledat v dokumentu",
+                      initial: "",
+                      accept: "Najít",
+                    });
                     if (q) {
                       const e = ref.current!,
                         i = s.indexOf(q, e.selectionEnd),
@@ -365,9 +396,13 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
             ).map(([label, instruction]) => (
               <button
                 key={label}
-                onClick={() => {
+                onClick={async () => {
                   const request =
-                    instruction || prompt("Pokyn pro vybraný text");
+                    instruction ||
+                    (await ask({
+                      title: "Pokyn pro vybraný text",
+                      initial: "",
+                    }));
                   if (request)
                     documentAction?.(
                       s.slice(selection.from, selection.to),
@@ -453,6 +488,7 @@ export function graph(
   return g;
 }
 export function Sheet({ a, edit, add, attach }: Props) {
+  const ask = useActionDialog();
   const d = a.data,
     [key, K] = useState(""),
     sheet = d.sheets[key] ? key : Object.keys(d.sheets)[0],
@@ -505,11 +541,12 @@ export function Sheet({ a, edit, add, attach }: Props) {
           </button>
         ))}
         <button
-          onClick={() => {
-            const n = prompt(
-              "Název listu",
-              "List" + (Object.keys(d.sheets).length + 1),
-            );
+          onClick={async () => {
+            const n = await ask({
+              title: "Název listu",
+              initial: "List" + (Object.keys(d.sheets).length + 1),
+              accept: "Přidat",
+            });
             if (n && /^[\p{L}\d _-]{1,31}$/u.test(n) && !(n in d.sheets)) {
               edit({ sheets: { ...d.sheets, [n]: [[""]] } });
               K(n);
@@ -864,112 +901,35 @@ function Tree({
     </div>
   );
 }
-function preview(
-  files: Record<string, string>,
-  compiled?: { css: string; js: string },
-) {
-  const entry =
-    Object.keys(files).find((k) => /(^|\/)index.html$/.test(k)) ||
-    Object.keys(files).find((k) => k.endsWith(".html")) ||
-    "";
-  const base = entry.slice(0, entry.lastIndexOf("/") + 1);
-  const header = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'; frame-src 'none'; connect-src 'none'"><script>(()=>{
-let picking=false, hover;
-const clearHover=()=>{if(hover){hover[0].style.outline=hover[1];hover=null}};
-addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.pickElement==="boolean"){picking=e.data.pickElement;if(!picking)clearHover()}});
-addEventListener("pointerover",e=>{
- if(!picking||!(e.target instanceof HTMLElement))return;
- clearHover();
- hover=[e.target,e.target.style.outline];e.target.style.outline="2px solid #7357ff"
-},true);
-addEventListener("pointerout",clearHover,true);
-addEventListener("click",e=>{
- if(!picking||!(e.target instanceof Element))return;
- e.preventDefault();e.stopImmediatePropagation();picking=false;clearHover();
- const el=e.target;
- const rect=el.getBoundingClientRect();
- const styles=getComputedStyle(el);
- const style=["color","background-color","font-size","display","padding","text-align"].map(k=>k+": "+styles.getPropertyValue(k)).join(", ");
- parent.postMessage({kind:"visual-v1",tag:el.tagName.slice(0,40),outer:el.outerHTML.slice(0,1200),width:Math.round(rect.width),height:Math.round(rect.height),style:style.slice(0,350)},'*')
-},true)
-addEventListener('error',e=>{if(e.target instanceof HTMLElement)parent.postMessage({log:"Chyba zdroje "+e.target.tagName},'*')},true)
-// Isolated, volatile content only. Never read or proxy parent storage.
-const memory=new Map();
-Object.defineProperty(window,"localStorage",{value:Object.freeze({
- get length(){return memory.size},key(i){return [...memory.keys()][i]??null},
- getItem(k){return memory.get(String(k))??null},setItem(k,v){memory.set(String(k),String(v))},
- removeItem(k){memory.delete(String(k))},clear(){memory.clear()}
-})});
-// Deliver a DOM event only. Native form navigation stays disallowed.
-addEventListener("click",event=>{
- const button=event.target.closest("button,input");
- if(!button?.form||button.type!=="submit"||event.defaultPrevented)return;
- event.preventDefault();
- if(button.form.reportValidity())button.form.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true,submitter:button}))
-});
-const deskUrls=new Map();
-const makeURL=URL.createObjectURL.bind(URL);
-URL.createObjectURL=b=>{
- const url=makeURL(b);
- if(b instanceof Blob&&b.size<=1000000){
- if(deskUrls.size>=4)deskUrls.delete(deskUrls.keys().next().value);
- deskUrls.set(url,b)}
- return url
-};
-const requestExport=a=>{
- const b=deskUrls.get(a.href);
- if(b&&/\\.(csv|json)$/i.test(a.download))b.text().then(text=>parent.postMessage({exportText:text,ext:a.download.split('.').pop().toLowerCase()},'*'))
-};
-HTMLAnchorElement.prototype.click=function(){requestExport(this)};
-const emitDesk=(...a)=>parent.postMessage({log:a.map(String).join(' ').slice(0,800)},'*');console.log=emitDesk;console.warn=console.error=(...a)=>emitDesk('Chyba:',...a);onerror=(m,u,l,c)=>emitDesk('Chyba:',m,'pozice',l,c);onunhandledrejection=e=>emitDesk('Chyba Promise:',e.reason);addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();requestExport(a)},true)})();</script>`;
-  if (compiled) {
-    // The output belongs only to the opaque preview frame.
-    const style = compiled.css.replace(/<\/style/gi, "<\\/style");
-    const js = compiled.js.replace(/<\/script/gi, "<\\/script");
-    const template =
-      files[entry]?.replace(/<script\b[^>]*>[^]*?<\/script>/gi, "") ||
-      '<main id="root"></main>';
-    return (
-      header +
-      "<style>" +
-      style +
-      "</style>" +
-      template +
-      "<script>" +
-      js +
-      "</script>"
-    );
-  }
-  let page =
-    files[entry] ||
-    "<p>Náhled vyžaduje HTML. Backend a kompilace nejsou podporovány.</p>";
-  for (const [path, v] of Object.entries(files)) {
-    if (!path.startsWith(base)) continue;
-    const k = path.slice(base.length);
-    if (k.endsWith(".css")) {
-      const style = "<style>" + v + "</style>";
-      if (page.includes(k))
-        page = page.replace(/<link[^>]+>/gi, (m) =>
-          m.includes(k) ? style : m,
-        );
-      else if (k === "style.css") page = style + page;
+export function Code({ a, projectId, edit, attach, inspect }: Props) {
+  const ask = useActionDialog();
+  const scope = projectId ? previewScope(projectId, a.id) : "";
+  const [persist, setPersist] = useState(() => {
+    try {
+      return !!scope && localStorage.getItem(scope + ":enabled") === "1";
+    } catch {
+      return false;
     }
-    if (k.endsWith(".js")) {
-      const script = "<script>" + v + "</script>";
-      if (page.includes(k))
-        page = page.replace(/<script[^>]+src=[^>]+>\s*<\/script>/gi, (m) =>
-          m.includes(k) ? script : m,
-        );
-      else if (k === "script.js") page += script;
-    }
-  }
-  return header + page;
-}
-export function Code({ a, edit, attach, inspect }: Props) {
+  });
+  const [dataError, setDataError] = useState("");
+  const [checkSelector, setCheckSelector] = useState("");
+  const [checkClick, setCheckClick] = useState("");
+  const [checkExpected, setCheckExpected] = useState("");
+  const [checkResult, setCheckResult] = useState("");
+  const [checkRunning, setCheckRunning] = useState(false);
+  const checkId = useRef("");
+  const checkTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(checkTimeout.current), []);
+
   const [visual, picking] = useState(false),
     [picked, choose] = useState(""),
     [debug, debugSet] = useState(false);
   const findings = useMemo(() => problems(a.data.files), [a.data.files]);
+  const syntaxError = findings.some((issue) =>
+    issue.detail.startsWith("Chyba syntaxe"),
+  );
   const [dimensions, measure] = useState<{
     width: number;
     height: number;
@@ -982,7 +942,9 @@ export function Code({ a, edit, attach, inspect }: Props) {
   }>();
 
   const [pendingExport, setExport] = useState<{ ext: string; text: string }>();
-  const selection = useRef(""),
+  const selection = useRef<
+      { text: string; from: number; file: string } | undefined
+    >(undefined),
     files = a.data.files,
     keys = Object.keys(files).sort(),
     [path, P] = useState(""),
@@ -990,12 +952,22 @@ export function Code({ a, edit, attach, inspect }: Props) {
       ? path
       : keys.find((k) => k.endsWith("index.html")) || keys[0],
     [mode, M] = useState("Kód"),
-    [log, L] = useState<string[]>([]),
-    [src, U] = useState(() => preview(files)),
+    [log, L] = useState<{ text: string; path?: string }[]>([]),
+    [src, U] = useState(() => (syntaxError ? "" : preview(files))),
     [width, W] = useState("100%"),
     [restart, R] = useState(0),
     frame = useRef<HTMLIFrameElement>(null),
-    [q, Q] = useState("");
+    [q, Q] = useState(""),
+    [opened, setOpened] = useState<string[]>([]);
+  function openFile(name: string) {
+    setOpened((previous) =>
+      [...new Set([name, file, ...previous])].filter(Boolean).slice(0, 10),
+    );
+    P(name);
+  }
+  const openFiles = [...new Set([file, ...opened])].filter((name) =>
+    keys.includes(name),
+  );
   // Opening the sandbox must not first render an empty or stale document.
   // Debounce only live typing in split view.
   const entry = scriptEntry(files);
@@ -1009,10 +981,11 @@ export function Code({ a, edit, attach, inspect }: Props) {
         },
         (error) => {
           if (active)
-            setBundle({
+            setBundle((previous) => ({
               files,
+              html: previous?.html,
               error: String(error.message || error).slice(0, 3000),
-            });
+            }));
         },
       );
     }, 300);
@@ -1022,19 +995,77 @@ export function Code({ a, edit, attach, inspect }: Props) {
     };
   }, [files, entry, mode, restart]);
   const plainSource = useMemo(
-    () => (mode === "Náhled" && !entry ? preview(files) : src),
-    [mode, files, src, entry],
+    () => (mode === "Náhled" && !entry && !syntaxError ? preview(files) : src),
+    [mode, files, src, entry, syntaxError],
   );
   const currentSource = entry ? bundle?.html : plainSource;
+  const frameDocument = useMemo(() => {
+    if (!currentSource || mode === "Kód") return;
+    const session = crypto.randomUUID();
+    const entries = persist && scope ? readPreviewEntries(scope) : [];
+    return {
+      session,
+      html: previewDocument(currentSource, {
+        enabled: persist,
+        entries,
+        session,
+      }),
+    };
+  }, [currentSource, mode, persist, restart, scope]);
+  function changeStorage(enabled: boolean, clear = false) {
+    try {
+      if (clear) localStorage.removeItem(scope);
+      if (enabled) localStorage.setItem(scope + ":enabled", "1");
+      else localStorage.removeItem(scope + ":enabled");
+      setDataError("");
+      setPersist(enabled);
+      R((n) => n + 1);
+    } catch {
+      setDataError("Náhledová data se nepodařilo uložit nebo vymazat.");
+    }
+  }
+  function runCheck() {
+    if (
+      !frameDocument ||
+      !frame.current?.contentWindow ||
+      !checkSelector.trim() ||
+      checkRunning
+    )
+      return;
+    const id = crypto.randomUUID();
+    checkId.current = id;
+    setCheckResult("");
+    setCheckRunning(true);
+    clearTimeout(checkTimeout.current);
+    checkTimeout.current = setTimeout(() => {
+      checkId.current = "";
+      setCheckRunning(false);
+      setCheckResult("Kontrola nedostala odpověď z náhledu.");
+    }, 3500);
+    frame.current.contentWindow.postMessage(
+      {
+        kind: "preview-check",
+        session: frameDocument.session,
+        id,
+        selector: checkSelector.trim(),
+        click: checkClick.trim(),
+        expected: checkExpected.trim(),
+      },
+      "*",
+    );
+  }
   useEffect(() => {
     setExport(undefined);
     L([]);
     choose("");
     picking(false);
-    if (mode !== "Rozdělit" || entry) return;
-    const t = setTimeout(() => U(preview(files)), 350);
+    if (mode === "Kód" || entry || syntaxError) return;
+    const t = setTimeout(
+      () => U(preview(files)),
+      mode === "Rozdělit" ? 350 : 0,
+    );
     return () => clearTimeout(t);
-  }, [files, mode, entry]);
+  }, [files, mode, entry, syntaxError]);
   useEffect(() => {
     function receive(e: MessageEvent) {
       if (
@@ -1043,6 +1074,41 @@ export function Code({ a, edit, attach, inspect }: Props) {
         e.origin !== "null"
       )
         return;
+      if (
+        e.data?.kind === "preview-data" &&
+        persist &&
+        scope &&
+        e.data.session === frameDocument?.session
+      ) {
+        const entries = previewEntries(e.data.entries);
+        if (entries) {
+          try {
+            localStorage.setItem(scope, JSON.stringify(entries));
+          } catch {
+            setDataError("Úložiště prohlížeče je plné nebo nedostupné.");
+          }
+        }
+        return;
+      }
+      if (
+        e.data?.kind === "preview-check" &&
+        e.data.session === frameDocument?.session &&
+        checkId.current &&
+        e.data.id === checkId.current &&
+        typeof e.data.ok === "boolean" &&
+        typeof e.data.actual === "string" &&
+        e.data.actual.length <= 200
+      ) {
+        clearTimeout(checkTimeout.current);
+        checkId.current = "";
+        setCheckRunning(false);
+        setCheckResult(
+          e.data.ok
+            ? "Kontrola prošla."
+            : "Kontrola selhala. Skutečná hodnota: " + e.data.actual,
+        );
+        return;
+      }
       if (
         visual &&
         e.data?.kind === "visual-v1" &&
@@ -1076,15 +1142,21 @@ export function Code({ a, edit, attach, inspect }: Props) {
         ["csv", "json"].includes(e.data.ext)
       )
         setExport({ ext: e.data.ext, text: e.data.exportText });
-      if (
-        e.source === frame.current?.contentWindow &&
-        typeof e.data?.log === "string"
-      )
-        L((v) => v.slice(-49).concat(e.data.log.slice(0, 800)));
+      if (typeof e.data?.log === "string") {
+        let path: string | undefined;
+        if (typeof e.data.path === "string" && e.data.path.length < 1000) {
+          try {
+            const decoded = decodeURIComponent(e.data.path);
+            if (Object.hasOwn(files, decoded)) path = decoded;
+          } catch {}
+        }
+        const text = e.data.log.slice(0, 800);
+        L((previous) => previous.slice(-49).concat({ text, path }));
+      }
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [visual]);
+  }, [visual, persist, scope, frameDocument, files]);
   const issues = [
     ...findings.filter(
       (issue) =>
@@ -1094,22 +1166,29 @@ export function Code({ a, edit, attach, inspect }: Props) {
       ? [{ path: entry, detail: bundle.error }]
       : []),
     ...log
-      .filter((x) => x.startsWith("Chyba"))
-      .map((detail) => ({
-        detail,
-        path: keys.find((k) => k.endsWith(".js")) || file,
+      .filter((log) => log.text.startsWith("Chyba"))
+      .map((log) => ({
+        detail: log.text,
+        path: log.path ?? keys.find((k) => k.endsWith("index.html")) ?? file,
       })),
   ];
-  function change(rename = false, folder = false) {
-    let n = prompt("Cesta v projektu", rename ? file : folder ? "src" : "");
-    if (!n) return;
+  async function change(rename = false, folder = false) {
+    const rev = a.rev;
+    let n = (
+      await ask({
+        title: "Cesta v projektu",
+        initial: rename ? file : folder ? "src" : "",
+        accept: "Uložit",
+      })
+    )?.trim();
+    if (!n || a.rev !== rev) return;
     if (folder) n += "/README.md";
     if (!safePath(n) || n in files)
       return notify("Neplatná nebo existující cesta");
     const v = { ...files, [n]: rename ? files[file] : "" };
     if (rename) delete v[file];
     edit({ files: v });
-    P(n);
+    openFile(n);
   }
   return (
     <>
@@ -1119,7 +1198,7 @@ export function Code({ a, edit, attach, inspect }: Props) {
             key={k}
             className={mode === k ? "accent" : ""}
             onClick={() => {
-              if (k === "Rozdělit") U(preview(files));
+              if (k === "Rozdělit" && !syntaxError) U(preview(files));
               M(k);
             }}
           >
@@ -1137,7 +1216,12 @@ export function Code({ a, edit, attach, inspect }: Props) {
                   after = await pretty(file, before);
                 if (
                   a.data.files[file] === before &&
-                  confirm("Formátovat " + file + "?")
+                  (await ask({
+                    title: "Formátovat soubor",
+                    detail: file,
+                    accept: "Formátovat",
+                  })) !== null &&
+                  a.data.files[file] === before
                 )
                   edit({ files: { ...a.data.files, [file]: after } });
               })
@@ -1153,8 +1237,15 @@ export function Code({ a, edit, attach, inspect }: Props) {
         </button>
         <button
           disabled={keys.length <= 1}
-          onClick={() => {
-            if (confirm("Smazat " + file + "?")) {
+          onClick={async () => {
+            if (
+              (await ask({
+                title: "Smazat soubor",
+                detail: file,
+                accept: "Smazat",
+              })) !== null &&
+              a.data.files === files
+            ) {
               const v = { ...files };
               delete v[file];
               edit({ files: v });
@@ -1176,7 +1267,7 @@ export function Code({ a, edit, attach, inspect }: Props) {
             <div key={i}>
               <button
                 onClick={() => {
-                  P(path);
+                  openFile(path);
                   M("Kód");
                 }}
               >
@@ -1236,9 +1327,14 @@ export function Code({ a, edit, attach, inspect }: Props) {
               <summary>Strom souborů</summary>
               {q && (
                 <button
-                  onClick={() => {
-                    const val = prompt("Nahradit všechny výskyty v projektu");
-                    if (val != null && confirm("Provést hromadnou změnu?"))
+                  onClick={async () => {
+                    const val = await ask({
+                      title: "Nahradit výskyty v projektu",
+                      detail: "Hledaný text: " + q,
+                      initial: "",
+                      accept: "Nahradit",
+                    });
+                    if (val !== null && a.data.files === files)
                       edit({
                         files: Object.fromEntries(
                           keys.map((k) => [
@@ -1257,7 +1353,7 @@ export function Code({ a, edit, attach, inspect }: Props) {
                   paths={keys.filter(
                     (k) => k.includes(q) || files[k].includes(q),
                   )}
-                  select={P}
+                  select={openFile}
                 />
               </div>
             </details>
@@ -1268,7 +1364,7 @@ export function Code({ a, edit, attach, inspect }: Props) {
                 <button
                   key={k}
                   className={k === file ? "accent" : ""}
-                  onClick={() => P(k)}
+                  onClick={() => openFile(k)}
                 >
                   {k}
                 </button>
@@ -1277,6 +1373,33 @@ export function Code({ a, edit, attach, inspect }: Props) {
               Do kontextu
             </button>
           </div>
+          {openFiles.length > 1 && (
+            <nav className="tabs codeTabs" aria-label="Otevřené soubory">
+              {openFiles.map((name) => (
+                <span key={name}>
+                  <button
+                    aria-current={name === file ? "true" : undefined}
+                    title={name}
+                    onClick={() => P(name)}
+                  >
+                    {name.split("/").at(-1)}
+                  </button>
+                  <button
+                    aria-label={"Zavřít soubor " + name}
+                    onClick={() => {
+                      const remaining = openFiles.filter(
+                        (entry) => entry !== name,
+                      );
+                      setOpened(remaining);
+                      if (name === file) P(remaining[0]);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </nav>
+          )}
           <div className="grow scroll">
             <CM
               key={file}
@@ -1292,15 +1415,27 @@ export function Code({ a, edit, attach, inspect }: Props) {
               onUpdate={(u) => {
                 if (u.selectionSet && !u.state.selection.main.empty) {
                   const { from, to } = u.state.selection.main;
-                  selection.current = u.state.sliceDoc(from, to);
+                  selection.current = {
+                    text: u.state.sliceDoc(from, to),
+                    from,
+                    file,
+                  };
                 }
               }}
             />
           </div>
           <button
             onClick={() => {
-              if (selection.current && files[file]?.includes(selection.current))
-                attach(selection.current, file);
+              const picked = selection.current;
+              if (
+                picked?.text &&
+                picked.file === file &&
+                files[file]?.slice(
+                  picked.from,
+                  picked.from + picked.text.length,
+                ) === picked.text
+              )
+                attach(picked.text, file, picked.from);
               else notify("Označ kód");
             }}
           >
@@ -1338,7 +1473,34 @@ export function Code({ a, edit, attach, inspect }: Props) {
             >
               {visual ? "Klikni na prvek…" : "Vybrat prvek"}
             </button>
-            <small>Paměť náhledu se při restartu vymaže</small>
+            {scope && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={persist}
+                    onChange={(e) => changeStorage(e.target.checked)}
+                  />{" "}
+                  Ukládat data náhledu
+                </label>
+                {persist && (
+                  <button
+                    onClick={async () => {
+                      if (
+                        (await ask({
+                          title: "Vymazat data náhledu",
+                          detail: "Smažou se uložené hodnoty tohoto náhledu.",
+                          accept: "Vymazat",
+                        })) !== null
+                      )
+                        changeStorage(true, true);
+                    }}
+                  >
+                    Vymazat data náhledu
+                  </button>
+                )}
+              </>
+            )}
           </div>
           <div className="grow scroll">
             {picked && (
@@ -1381,21 +1543,72 @@ export function Code({ a, edit, attach, inspect }: Props) {
                 </button>
               </div>
             )}
-            {entry && bundle?.files === files && bundle.error ? (
+            {dataError && <p role="alert">{dataError}</p>}
+            {!entry && syntaxError && (
               <p role="alert">
-                Sestavení selhalo. Podrobnosti jsou v panelu Problémy.
+                Chyba syntaxe.{" "}
+                {frameDocument
+                  ? "Zobrazuje se předchozí náhled."
+                  : "Podrobnosti jsou v panelu Problémy."}
               </p>
-            ) : currentSource ? (
+            )}
+            {entry && bundle?.files === files && bundle.error && (
+              <p role="alert">
+                {frameDocument
+                  ? "Sestavení selhalo. Zobrazuje se předchozí funkční sestavení."
+                  : "Sestavení selhalo. Podrobnosti jsou v panelu Problémy."}
+              </p>
+            )}
+            {frameDocument ? (
               <Sandbox
-                key={restart}
+                key={frameDocument.session}
                 frame={frame}
                 width={width}
-                source={currentSource}
+                source={frameDocument.html}
                 visual={visual}
               />
             ) : (
-              <p role="status">Sestavuji náhled…</p>
+              !bundle?.error &&
+              !syntaxError && <p role="status">Sestavuji náhled…</p>
             )}
+            <details>
+              <summary>Kontrola náhledu</summary>
+              <label>
+                Selektor cíle
+                <input
+                  maxLength={200}
+                  value={checkSelector}
+                  onChange={(e) => setCheckSelector(e.target.value)}
+                  placeholder="#soucet"
+                />
+              </label>
+              <label>
+                Očekávaný text nebo hodnota
+                <input
+                  maxLength={200}
+                  value={checkExpected}
+                  onChange={(e) => setCheckExpected(e.target.value)}
+                />
+              </label>
+              <label>
+                Před kontrolou klikni na (volitelné)
+                <input
+                  maxLength={200}
+                  value={checkClick}
+                  onChange={(e) => setCheckClick(e.target.value)}
+                  placeholder="#pridat"
+                />
+              </label>
+              <button
+                disabled={
+                  !checkSelector.trim() || !frameDocument || checkRunning
+                }
+                onClick={runCheck}
+              >
+                Spustit kontrolu náhledu
+              </button>
+              {checkResult && <p role="status">{checkResult}</p>}
+            </details>
           </div>
           {pendingExport && (
             <div className="row">
@@ -1412,57 +1625,17 @@ export function Code({ a, edit, attach, inspect }: Props) {
           )}
           <details>
             <summary>Konzole ({log.length})</summary>
-            <pre>{log.join("\n")}</pre>
+            <pre>
+              {log
+                .map(
+                  (entry) =>
+                    (entry.path ? entry.path + " · " : "") + entry.text,
+                )
+                .join("\n")}
+            </pre>
           </details>
         </>
       )}
     </>
-  );
-}
-
-// A cross-origin frame may finish loading before the compositor routes input
-// to it. Keep the surface mounted and painted while showing a short input guard.
-function Sandbox({
-  frame,
-  width,
-  source,
-  visual,
-}: {
-  frame: React.RefObject<HTMLIFrameElement | null>;
-  width: string;
-  source: string;
-  visual: boolean;
-}) {
-  const [ready, setReady] = useState<string>();
-  const timer = useRef<number>(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const loading = ready !== source;
-  return (
-    <div className="frameStage">
-      <iframe
-        onLoad={(e) => {
-          const mounted = e.currentTarget;
-          mounted.contentWindow?.postMessage({ pickElement: visual }, "*");
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => {
-            requestAnimationFrame(() => {
-              if (frame.current === mounted && mounted.srcdoc === source)
-                setReady(source);
-            });
-          }, 250);
-        }}
-        title="Živý náhled"
-        aria-busy={loading}
-        ref={frame}
-        style={{ width }}
-        sandbox="allow-scripts"
-        srcDoc={source}
-      />
-      {loading && (
-        <div className="frameLoading" role="status">
-          Načítám náhled…
-        </div>
-      )}
-    </div>
   );
 }

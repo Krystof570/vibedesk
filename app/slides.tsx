@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import { useState } from "react";
 import { type Props, MD } from "./editors";
 import { attempt } from "../client";
@@ -7,6 +8,7 @@ export default function Slides({
   edit,
   attach,
 }: Pick<Props, "a" | "edit" | "attach">) {
+  const ask = useActionDialog();
   const [index, set] = useState(0),
     [present, P] = useState(false),
     theme = a.data.theme ?? "34306E";
@@ -128,8 +130,13 @@ export default function Slides({
             </button>
             <button
               disabled={slides.length === 1}
-              onClick={() => {
-                if (confirm("Odebrat snímek?")) {
+              onClick={async () => {
+                if (
+                  (await ask({
+                    title: "Odebrat snímek",
+                    accept: "Odebrat",
+                  })) !== null
+                ) {
                   slides.splice(i, 1);
                   save(Math.max(0, i - 1));
                 }

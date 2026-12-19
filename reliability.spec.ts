@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "./workspace-test";
+import type { Page } from "@playwright/test";
 const saved = async (p: Page) =>
   expect(p.locator("footer")).toContainText("Uloženo lokálně");
 const shot = async (p: Page, key: string) => {
@@ -390,6 +391,10 @@ test("SSE cooldown survives reload without losing the partial answer or sending 
   await expect(page.locator(".result pre").last()).toContainText(
     "Rozpracovaný soubor.",
   );
+  await page.getByText("Pokračovat v generování", { exact: true }).click();
+  await expect(page.getByText(/Zkus pokračovat za 45 s/)).toBeVisible();
+  expect(requests).toBe(2);
+  await page.clock.setFixedTime(new Date(start.getTime() + 77000));
   await page.getByText("Pokračovat v generování", { exact: true }).click();
   await expect(
     page.getByText("Pokračování hotovo.", { exact: true }),

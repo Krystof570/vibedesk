@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import { useRef, useState } from "react";
 import { create, safePath, type Item } from "../core";
 import { api, attempt, notify } from "../client";
@@ -28,6 +29,7 @@ export function Git({
   items: Item[];
   add: (v: Item) => void;
 }) {
+  const ask = useActionDialog();
   const [issues, setIssues] = useState(false),
     [description, describe] = useState("");
   const [repos, A] = useState<string[]>([]),
@@ -185,7 +187,11 @@ export function Git({
           <button
             onClick={() =>
               run(async () => {
-                const other = prompt("Porovnat s větví");
+                const other = await ask({
+                  title: "Porovnat s větví",
+                  initial: "",
+                  accept: "Porovnat",
+                });
                 if (other) {
                   setIssues(false);
                   N(await api("compare", { repo, branch, other }));
@@ -388,46 +394,52 @@ export function Git({
                     Vytvořit pull request
                   </label>
                   <button
-                    onClick={() => {
-                      if (inFlight.current || app.rev !== reviewed.rev) return;
-                      const title = prompt(
-                        "Zpráva commitu",
-                        (
-                          "Upravit " +
-                          app.name +
-                          " · " +
-                          Object.keys(reviewed.after).join(", ")
-                        ).slice(0, 150),
-                      );
-                      if (
-                        title &&
-                        confirm(
-                          "Odeslat zobrazené změny do " +
+                    onClick={() =>
+                      run(async () => {
+                        if (app.rev !== reviewed.rev) return;
+                        const title = (
+                          await ask({
+                            title: "Zpráva commitu",
+                            initial: (
+                              "Upravit " +
+                              app.name +
+                              " · " +
+                              Object.keys(reviewed.after).join(", ")
+                            ).slice(0, 150),
+                            accept: "Pokračovat",
+                          })
+                        )?.trim();
+                        if (!title) return;
+                        const accepted = await ask({
+                          title: "Schválit zápis na GitHub",
+                          detail:
                             repo +
+                            " · " +
                             (reviewed.private
-                              ? " na novou soukromou větev z "
-                              : " na novou VEŘEJNOU větev z ") +
+                              ? "nová soukromá větev z "
+                              : "nová VEŘEJNÁ větev z ") +
                             branch +
-                            (pr ? " a otevřít PR?" : "?"),
-                        )
-                      )
-                        run(async () => {
-                          const v = await api("publish", {
-                            repo,
-                            branch,
-                            sha,
-                            title,
-                            description,
-                            pr,
-                            approved: true,
-                            expectedPrivate: reviewed.private,
-                            changes: reviewed.after,
-                          });
-                          setReview(undefined);
-                          U(v.url);
-                          if (v.warning) notify(v.warning);
+                            (pr ? " · vytvoří se pull request." : ""),
+                          accept: "Odeslat na GitHub",
                         });
-                    }}
+                        if (accepted === null || app.rev !== reviewed.rev)
+                          return;
+                        const v = await api("publish", {
+                          repo,
+                          branch,
+                          sha,
+                          title,
+                          description,
+                          pr,
+                          approved: true,
+                          expectedPrivate: reviewed.private,
+                          changes: reviewed.after,
+                        });
+                        setReview(undefined);
+                        U(v.url);
+                        if (v.warning) notify(v.warning);
+                      })
+                    }
                   >
                     Schválit a odeslat
                   </button>

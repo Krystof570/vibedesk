@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import { useState } from "react";
 import { api, request } from "../client";
 import { finishError } from "../generation";
@@ -17,6 +18,7 @@ export default function Benchmarks({
   results: BenchmarkResult[];
   save: (result: BenchmarkResult) => void;
 }) {
+  const ask = useActionDialog();
   const [models, setModels] = useState<Model[]>([]);
   const [model, select] = useState("");
   const [task, setTask] = useState<(typeof benchmarkTasks)[number]>(
@@ -29,7 +31,11 @@ export default function Benchmarks({
       !model ||
       !enabled ||
       busy ||
-      !confirm("Odeslat vestavěná testovací data vybranému modelu zdarma?")
+      (await ask({
+        title: "Odeslat testovací data",
+        detail: "Odešlou se vestavěná data vybranému bezplatnému modelu.",
+        accept: "Spustit test",
+      })) === null
     )
       return;
     B(true);

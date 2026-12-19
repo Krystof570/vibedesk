@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./workspace-test";
 for (const generate of [false, true])
   test(
     "GitHub chat command " +
@@ -95,11 +95,14 @@ for (const generate of [false, true])
         p.getByText("Schválit a uložit na GitHub", { exact: true }),
       ).toBeDisabled();
       await include.check();
-      p.once("dialog", (d) => d.dismiss());
+      const approval = p.getByRole("dialog", {
+        name: "Schválit zápis na GitHub",
+      });
       await click("Schválit a uložit na GitHub");
+      await approval.getByRole("button", { name: "Zrušit" }).click();
       expect(writes).toBe(0);
-      p.once("dialog", (d) => d.accept());
       await click("Schválit a uložit na GitHub");
+      await approval.getByRole("button", { name: "Odeslat na GitHub" }).click();
       await expect(
         p.getByText("Otevřít novou větev", { exact: true }),
       ).toHaveAttribute(
@@ -245,7 +248,6 @@ test("private GitHub files can be imported, edited, reviewed and sent as a PR on
   await click("Kód");
   await click("Do kontextu");
   await click("Zpět do chatu");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.locator(".box textarea").fill("Uprav nadpis v index.html.");
   await page.getByTitle("Odeslat", { exact: true }).click();
   await click("Zkontrolovat změnu");
@@ -260,22 +262,21 @@ test("private GitHub files can be imported, edited, reviewed and sent as a PR on
   await expect(page.locator("fieldset span.del")).toHaveText(original);
   await expect(page.locator("fieldset span.add")).toHaveText(updated);
   expect(writes).toBe(0);
-  const reject = async (dialog: import("@playwright/test").Dialog) => {
-    if (dialog.type() === "prompt") await dialog.accept("Upravit nadpis");
-    else await dialog.dismiss();
-  };
-  page.on("dialog", reject);
-  await click("Schválit a odeslat");
-  page.off("dialog", reject);
-  expect(writes).toBe(0);
-  page.on("dialog", async (dialog) => {
-    if (dialog.type() === "prompt") await dialog.accept("Upravit nadpis");
-    else {
-      prConfirmed = true;
-      await dialog.accept();
-    }
+  const message = page.getByRole("dialog", { name: "Zpráva commitu" });
+  const approve = page.getByRole("dialog", {
+    name: "Schválit zápis na GitHub",
   });
-  await click("Schválit a odeslat");
+  const prepare = async () => {
+    await click("Schválit a odeslat");
+    await message.getByRole("textbox").fill("Upravit nadpis");
+    await message.getByRole("button", { name: "Pokračovat" }).click();
+  };
+  await prepare();
+  await approve.getByRole("button", { name: "Zrušit" }).click();
+  expect(writes).toBe(0);
+  await prepare();
+  prConfirmed = true;
+  await approve.getByRole("button", { name: "Odeslat na GitHub" }).click();
   await expect(page.getByText("Otevřít výsledek na GitHubu")).toHaveAttribute(
     "href",
     "https://github.com/demo/soukromy/pull/1",

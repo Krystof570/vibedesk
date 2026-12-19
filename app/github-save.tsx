@@ -1,3 +1,4 @@
+import { useActionDialog } from "./action-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../client";
 import { githubFiles, safePath, sensitive, type Item } from "../core";
@@ -92,6 +93,7 @@ export function GithubSave({
   refresh: () => void;
   done: (url: string, item: Item) => void;
 }) {
+  const ask = useActionDialog();
   const [id, pick] = useState(initial),
     [preview, set] = useState<Preview>(),
     [error, fail] = useState(""),
@@ -296,21 +298,21 @@ export function GithubSave({
                 }
                 onClick={async () => {
                   if (publishing.current || current.rev !== item.rev) return;
-                  if (
-                    !confirm(
-                      "Odeslat vybrané změny do " +
-                        repo +
-                        " na novou " +
-                        (current.private ? "soukromou" : "VEŘEJNOU") +
-                        " větev z " +
-                        current.branch +
-                        "?",
-                    )
-                  )
-                    return;
                   publishing.current = true;
-                  wait(true);
                   try {
+                    const accepted = await ask({
+                      title: "Schválit zápis na GitHub",
+                      detail:
+                        repo +
+                        " · " +
+                        (current.private
+                          ? "nová soukromá větev z "
+                          : "nová VEŘEJNÁ větev z ") +
+                        current.branch,
+                      accept: "Odeslat na GitHub",
+                    });
+                    if (accepted === null || current.rev !== item.rev) return;
+                    wait(true);
                     const v = await api("publish", {
                       repo,
                       branch: current.branch,
