@@ -1,3 +1,34 @@
+# VibeDesk 1.3.1 • release/stability
+
+Stabilizační aktualizace navazuje na 1.3.0. Úplný zdroj bez serverových klíčů byl uložen do soukromého repozitáře `Krystof570/vibedesk`. Z revize `63305df` vznikla také samostatná větev `claude/ui-ux`. Předchozí historie zůstala v místní větvi `archive/stability-pre-publish` a v dřívějším soukromém Git bundle. Soukromé zálohy jsou oddělené od zdroje. První revize obsahuje odkaz na náhled chráněný přihlášením a místně nastavený e-mail autora v metadatech Gitu. Aktuální dokumentace odkaz vynechává a nový commit používá adresu GitHub noreply.
+
+## Opravy
+
+- Běžná oznámení nahradil jeden zavíratelný panel. Odeslání a výběr modelu blokují souběžné pokusy, po 429 aplikace respektuje `Retry-After`. Chyba se zobrazí u příslušného pokusu a zachová jeho podklady. Dočasný výpadek Nemotronu Ultra, který OpenRouter hlásil jako HTTP 400, se převádí na srozumitelné HTTP 503. Totéž platí pro událost chyby ve streamu.
+- Automatické ukládání zapisuje po jednom snímku, hlásí výsledek skutečné transakce a zachovává novější obsah při první i opakované chybě zápisu. Kolize s druhou kartou nabízí export místního konceptu. Přerušený stream zachová úplné soubory a rozpracovaný výstup, novější pokus vyřadí starší návrhy z opětovného použití.
+- Vytvoření, úprava, smazání i undo se ukládají do historie. Mazání souboru pomocí AI vyžaduje aktuální celý soubor v kontextu, odpovídající revizi a potvrzení diffu. Neúplný blok nemůže přepsat funkční soubor. Při neplatném JSON, HTML odpovědi proxy nebo poškozeném SSE se vrátí čitelná chyba.
+- GitHub zapisuje schválené změny do nové větve po kontrole revize a viditelnosti cíle. Zápis i odesílání kontextu filtrují rozpoznaná a nastavená tajemství. Server nevrací surová metadata poskytovatelů. FREE ONLY stále vynucuje server.
+
+## Ověření
+
+| Kontrola | Výsledek |
+|---|---|
+| Čistá instalace, lint, typecheck a produkční build | Prošly |
+| Vitest včetně serverových integračních testů | 35 z 35 |
+| Playwright Chromium nad produkčním buildem | 37 z 37 |
+| Závislosti | npm audit bez známých zranitelností |
+| Produkční server | Domovská stránka 200, chat a repozitáře bez relace 401, přihlášení 200. V klientských skriptech kontrola nenašla hodnoty nastavených klíčů. |
+| Živý OpenRouter | Nemotron Super VL zdarma vytvořil i upravil HTML. Po uložení a reloadu prošly obě kontroly tlačítka. Nemotron Ultra zdarma v době testu vracel dočasný výpadek. |
+| Živý delší kontext | Super VL převzal 35 zpráv, vrátil tři dokončené soubory za 46 s, vstup 8 046 tokenů, výstup 4 946, cena 0 USD podle OpenRouteru. Při přehrání tohoto výstupu v Chromium prošlo uložení, reload, přidání, filtrování a smazání transakce. |
+| Pomalý přenos | Server dokončil SSE se simulovaným poskytovatelem po skutečných 60 a 180 sekundách. Scénáře 300 a 600 sekund prošly ve zrychlené simulaci. |
+| Živý GitHub | Aplikace načetla seznam repozitářů, větev, historii, strom, soubor, issues, PR a ověřila soukromou viditelnost cíle. Git push vydání proběhl přes Git CLI. Schválené zápisy z aplikace mají simulované pokrytí. |
+
+Chromium dále ověřil dokumenty, tabulky, grafy, prezentace, Office exporty, obnovu zálohy, React náhled, Visual Edit a Auto Debug. Odpovědi AI v této sadě a chyba vyčerpané kvóty jsou simulované. Uživatelské údaje se při živých testech neposílaly.
+
+## Zbývající práce
+
+Před sloučením `claude/ui-ux` zopakuj scénáře společných dialogů, editoru a ukládání. Další ověření vyžaduje Windows, přenos přes přihlášený cloudový portál po uspání a zápis z aplikace do určeného testovacího repozitáře. U větších projektů má smysl rozdělit snímek IndexedDB na menší záznamy. Fronta agenta vyžaduje otevřenou kartu. Kód z modelu může vyžadovat další revizi, například nahrazení přímého skládání HTML z textu formuláře v testovaném nákladovém deníku.
+
 # VibeDesk 1.3.0 • release/v1.3-christmas
 
 Vydání navazuje na d527f17. Rozsah a hranice dodávky shrnuje CHRISTMAS_RELEASE_REPORT.md. Všechna opatření a provozní postupy jsou v SECURITY.md a DEPLOYMENT_GUIDE.md.

@@ -1,6 +1,6 @@
 # VibeDesk 1.2 Pro • zpráva o vývoji a ověření
 
-[Otevřít osobní náhled](https://fa030c8046588191a07b2dc0015759b8--3000--preview.chatgpt.site/) · 33 snímků v plném rozlišení (soukromý odkaz vynechán) · [Další relace](NEXT_SESSION.md)
+Historický stav před 1.3.1. Aktuální výsledky ověření jsou v [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 Náhled závisí na životnosti cloudového prostředí a vyžaduje přihlášení. Projekt nebyl veřejně nasazen. Na úvod doporučuji **Nástroje Pro → Vyzkoušet ukázkový projekt → Aplikace → Výdaje → Náhled**. Ukázka má vlastní data.
 

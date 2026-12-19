@@ -1,5 +1,14 @@
 # Otevřené problémy
 
+## Aktuální stav v 1.3.1
+
+- Zdroj je na soukromém GitHubu a načítání přes aplikaci bylo ověřeno. Vytvoření commitu nebo PR z aplikace nadále kryjí simulované testy. Git push vydání proběhl samostatně přes Git CLI.
+- Agent potřebuje otevřenou kartu. Počítej s limitem modelu i s limitem serveru. Dokončené bloky z nedokončené odpovědi lze obnovit, pokud se stihly uložit a cílová revize je stále platná.
+- Konfliktní koncept z druhé karty lze stáhnout a uložit ručně. Úložiště stále zapisuje snímek pracovního prostoru. Velké historie mají vyšší paměťové a časové nároky.
+- Produkční Linux server, aplikace a živý OpenRouter byly prověřeny lokálně. Chování po uspání cloudového portálu, Windows a ostatní živí poskytovatelé vyžadují další ověření.
+
+## Historický stav do 1.3.0
+
 - **13 • P2** Násilné ukončení prohlížeče před zápisem může ztratit poslední část streamu. Před odchodem počkej na potvrzení uložení. Pokračování vyžaduje dostupný kontext a nový požadavek. Nad limitem API 800 000 bajtů může být nutné rozdělit zdroj ručně.
 - **14 • P2** GitHub načítá první stovku repozitářů a větví a 15 commitů. Filtr cest zobrazuje prvních 200 shod. Zkrácený vzdálený strom je odmítnut.
 - **15 • P2** U velkých projektů stále roste cena klonování a ukládání celé historie do IndexedDB. Konflikty mezi kartami se neslučují automaticky.

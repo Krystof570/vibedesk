@@ -1,4 +1,5 @@
 import { events, media, ResponseError, readJson } from "../../transport";
+import { providerStatus, unavailableModel } from "./provider-failure";
 
 export function relay(
   upstream: Promise<Response>,
@@ -49,7 +50,10 @@ export function relay(
         if (remaining) send({ remaining });
         for await (const event of events(response.body)) {
           if (event.error) {
-            const status = Number(event.error.code);
+            const status = providerStatus(
+              Number(event.error.code),
+              event.error,
+            );
             send({
               error: {
                 status:
@@ -57,9 +61,11 @@ export function relay(
                     ? status
                     : 502,
                 message:
-                  status === 429
-                    ? "Poskytovatel omezil počet požadavků (429). Pokračuj později."
-                    : "Poskytovatel přerušil generování. Zkontroluj dostupnost modelu.",
+                  status === 503
+                    ? unavailableModel
+                    : status === 429
+                      ? "Poskytovatel omezil počet požadavků (429). Pokračuj později."
+                      : "Poskytovatel přerušil generování. Zkontroluj dostupnost modelu.",
               },
             });
             return;

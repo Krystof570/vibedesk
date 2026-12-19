@@ -866,3 +866,47 @@ test("Retry-After handles seconds and dates and oversized SSE frames are rejecte
       void packet;
   }).rejects.toThrow("Příliš velká událost SSE");
 });
+
+test("OpenRouter wrapped degradation is reported as unavailable without leaking upstream detail", async () => {
+  const { providerFailure } = await import("./app/api/provider-failure");
+  const response = Response.json(
+    {
+      error: {
+        message: "Provider returned error",
+        metadata: {
+          raw: JSON.stringify({
+            detail: "DEGRADED function cannot be invoked",
+            trace: "internal-provider-trace",
+          }),
+        },
+      },
+    },
+    { status: 400 },
+  );
+  const failure = await providerFailure(response, "OpenRouter");
+  expect(failure.status).toBe(503);
+  expect(failure.message).toContain("dočasně nedostupný");
+  expect(failure.message).not.toContain("internal-provider-trace");
+});
+
+test("an upstream degradation inside SSE keeps the delivered content and hides provider details", async () => {
+  const { relay } = await import("./app/api/relay");
+  const controller = new AbortController();
+  const upstream = new Response(
+    'data: {"choices":[{"delta":{"content":"První soubor"}}]}\n\n' +
+      'data: {"error":{"code":400,"metadata":{"raw":"DEGRADED function cannot be invoked. internal-provider-trace"}}}\n\n',
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+  const response = relay(
+    Promise.resolve(upstream),
+    controller,
+    controller.signal,
+  );
+  const body = await response.text();
+  expect(response.status).toBe(200);
+  expect(body).toContain("První soubor");
+  expect(body).toContain('"status":503');
+  expect(body).toContain("dočasně nedostupný");
+  expect(body).not.toContain("internal-provider-trace");
+  expect(body).not.toContain("[DONE]");
+});

@@ -1,3 +1,10 @@
+# Verze 1.3.1 Stability
+
+- Běžná hlášení se zobrazují v jediném zavíratelném panelu. Nový pokus o uložení po chybě IndexedDB používá poslední rozpracovanou verzi. Konflikt mezi kartami nabízí export vlastní práce.
+- Přerušení streamu umožňuje pokračovat bez opětovného generování dokončených souborů. Souběžné odeslání je blokované a klient respektuje čas dalšího pokusu při HTTP 429. Nedostupnost modelu je rozlišena i po zahájení SSE.
+- AI umí navrhnout smazání připojeného souboru. Změna vyžaduje potvrzení a lze ji vrátit z historie. Nedokončený soubor ani nesouhlasící revize nemohou přepsat zdroj.
+- Potvrzení GitHub zápisu se vztahuje na zkontrolovanou revizi a viditelnost. Ochrana soukromých údajů kontroluje známé formáty i skutečně nastavená tajemství.
+
 # Verze 1.3.0 Christmas Release
 
 - Spouštěč Windows a lokální produkční režim. Manuál trvalého provozu, migrace, kontrolní seznam a manifest.

@@ -60,3 +60,10 @@ Pro ověření serverového přenosu `node checks/relay-duration.mjs` spustí pr
 Scénář release.spec.ts kontroluje dokument o více než 150 tisících znacích, přesný výběr, návrat, tabulku v exportu DOCX a obnovu JSON zálohy v jiném kontextu prohlížeče. pro.spec.ts kontroluje součásti DOCX, vzorec a český text v XLSX a pořadí a editovatelnou tabulku v PPTX včetně zpětného importu. Přídavný checks/replay.mjs vyžaduje keyless sestavení a čte zaznamenané modelové výstupy. Výsledný PDF lze číst pomocí pdftotext.
 
 Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, stav FREE ONLY, absence skutečných hodnot tajemství v klientských assetech a rozsah Git bundle.
+
+## 1.3.1 Stability
+
+- `npm run test` ověřuje nezměněný cíl a revizi při mazání, změnu viditelnosti GitHubu, omezení velikosti SSE, `Retry-After`, filtr skutečných serverových hodnot a bezpečnou zprávu při chybě před zahájením streamu i v jeho průběhu.
+- `npx playwright test pro.spec.ts reliability.spec.ts github.spec.ts` pokrývá tvorbu, úpravu, potvrzené smazání a obnovu souboru, dvojklik na Odeslat, konflikt karet, přerušení a reload, opakování neúspěšného uložení a jediné zavíratelné hlášení. Externí odpovědi se v těchto scénářích simulují.
+- `STREAM_TEST_DURATIONS=60,180 node checks/relay-duration.mjs` ověří místní produkční API se simulovaným poskytovatelem, včetně pravidelných intervalů a ukončení SSE. `FAST=1` zrychluje intervaly a neměří skutečnou délku přenosu.
+- Živý OpenRouter ověř na testovacích datech podle scénáře 1.2 Pro. Na soukromém GitHub repozitáři s vlastním oprávněním ověř výpis repozitářů, větev, historii a obsah. Simulované vytvoření větve a pull requestu je součástí sady. Pro živý zápis z aplikace použij samostatný povolený testovací repozitář.

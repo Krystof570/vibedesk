@@ -1,7 +1,8 @@
 import { readRequestBody } from "./body";
+import { providerFailure } from "./provider-failure";
 import { research, deployment } from "../../services";
 import { outputOptions } from "../../generation";
-import { readJson, media, ResponseError, retryDelay } from "../../transport";
+import { readJson, media, ResponseError } from "../../transport";
 import { relay } from "./relay";
 export const maxDuration = 300;
 import { NextRequest, NextResponse } from "next/server";
@@ -311,25 +312,13 @@ export async function POST(req: NextRequest) {
           }),
         });
         if (!response.ok) {
-          void response.body?.cancel().catch(() => {});
-          const rejected = fail(
-            service.name +
-              " " +
-              response.status +
-              ({
-                401: " • neplatný klíč",
-                429: " • limit požadavků",
-                503: " • model nedostupný",
-              }[response.status] || ""),
-            response.status,
-          );
-          const retryAfter = response.headers.get("retry-after");
-          if (
-            retryAfter &&
-            retryAfter.length <= 40 &&
-            retryDelay(retryAfter) > 0
-          )
-            rejected.headers.set("Retry-After", retryAfter);
+          const failure = await providerFailure(response, service.name);
+          const rejected = fail(failure.message, failure.status);
+          if (failure.retryAfter)
+            rejected.headers.set(
+              "Retry-After",
+              String(Math.ceil(failure.retryAfter / 1000)),
+            );
           return rejected;
         }
         if (media(response) !== "text/event-stream") {
@@ -618,7 +607,15 @@ export async function POST(req: NextRequest) {
         return fail("Neznámá akce");
     }
   } catch (e) {
-    if (e instanceof ResponseError) return fail(e.message, e.status);
+    if (e instanceof ResponseError) {
+      const response = fail(e.message, e.status);
+      if (e.retryAfter)
+        response.headers.set(
+          "Retry-After",
+          String(Math.ceil(e.retryAfter / 1000)),
+        );
+      return response;
+    }
     if (e instanceof Error && e.name === "TimeoutError")
       return fail("Časový limit při spojení se službou.", 504);
     if (e instanceof TypeError)

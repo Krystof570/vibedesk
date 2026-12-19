@@ -43,3 +43,9 @@ Kompilace TSX používá esbuild-wasm ve workeru a pracovní kopii zdrojů. Reso
 Průzkum směruje žádosti na předem známou Wikipedii nebo volitelný Brave Search. Klíč Brave je serverový. Výsledné adresy se zobrazují jako odkazy, server je nestahuje. Zdroje mohou klamat a model může následovat jejich text. Každý webový dotaz může být účtovaný, proto aktivace vyžaduje vědomou serverovou konfiguraci a potvrzení v aplikaci.
 
 Při přenosu do nové instalace měj odděleně zdrojový archiv, nešifrovanou zálohu profilu a serverová tajemství. Přístupová a kapacitní omezení jednoho procesu nenahrazují nezávislou ochranu hostované aplikace.
+
+## Stabilizační aktualizace 1.3.1
+
+Před odesláním textu poskytovateli nebo na GitHub se vedle vzorů klíčů kontroluje také výskyt skutečně nastavených hodnot. Z GitHubu se nenačítají binární soubory ani text s rozpoznaným tajemstvím. Chyby poskytovatele se převádějí na omezenou zprávu bez interních metadat. Filtr nemůže zaručit rozpoznání upravených, zakódovaných nebo neznámých údajů. Před potvrzením vždy zkontroluj diff.
+
+GitHub zápis je svázán s prověřenou viditelností repozitáře, přesnou revizí větve a uloženým návrhem změn. Současný druhý zápis do téhož repozitáře je v procesu odmítnut. Návrh AI na smazání místního souboru vyžaduje ruční potvrzení a přesný obsah jeho aktuální revize.

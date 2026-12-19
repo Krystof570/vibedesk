@@ -1,4 +1,4 @@
-# VibeDesk 1.3 Christmas Release
+# VibeDesk 1.3.1 Stability
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Rozpracovaná vánoční verze pro tátu. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele. Projekt neobsahuje simulovaného asistenta.
 
@@ -6,12 +6,14 @@ Osobní pracovní prostor v češtině pro jednoho uživatele. Rozpracovaná vá
 
 Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění připraví závislosti a produkční build. Přesná konfigurace, přenos zálohy a možnosti použití mimo Codex jsou v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Základní práci popisuje [USER_GUIDE_CS.md](USER_GUIDE_CS.md).
 
-Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json. Pro získání celé historie ze sousedního souboru můžeš místo ZIP použít následující příkazy.
+Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone -b release/v1.3-christmas VibeDesk-1.3.0.bundle vibedesk
+git clone --branch release/stability https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
+
+Rozsah a výsledky stabilizační aktualizace jsou v [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 V adresáři projektu spusť
 

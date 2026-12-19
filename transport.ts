@@ -18,7 +18,10 @@ export function retryDelay(value: unknown, now = Date.now()) {
     : 0;
 }
 
-async function boundedResponseText(response: Response) {
+export async function boundedResponseText(
+  response: Response,
+  limit = 8_000_000,
+) {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const decode = new TextDecoder();
@@ -29,8 +32,8 @@ async function boundedResponseText(response: Response) {
       const packet = await reader.read();
       if (packet.done) return text + decode.decode();
       bytes += packet.value.byteLength;
-      if (bytes > 8_000_000)
-        throw new ResponseError("Odpověď překročila bezpečnou velikost 8 MB.");
+      if (bytes > limit)
+        throw new ResponseError("Odpověď překročila povolenou velikost.");
       text += decode.decode(packet.value, { stream: true });
     }
   } finally {

@@ -1,4 +1,10 @@
-# Navázání po VibeDesk 1.3
+# Navázání po VibeDesk 1.3.1
+
+Aktuální kód stabilizace je v soukromém `Krystof570/vibedesk` ve větvi `release/stability`. Větev `claude/ui-ux` byla založena ze stejné revize `63305df` pro paralelní práci. Před sloučením zkontroluj společné změny v `app/page.tsx` a zopakuj prohlížečové testy. Stav ověření uvádí [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+
+Další ověření má smysl zaměřit na dlouhý přenos přes přihlášený cloudový portál, používání na Windows a schválené GitHub zápisy v samostatném testovacím repozitáři. Při dalším rozšiřování ukládání zvaž menší záznamy IndexedDB, automatické slučování současných úprav a bezpečný lokální worker pro agenta.
+
+# Historický stav po VibeDesk 1.3.0
 
 Pracovní větev je `release/v1.3-christmas`. Počátek aktualizace byl `d527f17` ve verzi 1.2 Pro. Zdroj, historie, snímky a dokumentace jsou v soukromých zálohách. Pro aktuální stav použij `git status -sb`, `git log -8 --oneline` a [zprávu k vydání](CHRISTMAS_RELEASE_REPORT.md).
 

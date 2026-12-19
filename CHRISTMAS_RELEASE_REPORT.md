@@ -2,7 +2,7 @@
 
 Větev `release/v1.3-christmas` navazuje na VibeDesk 1.2 Pro v revizi `d527f17`. Před vývojem prošla kontrola úplnosti privátního Git bundle, shody s kopií na Disku, předchozích protokolů a opakovaný test 25/25 ve Vitestu a 28/28 v Chromiu. Původní živý běh 176,008 s je doložený v NIGHTLY_REPORT.md. V nové verzi následoval nový živý požadavek.
 
-[Osobní náhled na Codex Cloud](https://fa030c8046588191a07b2dc0015759b8--3000--preview.chatgpt.site/) · 47 snímků (soukromý odkaz vynechán) · [Návod pro tátu](USER_GUIDE_CS.md) · [Trvalý provoz](DEPLOYMENT_GUIDE.md)
+[Návod pro tátu](USER_GUIDE_CS.md) · [Trvalý provoz](DEPLOYMENT_GUIDE.md) · [Aktuální stav](DEVELOPMENT_STATUS.md)
 
 ## Uložení a provoz
 
