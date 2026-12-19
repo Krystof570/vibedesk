@@ -1,3 +1,10 @@
+# Verze 1.3.2-rc.1
+
+- Zpráva 429 v SSE přenáší dobu čekání. Stránka ji drží i po reloadu. Dočasný výpadek modelu se rozpozná také ve strukturovaných metadatech. Opakovaná chyba před prvním znakem ponechá poslední rozpracovanou odpověď.
+- Neplatný dočasný GitHub token se odpojí a panel umožní nové připojení. Potvrzení zápisu vyžaduje konkrétní větev, stejnou revizi a viditelnost. Tajný údaj v názvu commitu se odmítne.
+- Chat vybírá historii od nejnovějších zpráv, omezuje frekvenci vykreslování příchozího textu a využívá znovu již vykreslený Markdown.
+- Spouštěč kontroluje Node, npm, port, závislosti a sestavení. První spuštění vytvoří `.env.local` ze šablony. Příkaz `--repair` vynutí obnovu závislostí a sestavení.
+
 # Verze 1.3.1 Stability
 
 - Běžná hlášení se zobrazují v jediném zavíratelném panelu. Nový pokus o uložení po chybě IndexedDB používá poslední rozpracovanou verzi. Konflikt mezi kartami nabízí export vlastní práce.

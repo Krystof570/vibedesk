@@ -1,3 +1,7 @@
+# Navázání po VibeDesk 1.3.2-rc.1
+
+Aktuální kandidát je na větvi `release/v1.3.2-rc`. Začni [reportem kandidáta](RELEASE_CANDIDATE_REPORT.md). Před finálním předáním zbývá průchod na skutečných Windows a případný živý zápis z aplikace v určeném testovacím repozitáři. Integraci změn z `claude/ui-ux` připrav v samostatné integrační větvi podle reportu.
+
 # Navázání po VibeDesk 1.3.1
 
 Aktuální kód stabilizace je v soukromém `Krystof570/vibedesk` ve větvi `release/stability`. Větev `claude/ui-ux` byla založena ze stejné revize `63305df` pro paralelní práci. Před sloučením zkontroluj společné změny v `app/page.tsx` a zopakuj prohlížečové testy. Stav ověření uvádí [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).

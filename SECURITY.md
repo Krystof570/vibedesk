@@ -49,3 +49,9 @@ Při přenosu do nové instalace měj odděleně zdrojový archiv, nešifrovanou
 Před odesláním textu poskytovateli nebo na GitHub se vedle vzorů klíčů kontroluje také výskyt skutečně nastavených hodnot. Z GitHubu se nenačítají binární soubory ani text s rozpoznaným tajemstvím. Chyby poskytovatele se převádějí na omezenou zprávu bez interních metadat. Filtr nemůže zaručit rozpoznání upravených, zakódovaných nebo neznámých údajů. Před potvrzením vždy zkontroluj diff.
 
 GitHub zápis je svázán s prověřenou viditelností repozitáře, přesnou revizí větve a uloženým návrhem změn. Současný druhý zápis do téhož repozitáře je v procesu odmítnut. Návrh AI na smazání místního souboru vyžaduje ruční potvrzení a přesný obsah jeho aktuální revize.
+
+## Release Candidate 1.3.2
+
+Chyby SSE přenášejí normalizovaný stav a dobu čekání. Surová metadata ani hlavičky poskytovatele se nepředávají klientovi. Profil prohlížeče uchovává jen čas konce čekání pro daného poskytovatele. Při selhání místního úložiště se čekání udrží v otevřené kartě.
+
+Po odpovědi GitHub 401 dočasný token zanikne a panel umožní znovu připojit účet. Serverový token obnov v `.env.local` a restartuj server. Zápis vyžaduje konkrétní větev a kontroluje také text názvu commitu na známé tajné hodnoty.

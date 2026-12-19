@@ -1,5 +1,12 @@
 # Otevřené problémy
 
+## Aktuální stav v 1.3.2-rc.1
+
+- Dočasný limit 429 se ukládá pro daného poskytovatele v místním profilu. Jiný profil a zařízení mají vlastní stav. Zbývající kvóta se uvádí, když ji poskytovatel pošle. Výpadek nebo vyčerpání kvóty vyžaduje rozhodnutí uživatele o dalším pokusu nebo modelu.
+- GitHub čtení ověřeno živě. Zápisy z aplikace pokrývají simulované testy. Konzervativní filtr tajemství může odmítnout i zdroj obsahující pouze ukázku či vzor tokenu. Panel standardně porovnává textové soubory a samostatná větev nevynucuje synchronizaci lokálních dat.
+- Projektová historie pořád používá snímky IndexedDB. Při násilném ukončení může chybět část streamu od posledního zápisu. Velká uživatelská úložiště, souběžné slučování konceptů a běh agenta při zavřené kartě zůstávají otevřené.
+- Společný Node launcher ověřen na Linuxu. Test CMD na skutečných Windows, živá Ollama a chování hostingu po delším uspání jsou další body k ověření.
+
 ## Aktuální stav v 1.3.1
 
 - Zdroj je na soukromém GitHubu a načítání přes aplikaci bylo ověřeno. Vytvoření commitu nebo PR z aplikace nadále kryjí simulované testy. Git push vydání proběhl samostatně přes Git CLI.

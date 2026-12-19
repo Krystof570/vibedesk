@@ -1,3 +1,9 @@
+# VibeDesk 1.3.2-rc.1 • release/v1.3.2-rc
+
+Kandidát navazuje na `c0733c3` ve větvi `release/stability`. Opravuje přenos `Retry-After` během SSE, rozpoznání strukturovaného výpadku, obnovení rozpracovaného výstupu, návrat po vypršení připojení GitHubu a start na Windows. Souhrn testů, přesný postup spuštění a integrační plán jsou v [RELEASE_CANDIDATE_REPORT.md](RELEASE_CANDIDATE_REPORT.md).
+
+Čistá instalace, lint, typecheck a produkční build prošly. Vitest **43/43**, Playwright **40/40**, audit produkčních závislostí bez známých zranitelností. Živě ověřený OpenRouter zdarma, čtení soukromého GitHubu a Linux launcher. Praktické spuštění na Windows a GitHub zápis z aplikace zůstávají k ověření.
+
 # VibeDesk 1.3.1 • release/stability
 
 Stabilizační aktualizace navazuje na 1.3.0. Úplný zdroj bez serverových klíčů byl uložen do soukromého repozitáře `Krystof570/vibedesk`. Z revize `63305df` vznikla také samostatná větev `claude/ui-ux`. Předchozí historie zůstala v místní větvi `archive/stability-pre-publish` a v dřívějším soukromém Git bundle. Soukromé zálohy jsou oddělené od zdroje. První revize obsahuje odkaz na náhled chráněný přihlášením a místně nastavený e-mail autora v metadatech Gitu. Aktuální dokumentace odkaz vynechává a nový commit používá adresu GitHub noreply.

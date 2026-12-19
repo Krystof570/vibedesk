@@ -2,13 +2,33 @@
 
 ## Windows bez hostingu
 
-1. Stáhni zdrojový ZIP 1.3, rozbal ho do vlastní složky a nainstaluj Node.js 24 LTS. V adresáři musí být package.json a Spustit-VibeDesk.cmd. Při instalaci z Git bundle použij postup níže.
-2. Pro práci s vlastními dokumenty lze začít rovnou. Pro AI zkopíruj .env.example jako .env.local. Nastav DESK_PASSWORD na alespoň 16 náhodných znaků a vlož vlastní OPENROUTER_API_KEY. Na localhostu ponech DESK_ORIGIN prázdný. Klíče nepatří do chatu, Git historie ani zálohy.
-3. Dvakrát klikni na Spustit-VibeDesk.cmd. Při prvním spuštění nainstaluje uzamčené závislosti a sestaví projekt. Po hlášení Ready otevři http://127.0.0.1:3000/. Pro ukončení použij Ctrl+C v otevřeném okně. Pokud je port obsazený, nastav před spuštěním VIBEDESK_PORT. Při změně adresy přenes data přes Nastavení.
-4. Po změně .env.local server zastav a spusť znovu. Pro novou verzi rozbal novou složku a použij stejnou adresu a profil. Předem stáhni zálohu JSON z Nastavení. Záloha není šifrovaná.
+1. Přihlas se na GitHubu, otevři větev `release/v1.3.2-rc` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj [Node.js 24 LTS](https://nodejs.org/) včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`.
+2. Dvakrát klikni na **Spustit-VibeDesk.cmd**. První spuštění potřebuje internet pro instalaci uzamčených závislostí a sestavení. Po hlášení `Ready` otevři `http://127.0.0.1:3000/`. S Windows konzolí pracuj jako běžný uživatel. Pro ukončení stiskni Ctrl+C v okně spouštěče.
+3. Dokumenty a editory fungují ihned. Pro AI otevři vytvořený `.env.local` v Poznámkovém bloku. Nastav vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků a `OPENROUTER_API_KEY`. `DESK_ORIGIN` ponech prázdný. Ulož, restartuj VibeDesk a přihlas se. FREE ONLY je výchozí. Složka zůstává připravená na další spuštění.
+4. Při obsazeném portu nejdřív zkus otevřít původní adresu, protože tam může běžet stejný VibeDesk. Jestli port používá jiný program, uvolni ho. Pokud potřebuješ jiný port, otevři Příkazový řádek ve složce VibeDesku, spusť `set VIBEDESK_PORT=3001` a pak `Spustit-VibeDesk.cmd`. Každá kombinace adresy, portu a profilu má vlastní projekty. K přechodu použij zálohu.
 5. Bez internetu pracují místní editory s již nainstalovanými závislostmi a běžícím serverem. AI, GitHub, Vercel a vyhledávání potřebují připojení. Lokální Ollama může pracovat po stažení modelu bez internetu. V Edge nebo Chrome lze podle nabídky prohlížeče otevřít instalaci stránky jako aplikace. Manifest má samostatné okno. Pro otevření stránky potřebuješ běžící VibeDesk, protože aplikace nemá offline cache.
 
-Na Linuxu nebo macOS odpovídají prvnímu spuštění `npm ci`, `npm run build` a `npm run start:local`. Spouštěč je záměrně vázaný na 127.0.0.1. Na Windows je ověřena syntaxe dodaného postupu a stejný Node server pod Linuxem. Samotný soubor CMD nebyl v tomto prostředí spuštěn na Windows.
+### Oprava instalace
+
+Opětovné spuštění obnoví chybějící závislosti, změněný balík nebo nedokončené sestavení. Při poškození souboru, který je stále na disku, otevři Příkazový řádek v dané složce a spusť `Spustit-VibeDesk.cmd --repair`. Spouštěč znovu nainstaluje balíčky a postaví aplikaci. `.env.local` zachovává a web používá stále stejný původ. Při chybě `npm ci` zkontroluj internet a výstup v konzoli, potom spusť stejný příkaz znovu.
+
+### Aktualizace a obnova dat
+
+1. V běžícím VibeDesku dokonči práci a počkej na stav **Uloženo lokálně**. Otevři **Nastavení → Stáhnout zálohu**. Celý pracovní prostor je v JSON souboru. Ulož ho do vlastní chráněné složky, protože obsahuje čitelná data.
+2. Ukonči starý server. Rozbal novou verzi vedle původní. Přenes vlastní `.env.local` jako samostatný soubor a spusť novou verzi. Otevři stejnou adresu ve stejném profilu Chrome nebo Edge. VibeDesk použije stejná uložená data.
+3. Při přechodu na jiný počítač, profil nebo port použij **Nastavení → Obnovit zálohu** a vyber JSON. Než obnovu potvrdíš, stáhni zálohu cílové instalace. Pro přenos jediného projektu slouží export a import v nabídce Projekty.
+4. Při návratu ke staré verzi zastav novou a spusť původní ze staré složky. Pro návrat dat použij zálohu vytvořenou před aktualizací.
+
+### Checklist pro Windows 10 a 11
+
+- [ ] Čistý uživatelský profil a ZIP rozbalený do složky s mezerami v názvu. Při prvním spuštění s Node.js 24 LTS konzole ukáže `Ready`.
+- [ ] V Chrome nebo Edge vytvoř dokument. Restartuj server a ověř, že se otevře stejný projekt bez nové instalace.
+- [ ] Spusť druhou kopii a ověř hlášení obsazeného portu. První kopie musí dál odpovídat.
+- [ ] Přeruš sestavení v testovací kopii nebo spuštění vyzkoušej s chybějícím `.next/BUILD_ID`. Ověř opakované sestavení a funkčnost `--repair`.
+- [ ] Připoj vlastní klíč OpenRouteru. Ověř přihlášení a odešli krátký požadavek s FREE ONLY.
+- [ ] Stáhni zálohu, spusť novou verzi ve stejném profilu a ověř stávající projekty. Potom ji obnov v odděleném testovacím profilu.
+
+Na Linuxu prošel společný Node spouštěč včetně prvního a druhého startu, obsazeného portu, obnovy sestavení a chyby instalace. Průchod CMD ve skutečných Windows čeká na výše uvedený checklist. Ruční postup pro Linux nebo macOS je `npm ci`, `npm run build` a `npm run start:local`. Spouštěč naslouchá na `127.0.0.1`.
 
 ## Hostované možnosti
 

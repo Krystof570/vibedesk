@@ -1,6 +1,6 @@
 # VibeDesk 1.2 Pro • zpráva o vývoji a ověření
 
-Historický stav před 1.3.1. Aktuální výsledky ověření jsou v [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+Historický stav před 1.3.1. Aktuální výsledky ověření jsou v [reportu kandidáta 1.3.2](RELEASE_CANDIDATE_REPORT.md).
 
 Náhled závisí na životnosti cloudového prostředí a vyžaduje přihlášení. Projekt nebyl veřejně nasazen. Na úvod doporučuji **Nástroje Pro → Vyzkoušet ukázkový projekt → Aplikace → Výdaje → Náhled**. Ukázka má vlastní data.
 

@@ -67,3 +67,11 @@ Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, st
 - `npx playwright test pro.spec.ts reliability.spec.ts github.spec.ts` pokrývá tvorbu, úpravu, potvrzené smazání a obnovu souboru, dvojklik na Odeslat, konflikt karet, přerušení a reload, opakování neúspěšného uložení a jediné zavíratelné hlášení. Externí odpovědi se v těchto scénářích simulují.
 - `STREAM_TEST_DURATIONS=60,180 node checks/relay-duration.mjs` ověří místní produkční API se simulovaným poskytovatelem, včetně pravidelných intervalů a ukončení SSE. `FAST=1` zrychluje intervaly a neměří skutečnou délku přenosu.
 - Živý OpenRouter ověř na testovacích datech podle scénáře 1.2 Pro. Na soukromém GitHub repozitáři s vlastním oprávněním ověř výpis repozitářů, větev, historii a obsah. Simulované vytvoření větve a pull requestu je součástí sady. Pro živý zápis z aplikace použij samostatný povolený testovací repozitář.
+
+## 1.3.2 Release Candidate
+
+- V `core.test.ts` jsou varianty strukturované chyby poskytovatele, zpoždění při SSE 429, neplatný GitHub token, bezpečnost názvu commitu a rozpočet dlouhé historie. `reliability.spec.ts` ověřuje, že čekání přežije reload a následný výpadek ponechá poslední koncept.
+- V `github.spec.ts` najdeš průchod z připojení a výběru vedlejší větve přes import dvou souborů a cílenou AI úpravu až k diffu a potvrzení PR. Vitest kontroluje nové ref a rodiče commitu. GitHub a AI jsou zde simulované.
+- `release.spec.ts` ověřuje cílenou úpravu velkého českého dokumentu a zachování všech bajtů 62 souborů v exportu skutečně uloženého projektu.
+- Pro dlouhou relaci spusť v izolované kopii `npm start -- --hostname 127.0.0.1 --port 3044` a z druhého terminálu `node checks/release-soak.mjs`. Zkouška drží řízený stream 65 sekund, ověřuje jediné oznámení při opakovaných chybách, obnoví stránku uprostřed přenosu a prověří pokračování a kliknutí v náhledu. Přenos serveru samostatně měří `STREAM_TEST_DURATIONS=60,180 node checks/relay-duration.mjs`.
+- Spouštěč a aktualizaci projdi podle checklistu v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Přesný stav živého ověření uvádí [RELEASE_CANDIDATE_REPORT.md](RELEASE_CANDIDATE_REPORT.md).

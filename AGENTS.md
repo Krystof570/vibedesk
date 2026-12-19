@@ -17,4 +17,4 @@
 
 - Pro běh agenta drž souhlas konkrétního projektu, úkolu a poskytovatele v paměti běžící karty. Ukládej potvrzené kroky, revize, limity a podklady. Externí zápisy jdou přes stávající schvalovací panel.
 - Kompilační worker smí číst jen přidělený zdrojový objekt. Spouštění výsledku patří do rámce bez allow-same-origin. Nové externí importy podrob samostatnému posouzení.
-- Stabilizaci ukládej do `release/stability`. UI a UX má samostatnou větev `claude/ui-ux`. Nedávej do commitu ani archivu `.env.local` nebo profil uživatele. Stav ověření uváděj v DEVELOPMENT_STATUS.md.
+- Kandidát 1.3.2 navazuje na `release/stability` a ukládá se do `release/v1.3.2-rc`. UI a UX má samostatnou větev `claude/ui-ux`. Nedávej do commitu ani archivu `.env.local` nebo profil uživatele. Stav ověření uváděj v DEVELOPMENT_STATUS.md.
