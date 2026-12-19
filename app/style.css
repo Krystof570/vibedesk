@@ -1394,6 +1394,18 @@ aside > button {
   margin-top: 16px;
   justify-content: flex-end;
 }
+.actionDialog .bar button {
+  background: var(--soft, #f6f7fb);
+  border-color: var(--line, #e1e4ed);
+}
+.actionDialog .bar button.primary {
+  background: #593dd4;
+  color: #fff;
+  border-color: #593dd4;
+}
+.actionDialog .bar button.primary:hover {
+  background: #4930b2;
+}
 .handle:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: -2px;

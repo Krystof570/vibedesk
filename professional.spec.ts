@@ -144,9 +144,11 @@ render();
   );
   const clear = page.getByText("Vymazat data náhledu", { exact: true });
   await clear.click();
+  const approval = page.getByRole("dialog", { name: "Vymazat data náhledu" });
+  await expect(approval).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Vymazat data náhledu" }),
-  ).toBeVisible();
+    approval.getByRole("button", { name: "Vymazat", exact: true }),
+  ).toHaveCSS("background-color", "rgb(89, 61, 212)");
   await page.keyboard.press("Escape");
   await expect(clear).toBeFocused();
   await expect(frame.locator("#sum")).toHaveText("10");
