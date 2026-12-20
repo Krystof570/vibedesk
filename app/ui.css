@@ -1,0 +1,638 @@
+/* Vrstva vzhledu pracovní plochy nad sdílenými styly. */
+
+/* ───────── 1 · Tokeny ───────── */
+main {
+  --ok-bg: #e7f7ef;
+  --ok-fg: #0d6b49;
+  --ok-line: #bfe8d4;
+  --warn-bg: #fff2dc;
+  --warn-fg: #85520a;
+  --warn-line: #f2d9a8;
+  --danger: #b3263c;
+  --danger-bg: #fdecef;
+  --code-bg: #171b2e;
+  --code-fg: #eceaff;
+  --diff-add-bg: #dff6e8;
+  --diff-add-fg: #0f5132;
+  --diff-del-bg: #fde6e9;
+  --diff-del-fg: #7a1b2a;
+  --hover: color-mix(in srgb, var(--fg) 6%, transparent);
+  --ring: color-mix(in srgb, var(--violet) 50%, transparent);
+  --r-1: 6px;
+  --r-2: 9px;
+  --r-3: 14px;
+  --pop: 0 12px 34px #1a1a4a20, 0 2px 6px #1a1a4a12;
+  color-scheme: light;
+}
+main.dark {
+  --ok-bg: #12332a;
+  --ok-fg: #77dfb4;
+  --ok-line: #1f5a46;
+  --warn-bg: #3b2e14;
+  --warn-fg: #f3c981;
+  --warn-line: #5b4521;
+  --danger: #ff8fa0;
+  --danger-bg: #3a1c24;
+  --code-bg: #0f111a;
+  --diff-add-bg: #123a2c;
+  --diff-add-fg: #a4ecc9;
+  --diff-del-bg: #43202b;
+  --diff-del-fg: #ffbac5;
+  --pop: 0 14px 40px #0009, 0 2px 8px #0006;
+  color-scheme: dark;
+}
+
+/* ───────── 2 · Základ a tmavý režim ───────── */
+body {
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body:has(main.dark) {
+  background: #171924;
+  color-scheme: dark;
+}
+::placeholder {
+  color: color-mix(in srgb, var(--muted) 78%, transparent);
+}
+[role="alert"] {
+  color: var(--danger);
+}
+.free {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border-color: var(--ok-line);
+}
+.free.paid {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-line);
+}
+.free:hover {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  filter: brightness(0.97);
+}
+.free.paid:hover {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+main.dark .avatar {
+  background: #363151;
+  color: #d3caff;
+}
+main.dark .quick button:nth-child(1) i {
+  color: #86adff;
+}
+main.dark .quick button:nth-child(2) i {
+  color: #5fd9a6;
+}
+main.dark .quick button:nth-child(3) i {
+  color: #ffac66;
+}
+main.dark .quick button:nth-child(4) i {
+  color: #c0a2ff;
+}
+.quick i {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+main.dark .quick button > svg {
+  color: var(--muted);
+}
+main.dark .waves {
+  opacity: 0.16;
+}
+main.dark .box {
+  box-shadow:
+    0 6px 24px #0005,
+    0 1px 3px #0004;
+}
+main.dark .md pre,
+main.dark .result pre {
+  border: 1px solid var(--line);
+}
+.md pre,
+.result pre {
+  background: var(--code-bg);
+  color: var(--code-fg);
+}
+.md code:not(pre code) {
+  background: var(--hover);
+  padding: 0.1em 0.38em;
+  border-radius: 5px;
+  font-size: 0.92em;
+}
+.md a {
+  color: var(--violet);
+}
+.md blockquote {
+  margin-inline: 0;
+  padding: 2px 14px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.deskNotice {
+  border-radius: var(--r-3);
+  box-shadow: var(--pop);
+}
+
+/* ───────── 3 · Postranní panel ───────── */
+aside {
+  padding: 0 12px 16px;
+}
+aside > button,
+.recent button {
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  gap: 10px;
+  font-size: 0.97em;
+  font-weight: 500;
+}
+aside > button:hover,
+.recent button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+aside > button.accent,
+.recent button.active,
+aside > button.accent:hover,
+.recent button.active:hover {
+  background: var(--active);
+  color: var(--violet);
+  box-shadow: inset 2px 0 0 var(--violet);
+}
+aside .primary.new {
+  min-height: 38px;
+  border-radius: 10px;
+}
+aside .primary.new:hover {
+  color: #fff;
+}
+.count {
+  margin-left: auto;
+  flex-shrink: 0;
+  min-width: 1.9em;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 0.78em;
+  font-weight: 620;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.accent .count,
+.active .count {
+  background: color-mix(in srgb, var(--violet) 16%, transparent);
+  color: var(--violet);
+}
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+aside h4 {
+  margin: 22px 10px 6px;
+}
+.handle:hover,
+.handle:active {
+  background: var(--ring);
+}
+
+/* ───────── 4 · Záhlaví a dialogy ───────── */
+.back,
+.shade {
+  background: color-mix(in srgb, #0b0b1c 52%, transparent);
+}
+.dialog {
+  box-shadow: var(--pop);
+}
+.dialog header {
+  height: 54px;
+  padding: 0 12px 0 20px;
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 1.1em;
+  letter-spacing: -0.02em;
+}
+.dialog .body {
+  padding: 18px 20px 22px;
+}
+.body h3 {
+  margin: 20px 0 6px;
+  font-size: 1.02em;
+}
+.body .row:hover {
+  background: var(--hover);
+}
+.body .row button[aria-label^="Smazat"]:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.body .row small {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+/* ───────── 5 · Chat a dlouhé konverzace ───────── */
+.feed .inner {
+  width: min(780px, 92%);
+  padding: 26px 0 10px;
+}
+.feed section {
+  position: relative;
+  padding-block: 10px;
+  margin-bottom: 4px;
+}
+.feed section:not(:first-of-type).user {
+  margin-top: 18px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.feed section > b {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.76em;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.feed section.assistant > b {
+  color: var(--violet);
+}
+.feed section > button[title] {
+  padding: 5px;
+  margin-top: 4px;
+  opacity: 0.42;
+  transition: opacity 0.14s;
+}
+.feed section:hover > button[title],
+.feed section:focus-within > button[title],
+.feed section > button[title]:hover {
+  opacity: 1;
+}
+@media (hover: none) {
+  .feed section > button[title] {
+    opacity: 0.8;
+  }
+}
+.feed section small {
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.result {
+  border-radius: var(--r-3);
+  border-color: var(--line);
+  border-left-color: var(--violet);
+}
+.result > strong {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 0.9em;
+}
+.result button,
+.feed section > button.accent {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  margin: 3px 4px 3px 0;
+}
+.feed section > button.accent {
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 40%, var(--line));
+}
+.jump {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  width: max-content;
+  margin: 8px auto 0;
+  padding: 7px 14px 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 0.88em;
+  box-shadow: var(--pop);
+  z-index: 2;
+}
+.jump:hover {
+  border-color: var(--violet);
+}
+.jump svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ───────── 6 · Přehled práce AI ───────── */
+.activity {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--violet);
+  border-radius: var(--r-3);
+  background: var(--soft);
+  font-size: 0.9em;
+}
+.activity .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--muted);
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+}
+.activity .completedBlock,
+.activity .workingBlock {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  overflow-wrap: anywhere;
+}
+.activity .completedBlock {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+/* ───────── 7 · Editor, nástrojová lišta a záložky ───────── */
+.right header {
+  gap: 2px;
+}
+.right header button {
+  padding: 7px;
+  border-radius: 8px;
+}
+.right header .grow {
+  font-weight: 620;
+  font-size: 1.02em;
+}
+.right header .grow svg {
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.right header .grow:hover svg,
+.right header .grow:focus-visible svg {
+  opacity: 1;
+}
+.editor .bar {
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg);
+}
+.editor .bar button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 84%, var(--muted));
+  font-size: 0.92em;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.editor .bar button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.editor .bar button.accent,
+.editor .bar button[aria-pressed="true"] {
+  background: var(--active);
+  border-color: color-mix(in srgb, var(--violet) 30%, transparent);
+  color: var(--violet);
+}
+.editor .bar .sep {
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 1px;
+  margin: 4px 5px;
+  background: var(--line);
+}
+.editor .bar select,
+.editor .bar input {
+  min-height: 30px;
+  padding: 4px 8px;
+  background: var(--soft);
+}
+.editor .bar summary {
+  padding: 4px 9px;
+  border-radius: var(--r-1);
+}
+.editor .bar summary:hover {
+  background: var(--hover);
+}
+.editor .bar small {
+  color: var(--muted);
+}
+.tabs {
+  gap: 2px;
+  padding: 6px 10px 0;
+  background: var(--bg);
+}
+.tabs span {
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+.tabs span:has(.accent) {
+  background: var(--soft);
+  border-color: var(--line);
+}
+.tabs button {
+  padding: 7px 10px;
+  font-size: 0.9em;
+  border-radius: 6px;
+}
+.tabs button.accent {
+  background: transparent;
+  color: var(--fg);
+  font-weight: 620;
+}
+.tabs button[aria-label^="Zavřít"] {
+  padding: 3px 6px;
+  opacity: 0.5;
+}
+.tabs button[aria-label^="Zavřít"]:hover {
+  opacity: 1;
+}
+.editor .cm-editor.cm-editor {
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+.editor .cm-editor .cm-gutters {
+  background: var(--soft);
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+.editor .cm-editor.cm-focused {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.editor .cm-editor .cm-activeLine,
+.editor .cm-editor .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--violet) 8%, transparent);
+}
+.issues {
+  border-radius: var(--r-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--violet);
+}
+.studio.menu button {
+  border-radius: var(--r-3);
+}
+.studio.menu button:hover {
+  background: var(--active);
+}
+
+/* ───────── 8 · Zobrazení změn (diff) ───────── */
+.diffStat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+.diffStat b {
+  font-weight: 650;
+}
+.diffStat .plus {
+  color: var(--ok-fg);
+}
+.diffStat .minus {
+  color: var(--danger);
+}
+.diff {
+  padding: 0;
+  margin: 0 0 12px;
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    12.5px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.diff .ln {
+  display: block;
+  padding: 0 10px 0 6.4em;
+  text-indent: -6.4em;
+}
+.diff .ln::before {
+  content: attr(data-n) " " attr(data-m) " ";
+  display: inline-block;
+  width: 6.4em;
+  padding-right: 0.7em;
+  text-indent: 0;
+  text-align: right;
+  color: var(--muted);
+  opacity: 0.8;
+  user-select: none;
+  white-space: pre;
+}
+.diff .add .ln {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
+}
+.diff .del .ln {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
+}
+.diff .add .ln::before,
+.diff .del .ln::before {
+  color: inherit;
+  font-weight: 700;
+}
+.diff .fold > summary {
+  display: block;
+  padding: 4px 10px;
+  border-block: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--muted);
+  font:
+    12px ui-sans-serif,
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.diff .fold > summary::before {
+  content: "▸ ";
+}
+.diff .fold[open] > summary::before {
+  content: "▾ ";
+}
+.diff .fold > summary::-webkit-details-marker {
+  display: none;
+}
+.diff .fold > summary:hover {
+  color: var(--violet);
+}
+
+/* ───────── 9 · Náhled aplikace ───────── */
+.frameStage {
+  padding: 4px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+.frameStage > iframe {
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px #1a1a4a14;
+}
+.frameLoading {
+  border-radius: var(--r-2);
+}
+
+/* ───────── 10 · Dotyk, pohyb a tisk ───────── */
+@media (pointer: coarse) {
+  aside > button,
+  .recent button,
+  .box button,
+  .right header button {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .quick button:hover,
+  .primary:hover {
+    transform: none;
+  }
+}
+@media print {
+  .activity,
+  .jump,
+  .diffStat {
+    display: none !important;
+  }
+}

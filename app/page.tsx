@@ -112,6 +112,21 @@ import { largeProject, readProjectPlan, releaseProposal, stageFiles, stageReques
 import { assignRequirements, memoryContext, requirements, requirementsFor } from "../project-context";
 import { editPlanRequest, editProposal, editStep, editTarget, readEditPlan, stageEdit } from "../project-edit";
 import { problems } from "./diagnostics";
+function fileProgress(source: string) {
+  const files = new Map<string, { path: string; closed: boolean }>();
+  let current: { path: string; closed: boolean } | undefined;
+  for (const match of source.matchAll(/^(?:@@FILE ([^\r\n]+)|(@@END)\s*)$/gm)) {
+    if (match[1]) {
+      const path = match[1].trim();
+      current = { path, closed: false };
+      files.set(path, current);
+    } else if (current) {
+      current.closed = true;
+      current = undefined;
+    }
+  }
+  return [...files.values()];
+}
 const db = new Dexie("VibeDesk");
 db.version(1).stores({ desk: "id" });
 const icons = [FileText, Table2, ChartColumn, CodeXml],
@@ -450,8 +465,10 @@ function Desk({
   const input = useRef<HTMLTextAreaElement>(null),
     file = useRef<HTMLInputElement>(null),
     abort = useRef<AbortController | null>(null),
-    end = useRef<HTMLDivElement>(null),
+    feed = useRef<HTMLDivElement>(null),
+    following = useRef(true),
     last = useRef("");
+  const [away, setAway] = useState(false);
   const importing = useRef(false);
   const cooldown = useRef<Record<string, number>>({});
   function modelDelay(service: string, id: string) {
@@ -725,8 +742,14 @@ function Desk({
         .catch(() => Z("Katalog modelů je nedostupný."));
   }, [modal, provider]);
   useEffect(() => {
-    end.current?.scrollIntoView();
-  }, [stream, c.messages.length]);
+    following.current = true;
+    setAway(false);
+    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [c.id]);
+  useEffect(() => {
+    if (following.current && feed.current)
+      feed.current.scrollTop = feed.current.scrollHeight;
+  }, [stream, c.messages.length, phone]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (document.querySelector("dialog.actionDialog[open]")) return;
@@ -1381,6 +1404,8 @@ function Desk({
       actual = chosen;
     const elapsed = () =>
       ((performance.now() - started) / 1000).toFixed(3) + " s";
+    following.current = true;
+    setAway(false);
     setPhase("Připojování k modelu");
     setSeconds(0);
     H(true);
@@ -2770,6 +2795,8 @@ function Desk({
           <h4>Pracovní prostor</h4>
           {["Projekty", ...kinds, "GitHub", "Historie"].map((k, i) => {
             const Icon = [FolderClosed, ...icons, GitBranch, History][i];
+            const count = k === "Projekty" ? s.projects.length :
+              (kinds as readonly string[]).includes(k) ? p.items.filter((item) => item.kind === k).length : undefined;
             return (
               <button
                 key={k}
@@ -2777,7 +2804,8 @@ function Desk({
                 onClick={() => (k === "GitHub" ? open(k) : show(k))}
               >
                 <Icon />
-                {k}
+                <span>{k}</span>
+                {count !== undefined && <span className="count" aria-hidden="true" title={count + " položek"}>{count}</span>}
               </button>
             );
           })}
@@ -2908,7 +2936,11 @@ function Desk({
                 </div>
               </>
             ) : (
-              <div className="feed scroll">
+              <div className="feed scroll" ref={feed} onScroll={(event) => {
+                const element = event.currentTarget;
+                following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 120;
+                setAway(!following.current);
+              }}>
                 <div className="inner">
                   {c.messages.map((m, i) => (
                     <section className={m.role} key={i}>
@@ -2918,7 +2950,7 @@ function Desk({
                       m.op ||
                       m.target ||
                       /^\s*(?:<|@@APP|\{)/.test(m.text) ? (
-                        <div className="result">
+                        <div className={"result" + (m === partialMessage() ? " activity" : "")}>
                           <strong role="status">
                             {m === partialMessage()
                               ? phase + " · " + seconds + " s"
@@ -2940,25 +2972,17 @@ function Desk({
                                 "Nový soubor"}
                             </p>
                           )}
-                          {Array.from(
-                            (m === partialMessage() ? stream : m.text).matchAll(
-                              /^@@FILE (.+)$/gm,
-                            ),
-                            (v, j) => (
-                              <div key={j}>
-                                {v[1]} ·{" "}
-                                {m.op
-                                  ? "ověřeno"
-                                  : m.target
-                                    ? "uloženo"
-                                    : (m === partialMessage() ? stream : m.text)
-                                          .slice(v.index)
-                                          .includes("\n@@END")
-                                      ? "dokončený blok"
-                                      : "rozpracováno"}
-                              </div>
-                            ),
+                          {m === partialMessage() && (
+                            <span className="meta">
+                              {m.recovery?.model}
+                              {!!stream.length && <span>{stream.length.toLocaleString("cs")} znaků</span>}
+                            </span>
                           )}
+                          {fileProgress(m === partialMessage() ? stream : m.text).map(({ path, closed }) => (
+                            <div key={path} className={closed ? "completedBlock" : "workingBlock"}>
+                              {path} · {m.op ? "ověřeno" : m.target ? "uloženo" : closed ? "dokončený blok" : "rozpracováno"}
+                            </div>
+                          ))}
                           {m.recovery && m !== partialMessage() && (
                             <p role={canResume(m) ? "alert" : undefined}>
                               {m.recovery.reason}
@@ -3175,7 +3199,15 @@ function Desk({
                     </section>
                   ))}
 
-                  <div ref={end} />
+                  {away && (
+                    <button className="jump" onClick={() => {
+                      following.current = true;
+                      setAway(false);
+                      if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+                    }}>
+                      <ChevronDown /> Přejít na konec
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -3438,6 +3470,7 @@ function Desk({
             {Editor && a ? (
               <Editor
                 a={a}
+                dark={s.dark}
                 projectId={p.id}
                 add={add}
                 inspect={(prompt, paths, mode, runOnce) => {
