@@ -177,7 +177,7 @@ export function PreviewTests({
 
   const running = !!frameSource;
   return (
-    <details className="functionalChecks">
+    <details className="functionalChecks" open={autoRun || undefined}>
       <summary>Testy aplikace · {tests.length}</summary>
       <p>
         Kontroly běží od začátku v izolované kopii náhledu s prázdnými daty. Po
@@ -339,7 +339,7 @@ export function ProposalChecks({
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
 }) {
-  const [active, activate] = useState(false);
+  const [active, activate] = useState(!!autoRun);
   const [built, setBuilt] = useState<{
     files: Record<string, string>;
     source?: string;

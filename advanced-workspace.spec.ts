@@ -71,6 +71,9 @@ test("Deep Work uses the existing approved queue and makes only the two needed r
   await expect(page.getByRole("dialog", { name: "Návrh změny" })).toContainText(
     "index.html",
   );
+  await expect(page.getByRole("dialog", { name: "Návrh změny" })).toContainText(
+    "Prošlo · Spuštění bez výjimky",
+  );
   await page.getByText("Přijmout", { exact: true }).click();
   await page.getByText("Náhled", { exact: true }).click();
   await expect(
@@ -201,4 +204,123 @@ test("a short follow-up uses the open app and the explicit Czech undo stays loca
   await page.getByTitle("Odeslat", { exact: true }).click();
   await expect(title).toHaveCSS("color", "rgb(0, 0, 128)");
   expect(calls).toBe(1);
+});
+
+test("multipage preview keeps relative assets, form behavior and layout checks inside its sandbox", async ({
+  page,
+}) => {
+  const { zipSync, strToU8 } = await import("fflate");
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "Fiktivní zkušební stránky.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(
+      zipSync({
+        "index.html": strToU8(
+          '<h1>Úvod</h1><a href="info/kontakt.html#formular">Přejít na kontakt</a>',
+        ),
+        "info/kontakt.html": strToU8(
+          '<link rel="stylesheet" href="../styles.css"><h1>Kontakt</h1><p id="dim">Málo kontrastu</p><form id="formular"><input id="name" required><button>Ověřit</button></form><output id="result"></output><a href="../index.html">Zpět na úvod</a><script src="../contact.js"></script>',
+        ),
+        "styles.css": strToU8(
+          "body{background:#fff}h1{color:navy}#dim{color:#bbb;width:700px}",
+        ),
+        "contact.js": strToU8(
+          'document.querySelector("form").onsubmit=e=>{e.preventDefault();document.querySelector("output").textContent="Lokální kontrola: "+document.querySelector("input").value}',
+        ),
+      }),
+    ),
+  });
+  await expect(page.getByRole("dialog", { name: "Kontext" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByText("Náhled", { exact: true }).click();
+  const iframe = page.locator('iframe[title="Živý náhled"]');
+  const frame = iframe.contentFrame();
+  await expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
+  await frame.getByRole("link", { name: "Přejít na kontakt" }).click();
+  await expect(page.getByLabel("Stránka náhledu")).toHaveValue(
+    "info/kontakt.html",
+  );
+  await expect(frame.getByRole("heading", { name: "Kontakt" })).toHaveCSS(
+    "color",
+    "rgb(0, 0, 128)",
+  );
+  await frame.getByRole("textbox").fill("Fiktivní jméno");
+  await frame.getByRole("button", { name: "Ověřit" }).click();
+  await expect(frame.locator("#result")).toHaveText(
+    "Lokální kontrola: Fiktivní jméno",
+  );
+  await page.getByLabel("Šířka živého náhledu").selectOption("375px");
+  await page.getByRole("button", { name: "Zkontrolovat rozložení" }).click();
+  const report = page
+    .getByRole("status")
+    .filter({ hasText: "Místní kontrola DOM" });
+  await expect(report).toContainText(/přetečení [1-9]\d* px/);
+  await expect(report).toContainText("pole bez popisku 1");
+  await expect(report).toContainText(/nízký kontrast [1-9]/);
+  await expect(report).toContainText("Vizuální posouzení AI neproběhlo.");
+  await frame.getByRole("link", { name: "Zpět na úvod" }).click();
+  await expect(frame.getByRole("heading", { name: "Úvod" })).toBeVisible();
+});
+
+test("two actual screenshots use one consented Vision request", async ({
+  page,
+}) => {
+  let calls = 0;
+  let photo = "";
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "models")
+      return route.fulfill({
+        json: [
+          {
+            id: "visual:free",
+            name: "Zkušební Vision",
+            free: true,
+            vision: true,
+            context_length: 32000,
+          },
+        ],
+      });
+    if (body.action !== "chat")
+      return route.fulfill({
+        json: { auth: true, ai: true, paidEnabled: false },
+      });
+    calls++;
+    expect(body).toMatchObject({
+      model: "visual:free",
+      paid: false,
+      mode: "ASK",
+    });
+    photo = body.image;
+    expect(body.messages.at(-1).content).toContain(
+      "První je vlevo, druhý vpravo",
+    );
+    return route.fulfill(stream("Simulovaná odpověď k dvojici snímků."));
+  });
+  await page.goto("/");
+  const before = await page.screenshot({ scale: "css" });
+  await page.getByTitle("Změnit motiv").click();
+  const after = await page.screenshot({ scale: "css" });
+  await page.getByTitle("Kontext", { exact: true }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Porovnat dva screenshoty" }).click();
+  const chooser = await choosing;
+  expect(chooser.isMultiple()).toBe(true);
+  await chooser.setFiles([
+    { name: "pred.png", mimeType: "image/png", buffer: before },
+    { name: "po.png", mimeType: "image/png", buffer: after },
+  ]);
+  await expect(page.getByTitle("Odebrat obrázek")).toContainText(
+    "Vlevo: pred.png · vpravo: po.png",
+  );
+  await page.locator(".box textarea").fill("Porovnej kontrast snímků.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(
+    page.getByText("Simulovaná odpověď k dvojici snímků.", { exact: true }),
+  ).toBeVisible();
+  expect(calls).toBe(1);
+  expect(photo).toMatch(/^data:image\/jpeg;base64,\/9j\//);
+  expect(photo.length).toBeLessThanOrEqual(390000);
+  await expect(page.getByTitle("Odebrat obrázek")).toHaveCount(0);
 });

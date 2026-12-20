@@ -21,3 +21,11 @@ Krátký navazující pokyn může použít otevřenou aplikaci, poslední přij
 Důležité věty uživatele mimo běžné okno chatu lze vrátit do kontextu doslova v samostatném znakovém rozpočtu. Použitá místa jsou dohledatelná podle čísla zprávy a v dialogu Kontext se dají vypnout. Plány dál drží původní požadavky zvlášť. Vyhledávání a výběr úryvků běží místně, starší interní odpovědi a rozpracované přenosy se k novému zadání nepřidávají.
 
 Šest cílených scénářů Playwright prošlo. Ve 30 výměnách se simulovaným poskytovatelem zůstalo první přesné pravidlo dohledatelné a historie se obnovila po reloadu. Změna stylu z krátkého pokynu proběhla po vyžádání souhlasu. Následný návrat neposlal další AI požadavek.
+
+## Fáze 3 · vícestránkový náhled a skutečné vizuální podklady
+
+V izolovaném náhledu fungují odkazy mezi místními stránkami, kotvy, přepínač stránky a relativní styly a skripty včetně podadresářů. Přesun souboru zohledňuje statické odkazy mezi stránkami. Diagnostika uvádí chybějící cíle. Náhled nezískal síťový přístup, cookies ani přístup k hostitelským souborům. Formulář v regresním scénáři ověřuje místní vstup a výsledek.
+
+Místní kontrola měří přetečení, přítomnost hlavního nadpisu, popisky formulářových polí, alternativní text a kontrast u měřitelných jednobarevných textů. Odlišuje měření DOM od vyhodnocení skutečného snímku. Dva vybrané screenshoty se v prohlížeči spojí do jednoho JPEG s označeným pořadím. Externímu modelu se odešlou až po potvrzení jednoho požadavku. Ověřen je skutečný přenos dvojice snímků v prohlížeči se simulovanou odpovědí Vision. Modelový úsudek v této relaci zůstává k ověření.
+
+Deep Work spouští dostupné skutečné kontroly izolovaného návrhu při otevření schvalovacího dialogu. Kontrola je založená na chování nebo stavu DOM. Živý náhled při přesunu obsahu po odstranění diagnostiky čeká na vykreslení rodičovského rozvržení. Při opravě zdroje zůstává poslední platný náhled k dispozici.

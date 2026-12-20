@@ -169,6 +169,7 @@ test("invalid inline JavaScript keeps the last working preview and names the sou
   );
   await click(page, "Náhled");
   const frame = page.frameLocator('iframe[title="Živý náhled"]');
+  await expect(page.locator('iframe[title="Živý náhled"]')).toHaveAttribute("aria-busy", "false");
   await frame.getByRole("button", { name: "Vyzkoušet" }).click();
   await expect(frame.getByRole("button", { name: "Hotovo" })).toBeVisible();
   await click(page, "Kód");
@@ -188,6 +189,7 @@ test("invalid inline JavaScript keeps the last working preview and names the sou
   await expect(page.locator(".issues")).toContainText("index.html");
   await page.getByTitle("Zpět", { exact: true }).click();
   await expect(page.getByText("Problémy (0)", { exact: true })).toBeVisible();
+  await expect(page.locator('iframe[title="Živý náhled"]')).toHaveAttribute("aria-busy", "false");
   await frame.getByRole("button", { name: "Vyzkoušet" }).click();
   await expect(frame.getByRole("button", { name: "Hotovo" })).toBeVisible();
 });

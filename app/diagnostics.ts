@@ -3,6 +3,7 @@ import { css } from "@codemirror/lang-css";
 import { buildIndex, missingExports, resolveReference } from "../project-index";
 export function problems(files: Record<string, string>) {
   const issues: { path: string; detail: string }[] = [];
+  const index = buildIndex(files);
   function syntax(path: string, text: string, firstLine = 1) {
     if (text.length < 200000) {
       const lang = path.endsWith(".css")
@@ -45,6 +46,16 @@ export function problems(files: Record<string, string>) {
             detail: "Duplicitní HTML id " + id.slice(0, 100),
           });
         used.add(id);
+      }
+    }
+    if (path.endsWith(".html")) {
+      const links = index.entries.get(path)?.references ?? [];
+      for (const { value, navigation } of links) {
+        if (navigation && !resolveReference(files, path, value))
+          issues.push({
+            path,
+            detail: "Chybí stránka odkazu " + value.slice(0, 200),
+          });
       }
     }
     if (path.endsWith(".html"))
@@ -93,7 +104,7 @@ export function problems(files: Record<string, string>) {
       }
     }
   }
-  return [...issues, ...missingExports(buildIndex(files))].slice(0, 50);
+  return [...issues, ...missingExports(index)].slice(0, 50);
 }
 export async function pretty(path: string, text: string) {
   const { format } = await import("prettier/standalone");

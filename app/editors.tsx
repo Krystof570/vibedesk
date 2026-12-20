@@ -1,4 +1,10 @@
-import { preview, previewDocument, Sandbox } from "./preview-frame";
+import {
+  preview,
+  previewDocument,
+  previewLink,
+  previewPage,
+  Sandbox,
+} from "./preview-frame";
 import { PreviewTests } from "./preview-tests";
 import { useActionDialog } from "./action-dialog";
 import {
@@ -1011,6 +1017,11 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
   const [visual, picking] = useState(false),
     [picked, choose] = useState(""),
     [debug, debugSet] = useState(false);
+  const [navigation, navigate] = useState({ path: "", fragment: "" });
+  const [layoutReport, setLayoutReport] = useState<string>();
+  const layoutId = useRef("");
+  const layoutTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(layoutTimer.current), []);
   const findings = useMemo(() => problems(a.data.files), [a.data.files]);
   const syntaxError = findings.some((issue) =>
     issue.detail.startsWith("Chyba syntaxe"),
@@ -1022,6 +1033,7 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
   }>();
   const [bundle, setBundle] = useState<{
     files: Record<string, string>;
+    page: string;
     html?: string;
     error?: string;
   }>();
@@ -1055,20 +1067,23 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
   );
   // Opening the sandbox must not first render an empty or stale document.
   // Debounce only live typing in split view.
-  const entry = scriptEntry(files);
+  const page = previewPage(files, navigation.path);
+  const entry = scriptEntry(files, page);
   useEffect(() => {
     if (!entry || mode === "Kód") return;
     let active = true;
     const timer = setTimeout(() => {
       void compilePreview(files, entry).then(
         (output) => {
-          if (active) setBundle({ files, html: preview(files, output) });
+          if (active)
+            setBundle({ files, page, html: preview(files, output, page) });
         },
         (error) => {
           if (active)
             setBundle((previous) => ({
               files,
-              html: previous?.html,
+              page,
+              html: previous?.page === page ? previous.html : undefined,
               error: String(error.message || error).slice(0, 3000),
             }));
         },
@@ -1078,12 +1093,19 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
       active = false;
       clearTimeout(timer);
     };
-  }, [files, entry, mode, restart]);
+  }, [files, entry, mode, restart, page]);
   const plainSource = useMemo(
-    () => (mode === "Náhled" && !entry && !syntaxError ? preview(files) : src),
-    [mode, files, src, entry, syntaxError],
+    () =>
+      mode === "Náhled" && !entry && !syntaxError
+        ? preview(files, undefined, page)
+        : src,
+    [mode, files, src, entry, syntaxError, page],
   );
-  const currentSource = entry ? bundle?.html : plainSource;
+  const currentSource = entry
+    ? bundle?.page === page
+      ? bundle.html
+      : undefined
+    : plainSource;
   const frameDocument = useMemo(() => {
     if (!currentSource || mode === "Kód") return;
     const session = crypto.randomUUID();
@@ -1094,9 +1116,35 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
         enabled: persist,
         entries,
         session,
+        fragment: navigation.fragment,
       }),
     };
-  }, [currentSource, mode, persist, restart, scope]);
+  }, [currentSource, mode, persist, restart, scope, page, navigation.fragment]);
+  function inspectLayout() {
+    if (!frameDocument || !frame.current?.contentWindow || layoutId.current)
+      return;
+    const id = crypto.randomUUID();
+    layoutId.current = id;
+    setLayoutReport("Provádím místní kontrolu rozložení…");
+    layoutTimer.current = setTimeout(() => {
+      layoutId.current = "";
+      setLayoutReport("Náhled na místní kontrolu neodpověděl.");
+    }, 3500);
+    frame.current.contentWindow.postMessage(
+      {
+        kind: "preview-layout",
+        id,
+        session: frameDocument.session,
+      },
+      "*",
+    );
+  }
+  useEffect(() => {
+    layoutId.current = "";
+    clearTimeout(layoutTimer.current);
+    setLayoutReport(undefined);
+  }, [frameDocument, width]);
+
   function changeStorage(enabled: boolean, clear = false) {
     try {
       if (clear) localStorage.removeItem(scope);
@@ -1146,11 +1194,11 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
     picking(false);
     if (mode === "Kód" || entry || syntaxError) return;
     const t = setTimeout(
-      () => U(preview(files)),
+      () => U(preview(files, undefined, page)),
       mode === "Rozdělit" ? 350 : 0,
     );
     return () => clearTimeout(t);
-  }, [files, mode, entry, syntaxError]);
+  }, [files, mode, entry, syntaxError, page]);
   useEffect(() => {
     function receive(e: MessageEvent) {
       if (
@@ -1159,6 +1207,63 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
         e.origin !== "null"
       )
         return;
+      if (e.data?.session === frameDocument?.session && frameDocument) {
+        if (e.data.kind === "preview-nav" && typeof e.data.href === "string") {
+          const destination = previewLink(files, page, e.data.href);
+          if (destination) navigate(destination);
+          return;
+        }
+        if (
+          e.data.kind === "preview-layout" &&
+          layoutId.current &&
+          e.data.id === layoutId.current
+        ) {
+          const {
+            viewport,
+            overflow,
+            headings,
+            unlabelled,
+            missingAlt,
+            contrastSamples,
+            lowContrast,
+          } = e.data;
+          if (
+            [
+              viewport,
+              overflow,
+              headings,
+              unlabelled,
+              missingAlt,
+              contrastSamples,
+              lowContrast,
+            ].every(
+              (value) =>
+                Number.isSafeInteger(value) && value >= 0 && value <= 1000000,
+            )
+          ) {
+            clearTimeout(layoutTimer.current);
+            layoutId.current = "";
+            setLayoutReport(
+              "Místní kontrola DOM · šířka " +
+                viewport +
+                " px · přetečení " +
+                overflow +
+                " px · nadpisy H1 " +
+                headings +
+                " · pole bez popisku " +
+                unlabelled +
+                " · obrázky bez alt " +
+                missingAlt +
+                " · nízký kontrast " +
+                lowContrast +
+                " z " +
+                contrastSamples +
+                " měřitelných textů. Vizuální posouzení AI neproběhlo.",
+            );
+          }
+          return;
+        }
+      }
       if (
         e.data?.kind === "preview-data" &&
         persist &&
@@ -1241,7 +1346,7 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [visual, persist, scope, frameDocument, files]);
+  }, [visual, persist, scope, frameDocument, files, page]);
   const issues = [
     ...findings.filter(
       (issue) =>
@@ -1532,6 +1637,21 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
       {mode !== "Kód" && (
         <>
           <div className="bar">
+            {keys.filter((path) => /\.html$/i.test(path)).length > 1 && (
+              <select
+                aria-label="Stránka náhledu"
+                value={page}
+                onChange={(event) =>
+                  navigate({ path: event.target.value, fragment: "" })
+                }
+              >
+                {keys
+                  .filter((path) => /\.html$/i.test(path))
+                  .map((path) => (
+                    <option key={path}>{path}</option>
+                  ))}
+              </select>
+            )}
             <select
               aria-label="Šířka živého náhledu"
               value={width}
@@ -1656,10 +1776,23 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
                 width={width}
                 source={frameDocument.html}
                 visual={visual}
+                layout={JSON.stringify([
+                  debug,
+                  syntaxError,
+                  bundle?.error,
+                  Boolean(picked),
+                  Boolean(dataError),
+                ])}
               />
             ) : (
               !bundle?.error &&
               !syntaxError && <p role="status">Sestavuji náhled…</p>
+            )}
+            {frameDocument && (
+              <div className="bar">
+                <button onClick={inspectLayout}>Zkontrolovat rozložení</button>
+                {layoutReport && <p role="status">{layoutReport}</p>}
+              </div>
             )}
             <PreviewTests
               source={

@@ -438,29 +438,50 @@ export default function Page() {
   );
 }
 
-async function prepareImage(file: File) {
+async function prepareImage(...files: File[]) {
   if (
-    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-    file.size > 8000000
+    !files.length ||
+    files.length > 2 ||
+    files.some(
+      (file) =>
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+        file.size > 8000000,
+    )
   )
-    throw Error("Zvol PNG, JPEG nebo WebP do 8 MB.");
-  const bmp = await createImageBitmap(file);
+    throw Error(
+      "Zvol jeden obrázek nebo dva screenshoty PNG, JPEG či WebP do 8 MB na soubor.",
+    );
+  const bitmaps: ImageBitmap[] = [];
   try {
-    const scale = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+    for (const file of files) bitmaps.push(await createImageBitmap(file));
+    const maxWidth = bitmaps.length === 2 ? 750 : 1024;
+    const sizes = bitmaps.map((bitmap) => {
+      const scale = Math.min(1, maxWidth / bitmap.width, 1024 / bitmap.height);
+      return {
+        width: Math.max(1, Math.round(bitmap.width * scale)),
+        height: Math.max(1, Math.round(bitmap.height * scale)),
+      };
+    });
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bmp.width * scale));
-    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const gap = bitmaps.length === 2 ? 12 : 0;
+    canvas.width = sizes.reduce((n, size) => n + size.width, gap);
+    canvas.height = Math.max(...sizes.map((size) => size.height));
     const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    let offset = 0;
+    bitmaps.forEach((bitmap, index) => {
+      const { width, height } = sizes[index];
+      ctx.drawImage(bitmap, offset, 0, width, height);
+      offset += width + gap;
+    });
     for (const quality of [0.84, 0.65, 0.45]) {
       const url = canvas.toDataURL("image/jpeg", quality);
       if (url.length <= 390000) return url;
     }
     throw Error("Obrázek je příliš složitý, vyber menší výřez.");
   } finally {
-    bmp.close();
+    for (const bitmap of bitmaps) bitmap.close();
   }
 }
 function Desk({
@@ -496,6 +517,7 @@ function Desk({
     [models, B] = useState<Model[]>([]),
     [paid, F] = useState(false),
     [photo, setPhoto] = useState(""),
+    [paired, setPaired] = useState<string[]>(),
     [context, A] = useState<string[]>([]),
     [generating, H] = useState(false),
     [preparing, setPreparing] = useState(false),
@@ -506,6 +528,7 @@ function Desk({
     [phone, O] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null),
     file = useRef<HTMLInputElement>(null),
+    screenshotPair = useRef(false),
     abort = useRef<AbortController | null>(null),
     feed = useRef<HTMLDivElement>(null),
     following = useRef(true),
@@ -1005,7 +1028,7 @@ function Desk({
               JSON.stringify(
                 job.requirements!.map(({ id, text }) => ({ id, text })),
               ) +
-              '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. V needs uváděj jen soubory skutečně načítané nebo používané daným souborem, například index.html potřebuje styles.css a ten nemá žádnou závislost. Ostatní zdroje nepotřebují index.html. Nejvýše ' +
+              '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. V needs uváděj jen soubory skutečně načítané nebo používané daným souborem, například index.html potřebuje styles.css a ten nemá žádnou závislost. Ostatní zdroje nepotřebují index.html. U vícestránkového webu naplánuj jednotlivé stránky HTML a společné styly, konzistentní typografii, popisky formulářů, responzivní navigaci a metadata každé stránky. Bez backendu označ formulář jako místní ukázku bez doručení. Navigační odkazy mezi stránkami patří do jejich účelu, bez cyklických závislostí v needs. Nejvýše ' +
               Math.min(48, limits.steps * 2, (limits.requests - 1) * 2) +
               ' souborů. Ke každému souboru uveď contract: {"exports":[{"name":"init","args":["state"],"returns":"void"}],"dom":[{"id":"save","tag":"button"}]}. V contract.exports uváděj deklarované veřejné funkce JavaScriptu a parametry ve správném pořadí. V contract.dom uveď prvky vlastněné daným HTML souborem, jejichž id používají ostatní moduly. Pokud ukládáš data, přidej do kořene storage {"key":"workspace","shape":"přesná struktura hodnoty"}. Pro navigaci přidej navigation [{"trigger":"go-tasks","section":"tasks-panel"}] jako ID tlačítka a panelu. Pro soubory uveď requirements s ID požadavků, které se v nich realizují. ' +
               ' Popiš chování a rozhraní v souhrnu, zachovej výslovně zadané selektory a pravidla. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {"name":"Název","selector":"#vysledek","expected":"10","click":"#pridat","fill":"","value":"","visible":false,"restart":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty a selektory uveď v účelu příslušného souboru. Kód zatím nepiš.'
@@ -1201,6 +1224,9 @@ function Desk({
         : "";
     const instructions = [
       profile === "Instant" ? "" : intelligenceGuidance[profile],
+      image && paired
+        ? "Porovnání přiložených screenshotů. První je vlevo, druhý vpravo. Uváděj pouze vizuálně doložitelné rozdíly."
+        : "",
       draftRepair ? "" : p.instructions,
       stage ? "" : c.summary,
       evidence.length
@@ -2419,7 +2445,9 @@ function Desk({
               key={projectJob.id}
               files={projectJob.edit ? next.data.files : proposal.files!}
               tests={tests ?? []}
-              autoRun={projectJob.retest}
+              autoRun={
+                projectJob.retest || projectJob.intelligence === "Deep Work"
+              }
               repair={
                 !busy && (projectJob.testRepairs ?? 0) < u.execution.repairs
                   ? (result) => repairFromTest(projectJob, next, result)
@@ -2544,6 +2572,43 @@ function Desk({
       )}
     </>
   );
+  const fileTypes = ["Projekty", "Nastavení"].includes(modal)
+    ? ".json"
+    : ".txt,.md,.docx,.pdf,.csv,.xlsx,.pptx,.html,.js,.css,.zip,.ts,.jsx,.tsx,.jpg,.jpeg,.png,.webp";
+  function chooseFiles(pair = false) {
+    const picker = file.current;
+    if (!picker) return;
+    screenshotPair.current = pair;
+    picker.multiple = pair;
+    picker.accept = pair ? "image/png,image/jpeg,image/webp" : fileTypes;
+    picker.click();
+  }
+  function loadScreenshotPair(files: File[]) {
+    if (busy || abort.current || importing.current || !files.length) return;
+    importing.current = true;
+    void attempt(async () => {
+      try {
+        if (files.length !== 2) throw Error("Vyber právě dva screenshoty.");
+        const image = await prepareImage(...files);
+        if (
+          latest.current.current !== p.id ||
+          p.active !== c.id ||
+          abort.current
+        )
+          return;
+        setPhoto(image);
+        setPaired(files.map(({ name }) => name.slice(0, 120)));
+        u.mode = "ASK";
+        u.route = "Vision";
+        F(false);
+        commit();
+        show();
+        O(window.innerWidth < 900);
+      } finally {
+        importing.current = false;
+      }
+    });
+  }
   function dialog(): ReactNode {
     if (modal === "Studio")
       return (
@@ -2586,7 +2651,7 @@ function Desk({
             <Plus />
             Vytvořit
           </button>
-          <button onClick={() => file.current?.click()}>
+          <button onClick={() => chooseFiles()}>
             <Upload />
             Importovat
           </button>
@@ -2704,7 +2769,7 @@ function Desk({
             >
               Stáhnout zálohu
             </button>
-            <button disabled={busy} onClick={() => file.current?.click()}>
+            <button disabled={busy} onClick={() => chooseFiles()}>
               Obnovit zálohu
             </button>
           </>
@@ -2728,7 +2793,7 @@ function Desk({
             >
               + Nový projekt
             </button>
-            <button disabled={busy} onClick={() => file.current?.click()}>
+            <button disabled={busy} onClick={() => chooseFiles()}>
               Importovat
             </button>
             {s.projects.map((v) => (
@@ -3059,6 +3124,9 @@ function Desk({
       case "Kontext":
         return (
           <>
+            <button disabled={busy} onClick={() => chooseFiles(true)}>
+              Porovnat dva screenshoty
+            </button>
             <p>
               Odhad vstupu bez systémových pokynů • {tokens} tokenů
               {model && " / " + model.context_length} •{" "}
@@ -3199,7 +3267,7 @@ function Desk({
                 </button>
               ),
             )}
-            <button onClick={() => file.current?.click()}>
+            <button onClick={() => chooseFiles()}>
               <Upload />
               Importovat
             </button>
@@ -3271,12 +3339,17 @@ function Desk({
         hidden
         ref={file}
         type="file"
-        accept={
-          ["Projekty", "Nastavení"].includes(modal)
-            ? ".json"
-            : ".txt,.md,.docx,.pdf,.csv,.xlsx,.pptx,.html,.js,.css,.zip,.ts,.jsx,.tsx,.jpg,.jpeg,.png,.webp"
-        }
+        accept={fileTypes}
         onChange={(e) => {
+          if (screenshotPair.current) {
+            const files = Array.from(e.currentTarget.files ?? []);
+            screenshotPair.current = false;
+            e.currentTarget.multiple = false;
+            e.currentTarget.accept = fileTypes;
+            e.currentTarget.value = "";
+            loadScreenshotPair(files);
+            return;
+          }
           const f = e.target.files?.[0];
           e.target.value = "";
           if (!f || importing.current) return;
@@ -3327,6 +3400,7 @@ function Desk({
                   const url = await prepareImage(f);
                   if (sameWorkspace()) {
                     setPhoto(url);
+                    setPaired(undefined);
                     show();
                     O(window.innerWidth < 900);
                   }
@@ -3900,7 +3974,10 @@ function Desk({
                       width={52}
                       style={{ maxHeight: 52, objectFit: "contain" }}
                     />{" "}
-                    Obrázek · jen pro příští zprávu ×
+                    {paired
+                      ? "Vlevo: " + paired[0] + " · vpravo: " + paired[1]
+                      : "Obrázek · jen pro příští zprávu"}{" "}
+                    ×
                   </button>
                 </div>
               )}
@@ -3979,10 +4056,7 @@ function Desk({
                   }}
                 />
                 <div className="row">
-                  <button
-                    title="Přiložit soubor"
-                    onClick={() => file.current?.click()}
-                  >
+                  <button title="Přiložit soubor" onClick={() => chooseFiles()}>
                     <Paperclip />
                   </button>
                   <button title="Kontext" onClick={() => show("Kontext")}>

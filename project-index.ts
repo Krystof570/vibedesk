@@ -39,6 +39,7 @@ type Reference = {
   local: boolean;
   names: string[];
   start: number;
+  navigation?: boolean;
 };
 const htmlParser = html().language.parser;
 export type IndexedFile = {
@@ -95,12 +96,14 @@ export function scanFile(path: string, source: string): IndexedFile {
     start: number,
     asset = false,
     names: string[] = [],
+    navigation?: boolean,
   ) => {
     if (!value || /^(?:data:|blob:|#)/i.test(value)) return;
     references.push({
       value,
       names,
       start,
+      navigation,
       local:
         !/^(?:[\w+.-]+:|\/\/)/.test(value) && (asset || /^[./]/.test(value)),
     });
@@ -309,6 +312,13 @@ export function scanFile(path: string, source: string): IndexedFile {
             (label === "href" && name === "link")
           )
             reference(valueText, value.from + Number(quoted), true);
+          if (
+            label === "href" &&
+            name === "a" &&
+            !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(valueText) &&
+            /(?:\.html?|\/)(?:[#?]|$)/i.test(valueText)
+          )
+            reference(valueText, value.from + Number(quoted), true, [], true);
         }
         const id = attributes.get("id") ?? "";
         const section = attributes.get("data-section");
@@ -346,6 +356,7 @@ export function resolveReference(
     const path = decodeURIComponent(url.pathname.slice(1));
     return [
       path,
+      ...(path.endsWith("/") || !path ? [path + "index.html"] : []),
       ...[
         ".js",
         ".jsx",

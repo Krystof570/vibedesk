@@ -531,3 +531,23 @@ test("intelligence profiles migrate the project and apply measured routing witho
   expect(ordered.map((entry) => entry.id)).toEqual(["stable", "marketed-fast-code"]);
   expect(workspace.studio.tasks).toHaveLength(0);
 });
+
+test("local website navigation is resolved and renamed but external links stay outside the preview", async () => {
+  const { previewLink } = await import("./app/preview-frame");
+  const { relocateReferences } = await import("./project-index");
+  const { problems } = await import("./app/diagnostics");
+  const files = {
+    "index.html": '<a href="pages/contact.html#form">Kontakt</a>',
+    "pages/contact.html": '<a href="../index.html">Úvod</a><form id="form"></form>',
+  };
+  expect(previewLink(files, "index.html", "pages/contact.html#form")).toEqual({
+    path: "pages/contact.html", fragment: "form",
+  });
+  expect(previewLink(files, "index.html", "https://example.test/pages/contact.html")).toBeUndefined();
+  expect(previewLink(files, "index.html", "javascript:void(0)")).toBeUndefined();
+  expect(relocateReferences(files, new Map([["pages/contact.html", "about/contact.html"]]))["index.html"]).toContain("./about/contact.html#form");
+  expect(problems({ "index.html": files["index.html"] })).toContainEqual({
+    path: "index.html", detail: "Chybí stránka odkazu pages/contact.html#form",
+  });
+  expect(problems(files)).toEqual([]);
+});

@@ -1,14 +1,97 @@
 import { useEffect, useRef, useState } from "react";
 import { previewLimits } from "./preview-data";
 
+export function previewPage(files: Record<string, string>, selected?: string) {
+  const valid = (path: string) =>
+    /\.html$/i.test(path) && Object.hasOwn(files, path);
+  if (selected && valid(selected)) return selected;
+  if (valid("index.html")) return "index.html";
+  const paths = Object.keys(files);
+  return (
+    paths.find((path) => /(?:^|\/)index\.html$/i.test(path)) ??
+    paths.find(valid) ??
+    ""
+  );
+}
+
+export function previewLink(
+  files: Record<string, string>,
+  from: string,
+  value: string,
+) {
+  if (
+    !from ||
+    !value ||
+    value.length > 500 ||
+    /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)
+  )
+    return;
+  try {
+    const domain = "https://preview.invalid/";
+    const url = new URL(value, new URL(from, domain));
+    if (url.origin !== new URL(domain).origin) return;
+    const pathname = decodeURIComponent(url.pathname.slice(1));
+    const candidate =
+      pathname.endsWith("/") || !pathname ? pathname + "index.html" : pathname;
+    if (/\.html$/i.test(candidate) && Object.hasOwn(files, candidate))
+      return { path: candidate, fragment: url.hash.slice(1, 200) };
+  } catch {
+    // Invalid local targets remain inside the sandbox.
+  }
+}
+
 export function previewDocument(
   body: string,
-  storage: { enabled: boolean; entries: [string, string][]; session: string },
+  storage: {
+    enabled: boolean;
+    entries: [string, string][];
+    session: string;
+    fragment?: string;
+  },
 ) {
   return (
     `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'; frame-src 'none'; connect-src 'none'"><script>(()=>{
-const {enabled,entries,session}=${JSON.stringify(storage).replace(/</g, "\\u003c")};
+const {enabled,entries,session,fragment}=${JSON.stringify(storage).replace(/</g, "\\u003c")};
 const limits=${JSON.stringify(previewLimits)};
+const scrollToId=value=>{try{document.getElementById(decodeURIComponent(value))?.scrollIntoView()}catch{}};
+if(fragment)addEventListener('DOMContentLoaded',()=>scrollToId(fragment),{once:true});
+const color=value=>{
+ const numbers=value.match(/\\d+(?:\\.\\d+)?/g)?.map(Number);
+ if(!numbers||!value.startsWith('rgb')||numbers.length<3||numbers.length>4)return;
+ return numbers
+};
+const luminance=rgb=>rgb.slice(0,3).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4}).reduce((n,v,i)=>n+v*[0.2126,0.7152,0.0722][i],0);
+const textContrast=el=>{
+ const style=getComputedStyle(el), ink=color(style.color);
+ if(!ink||(ink[3]??1)!==1||!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return;
+ let background=[255,255,255];
+ for(let parent=el;parent;parent=parent.parentElement){
+  const skin=getComputedStyle(parent);
+  if(skin.backgroundImage!=='none'||Number(skin.opacity)!==1)return;
+  const shade=color(skin.backgroundColor);
+  if(!shade)return;
+  const alpha=shade[3]??1;
+  if(alpha===1){background=shade;break}
+  if(alpha!==0)return
+ }
+ const a=luminance(ink),b=luminance(background);
+ const large=parseFloat(style.fontSize)>=24||parseFloat(style.fontSize)>=18.66&&Number(style.fontWeight)>=700;
+ return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)<(large?3:4.5)
+};
+addEventListener('message',e=>{
+ const t=e.data;
+ if(e.source!==parent||t?.kind!=='preview-layout'||t.session!==session||typeof t.id!=='string')return;
+ const root=document.documentElement;
+ const headings=document.querySelectorAll('h1').length;
+ const unlabelled=[...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].slice(0,500)
+   .filter(el=>!el.labels?.length&&!el.getAttribute('aria-label')?.trim()&&!el.getAttribute('aria-labelledby')?.trim()).length;
+ const missingAlt=document.querySelectorAll('img:not([alt])').length;
+ const contrasts=[...document.querySelectorAll('h1,h2,h3,p,a,label,button')].slice(0,180)
+   .filter(el=>el.childElementCount===0&&el.textContent.trim()).map(textContrast);
+ const contrastSamples=contrasts.filter(v=>typeof v==='boolean').length;
+ const lowContrast=contrasts.filter(v=>v===true).length;
+ parent.postMessage({kind:'preview-layout',session,id:t.id,overflow:Math.max(0,root.scrollWidth-root.clientWidth),headings,unlabelled,missingAlt,contrastSamples,lowContrast,viewport:root.clientWidth},'*')
+});
 let picking=false, hover;
 const clearHover=()=>{if(hover){hover[0].style.outline=hover[1];hover=null}};
 addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.pickElement==="boolean"){picking=e.data.pickElement;if(!picking)clearHover()}});
@@ -73,7 +156,7 @@ Object.defineProperty(window,"localStorage",{value:Object.freeze({
 })});
 // Deliver a DOM event only. Native form navigation stays disallowed.
 addEventListener("click",event=>{
- const button=event.target.closest("button,input");
+ const button=event.target instanceof Element?event.target.closest("button,input"):null;
  if(!button?.form||button.type!=="submit"||event.defaultPrevented)return;
  event.preventDefault();
  if(button.form.reportValidity())button.form.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true,submitter:button}))
@@ -91,7 +174,13 @@ const requestExport=a=>{
  const b=deskUrls.get(a.href);
  if(b&&/\\.(csv|json)$/i.test(a.download))b.text().then(text=>parent.postMessage({exportText:text,ext:a.download.split('.').pop().toLowerCase()},'*'))
 };
-HTMLAnchorElement.prototype.click=function(){requestExport(this)};
+const navigate=a=>{
+ if(a.hasAttribute('download')){requestExport(a);return}
+ const href=a.getAttribute('href')||'';
+ if(href.startsWith('#')){scrollToId(href.slice(1));return}
+ if(href&&href.length<=500)parent.postMessage({kind:'preview-nav',session,href},'*')
+};
+HTMLAnchorElement.prototype.click=function(){navigate(this)};
 const emitDesk=(...a)=>parent.postMessage({log:a.map(String).join(' ').slice(0,800)},'*');
 console.log=emitDesk;console.warn=console.error=(...a)=>emitDesk('Chyba:',...a);
 onerror=(message,source,line,column)=>{
@@ -100,18 +189,16 @@ onerror=(message,source,line,column)=>{
  runtimeIssue=("Chyba: "+message+" · řádek "+line+":"+column).slice(0,800);runtimePath=path;
  parent.postMessage({log:runtimeIssue,path},'*')
 };
-onunhandledrejection=e=>{runtimeIssue=('Chyba Promise: '+String(e.reason)).slice(0,800);runtimePath='';emitDesk(runtimeIssue)};addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();requestExport(a)},true)})();</script>` +
+onunhandledrejection=e=>{runtimeIssue=('Chyba Promise: '+String(e.reason)).slice(0,800);runtimePath='';emitDesk(runtimeIssue)};addEventListener('click',e=>{const a=e.target instanceof Element?e.target.closest('a'):null;if(!a||e.defaultPrevented)return;e.preventDefault();navigate(a)},true)})();</script>` +
     body
   );
 }
 export function preview(
   files: Record<string, string>,
   compiled?: { css: string; js: string },
+  pathname?: string,
 ) {
-  const entry =
-    Object.keys(files).find((k) => /(^|\/)index.html$/.test(k)) ||
-    Object.keys(files).find((k) => k.endsWith(".html")) ||
-    "";
+  const entry = previewPage(files, pathname);
   const base = entry.slice(0, entry.lastIndexOf("/") + 1);
   let page =
     files[entry] ||
@@ -189,16 +276,30 @@ export function Sandbox({
   width,
   source,
   visual,
+  layout,
 }: {
   frame: React.RefObject<HTMLIFrameElement | null>;
   width: string;
   source: string;
   visual: boolean;
+  layout?: string;
 }) {
   const [ready, setReady] = useState<string>();
   const timer = useRef<number>(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const loading = ready !== source;
+  const [laidOut, setLaidOut] = useState(layout);
+  useEffect(() => {
+    if (laidOut === layout) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setLaidOut(layout));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [layout, laidOut]);
+  const loading = ready !== source || laidOut !== layout;
   return (
     <div className="frameStage">
       <iframe
