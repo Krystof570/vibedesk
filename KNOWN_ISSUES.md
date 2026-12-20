@@ -1,5 +1,12 @@
 # Otevřené problémy
 
+## Aktuální stav v 1.7.0-rc.1
+
+- Při jednom průchodu opakovaných testů se bezprostřední kliknutí po undo neplatného JavaScriptu v živém náhledu neprojevilo. Dokument i stav projektu zůstaly dostupné. Stejný scénář následně prošel 25 samostatnými pokusy se záznamem při selhání. Přesná příčina zůstává otevřená.
+- Živý benchmark nového firemního projektu zablokovala vyčerpaná denní kvóta bezplatných modelů OpenRouteru. Katalog a serverová blokace placených modelů byly ověřeny živě. Vývoj existujícího velkého projektu byl ověřen se simulovaným poskytovatelem.
+- Náhled s kompilovaným JavaScriptem používá jeden vstupní soubor. Projekt s více samostatnými značkami script type=module potřebuje vlastní společný vstup, který ostatní moduly importuje.
+- Windows a živé schválené zápisy z aplikace do GitHubu vyžadují samostatné cílové prostředí. [Výsledky vydání](VIBEDESK_1.7_REPORT.md)
+
 ## Aktuální stav v 1.4.0-rc.1
 
 - V katalogu může být bezplatný model, který je v okamžiku požadavku nedostupný. Router využívá pozorovanou historii, čekání serveru a kompatibilitu. Výsledky několika živých požadavků nepředstavují záruku budoucí dostupnosti nebo kvality kódu.
