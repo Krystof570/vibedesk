@@ -123,6 +123,7 @@ const chat = z.object({
         .optional(),
       target: z.string().optional(),
       job: z.string().optional(),
+      usedContext: z.array(z.string().max(330)).max(280).optional(),
       sources: z
         .array(z.object({ id: z.string(), name: z.string() }))
         .optional(),

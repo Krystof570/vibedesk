@@ -9,6 +9,7 @@ export const previewCheck = z.object({
   value: z.string().max(200),
   visible: z.boolean(),
   restart: z.boolean(),
+  width: z.number().int().min(320).max(1920).optional(),
 });
 export const previewTests = z.array(previewCheck).max(20);
 export type PreviewCheck = z.infer<typeof previewCheck>;

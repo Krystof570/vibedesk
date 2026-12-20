@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { executionSettings } from "./agent-settings";
-import type { Item, Op, Project } from "./core";
+import { sensitive, type Item, type Op, type Project } from "./core";
+import { codeExcerpt, indexedItem, searchIndex } from "./project-index";
 import { indexItems, type Job } from "./studio";
 
 export function cyclicDependency(jobs: Job[], id: string, dependency: string) {
@@ -28,7 +29,23 @@ export function relevantContext(
       return id + ":" + (path || "");
     }),
   );
-  const blocks = indexItems(items)
+  const source = items
+    .filter((item) => item.kind === "Aplikace")
+    .flatMap((item) =>
+      searchIndex(indexedItem(item), prompt)
+        .slice(0, 4)
+        .map(({ path, item: entry, score }) => ({
+          entry: {
+            item,
+            path,
+            start: 0,
+            text: codeExcerpt(entry, prompt, 1800),
+          },
+          score,
+        })),
+    )
+    .filter(({ entry }) => !sensitive(entry.text));
+  const blocks = indexItems(items.filter((item) => item.kind !== "Aplikace"))
     .map((entry) => {
       const label = (entry.item.name + " " + entry.path).toLocaleLowerCase(
         "cs",
@@ -41,7 +58,8 @@ export function relevantContext(
       );
       return { entry, score };
     })
-    .filter(({ score }) => score > 0)
+    .filter(({ score, entry }) => score > 0 && !sensitive(entry.text))
+    .concat(source)
     .sort((a, b) => b.score - a.score);
   const related: string[] = [];
   for (const { entry } of blocks) {

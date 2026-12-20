@@ -1,0 +1,312 @@
+import { expect, test } from "vitest";
+import { backup, create, fresh, propose } from "./core";
+import { enqueue } from "./studio";
+import {
+  buildIndex,
+  indexedItem,
+  occurrences,
+  searchIndex,
+} from "./project-index";
+import {
+  assignRequirements,
+  memoryContext,
+  requirements,
+} from "./project-context";
+import {
+  editPlanRequest,
+  editProposal,
+  editStep,
+  editTarget,
+  readEditPlan,
+  stageEdit,
+} from "./project-edit";
+import { readProjectPlan, stageRequest } from "./project-plan";
+
+test("indexes symbols, imports, references and 10,000+ lines, reparsing a single modified file", () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 50 }, (_, index) => [
+      "src/view-" + index + ".js",
+      Array.from(
+        { length: 202 },
+        (_, line) => "export const entry" + line + " = " + (index + line) + ";",
+      ).join("\n"),
+    ]),
+  );
+  files["src/invoices.js"] =
+    "export function vypoctiSplatku(net, tax) { return net + tax; }";
+  files["src/dashboard.tsx"] =
+    'import { vypoctiSplatku } from "./invoices"; export function Dashboard() { return <span>{vypoctiSplatku(12, 3)}</span>; }';
+  files["tests/invoices.spec.js"] =
+    'import { vypoctiSplatku } from "../src/invoices.js"; console.log(vypoctiSplatku(4, 5));';
+  files["README.md"] = "# Fiktivní účetnictví";
+  files["package.json"] = '{"name":"test-studio"}';
+  const lines = Object.values(files).reduce(
+    (count, source) => count + source.split("\n").length,
+    0,
+  );
+  expect(lines).toBeGreaterThan(10000);
+  const started = performance.now();
+  const index = buildIndex(files);
+  const initialMs = performance.now() - started;
+  expect(index.dependencies.get("src/dashboard.tsx")).toEqual([
+    "src/invoices.js",
+  ]);
+  expect(index.dependents.get("src/invoices.js")).toEqual([
+    "src/dashboard.tsx",
+    "tests/invoices.spec.js",
+  ]);
+  expect(index.entries.get("src/dashboard.tsx")?.symbols).toContainEqual(
+    expect.objectContaining({
+      name: "Dashboard",
+      kind: "komponenta",
+      exported: true,
+    }),
+  );
+  expect(index.entries.get("tests/invoices.spec.js")?.type).toBe("Testy");
+  expect(index.entries.get("README.md")?.type).toBe("Dokumentace");
+  expect(index.entries.get("package.json")?.type).toBe("Konfigurace");
+  expect(occurrences(index, "vypoctiSplatku")).toHaveLength(5);
+  const correct = new Set([
+    "src/invoices.js",
+    "src/dashboard.tsx",
+    "tests/invoices.spec.js",
+  ]);
+  const searchStart = performance.now();
+  const selected = searchIndex(index, "vypoctiSplatku")
+    .slice(0, 3)
+    .map(({ path }) => path);
+  const searchMs = performance.now() - searchStart;
+  expect(new Set(selected)).toEqual(correct);
+  const incrementalStart = performance.now();
+  const next = buildIndex(
+    {
+      ...files,
+      "src/invoices.js": files["src/invoices.js"].replace(
+        "net + tax",
+        "tax + net",
+      ),
+    },
+    index,
+  );
+  const updateMs = performance.now() - incrementalStart;
+  expect(next.parsed).toBe(1);
+  expect(next.entries.get("src/dashboard.tsx")).toBe(
+    index.entries.get("src/dashboard.tsx"),
+  );
+  const app = create("Aplikace", "Fiktivní účetnictví");
+  app.data.files = files;
+  const prompt = editPlanRequest(
+    app,
+    "Změň vypoctiSplatku",
+    requirements("Změň vypoctiSplatku"),
+    8,
+  );
+  expect(prompt).not.toContain("export const entry150");
+  console.log(
+    JSON.stringify({
+      files: index.entries.size,
+      lines,
+      indexMs: initialMs,
+      searchMs,
+      updateMs,
+      reparsed: next.parsed,
+      precisionAt3: selected.filter((path) => correct.has(path)).length / 3,
+      contextChars: prompt.length,
+      projectChars: Object.values(files).join("").length,
+      aiRequests: 0,
+    }),
+  );
+});
+
+test("keeps all requirement characters and selects a late obligation for the correct batch", () => {
+  const original = [
+    "Vytvoř komplexní aplikaci s dashboardem.",
+    "Zachovej formát běžných položek. ".repeat(120),
+    "CSV povinně zachovává měnu Kč a středník. Výstup označ jako Přehled.",
+  ].join("\n");
+  const parts = requirements(original);
+  expect(parts.map(({ text }) => text).join("")).toBe(original);
+  expect(parts.at(-1)?.text).toContain("Přehled");
+  const created = readProjectPlan(
+    JSON.stringify({
+      name: "Export",
+      summary: "Přehled",
+      files: [
+        {
+          path: "csv.js",
+          purpose: "CSV",
+          needs: [],
+          requirements: [parts.at(-1)?.id],
+        },
+        { path: "index.html", purpose: "Vstup", needs: ["csv.js"] },
+      ],
+    }),
+    3,
+  );
+  const assigned = assignRequirements(parts, created.files);
+  expect(assigned.every((part) => part.paths.length > 0)).toBe(true);
+  expect(stageRequest(created, 0, assigned)).toContain(
+    "CSV povinně zachovává měnu Kč a středník.",
+  );
+});
+
+test("projects retain distinct memories while sensitive lines never enter selected context", () => {
+  const one = fresh("Projekt jedna");
+  const two = fresh("Projekt dva");
+  one.studio.memory = [
+    "Ukládat faktury\npassword: fiktivni-tajne-heslo",
+    "Údaj bez přístupu",
+  ];
+  two.studio.memory = ["Podklady investic"];
+  const state = {
+    version: 1,
+    projects: [one, two],
+    current: one.id,
+    dark: false,
+    size: 14,
+    model: "",
+    favorites: [],
+    window: 12,
+    requests: 0,
+    guide: true,
+  };
+  const restored = backup.parse(JSON.parse(JSON.stringify(state)));
+  const context = memoryContext(restored.projects[0].studio.memory, "faktury");
+  expect(JSON.stringify(context)).toContain("Ukládat faktury");
+  expect(JSON.stringify(context)).not.toContain("fiktivni-tajne");
+  expect(restored.projects[1].studio.memory).toEqual(["Podklady investic"]);
+  expect(restored.projects[0].studio.remember).toBe(false);
+});
+
+test("applies a multi-step draft atomically and refuses stale revision or other files", () => {
+  const app = create("Aplikace", "Správce");
+  app.data.files = {
+    "index.html": '<script src="logic.js"></script><h1>Starý titul</h1>',
+    "logic.js": "const rate = 2;",
+    "extra.js": "const outside = 0;",
+  };
+  const project = fresh();
+  project.items.push(app);
+  const job = enqueue(project, "Přidej výpočet a nový titul");
+  job.edit = { id: app.id, rev: app.rev, edits: [], checks: [] };
+  const plan = readEditPlan(
+    JSON.stringify({
+      files: [
+        { path: "logic.js", purpose: "Výpočet" },
+        { path: "index.html", purpose: "Titulek" },
+      ],
+    }),
+    app,
+    5,
+  );
+  Object.assign(job.edit, plan);
+  job.steps = plan.files.map(({ path }) => path);
+  job.requirements = assignRequirements(
+    requirements(job.description),
+    plan.files,
+  );
+  const operation = (path: string, before: string, value: string) =>
+    JSON.stringify({
+      type: "replace",
+      id: app.id,
+      rev: app.rev,
+      path,
+      before,
+      value,
+    });
+  const first = editStep(app, job.edit, 0, job.requirements);
+  expect(() =>
+    stageEdit(
+      operation("extra.js", "outside", "outsideNew"),
+      app,
+      job.edit!,
+      0,
+      [first.attachment],
+    ),
+  ).toThrow();
+  job.edit.edits = stageEdit(
+    operation("logic.js", "rate = 2", "rate = 3"),
+    app,
+    job.edit,
+    0,
+    [first.attachment],
+  );
+  job.step = 1;
+  expect(app.data.files["logic.js"]).toBe("const rate = 2;");
+  const state = {
+    version: 1,
+    projects: [project],
+    current: project.id,
+    dark: false,
+    size: 14,
+    model: "",
+    favorites: [],
+    window: 12,
+    requests: 0,
+    guide: true,
+  };
+  const [restored] = backup.parse(JSON.parse(JSON.stringify(state))).projects;
+  const [item] = restored.items;
+  const task = restored.studio.tasks[0];
+  const session = task.edit!;
+  const second = editStep(item, session, 1, task.requirements!);
+  session.edits = stageEdit(
+    operation("index.html", "Starý titul", "Nový titul"),
+    item,
+    session,
+    1,
+    [second.attachment],
+  );
+  const finalOp = editProposal(session);
+  expect(propose(finalOp, [item]).data.files).toEqual({
+    "index.html": '<script src="logic.js"></script><h1>Nový titul</h1>',
+    "logic.js": "const rate = 3;",
+    "extra.js": "const outside = 0;",
+  });
+  item.rev++;
+  expect(() => editTarget([item], session)).toThrow(/Konflikt revizí/);
+  expect(() => propose(finalOp, [item])).toThrow(/Konflikt revizí/);
+  expect(indexedItem(item).entries.get("logic.js")?.source).toBe(
+    "const rate = 2;",
+  );
+});
+
+test("reports mismatched named and default imports, but waits for unfinished modules", async () => {
+  const { missingExports } = await import("./project-index");
+  const files = {
+    "main.js":
+      'import customer, { initCustomers as start, rotate } from "./customers.js"; import { other } from "./pending.js";',
+    "customers.js": "export function initCustomers() {}",
+    "pending.js": "",
+  };
+  expect(missingExports(buildIndex(files))).toEqual([
+    { path: "main.js", detail: "Import default chybí v customers.js" },
+    { path: "main.js", detail: "Import rotate chybí v customers.js" },
+  ]);
+  const ready = {
+    ...files,
+    "customers.js":
+      "export default { name: 'Fiktivní' }; export function initCustomers() {} const apply = () => {}; export { apply as rotate };",
+    "pending.js": "export const other = 1;",
+  };
+  expect(missingExports(buildIndex(ready))).toEqual([]);
+});
+
+test("detects duplicated HTML ids but ignores strings inside script and comments", async () => {
+  const { problems } = await import("./app/diagnostics");
+  const files = {
+    "index.html":
+      '<section id="tasks"><script>const text = \'<div id="tasks">\';</script><!-- <span id="tasks"> --><ul id="tasks"></ul></section>',
+  };
+  expect(problems(files)).toEqual([
+    { path: "index.html", detail: "Duplicitní HTML id tasks" },
+  ]);
+  expect(
+    problems({
+      "index.html": files["index.html"].replace(
+        '<ul id="tasks"',
+        '<ul id="task-list"',
+      ),
+    }),
+  ).toEqual([]);
+});

@@ -77,6 +77,7 @@ export function PreviewTests({
     clearTimeout(run.timer);
     run.id = crypto.randomUUID();
     const test = run.steps[run.index];
+    frame.current!.style.width = (test.width ?? 1000) + "px";
     target.postMessage(
       {
         ...test,
@@ -220,6 +221,19 @@ export function PreviewTests({
               />{" "}
               Před krokem obnovit náhled
             </label>
+            <label>
+              Šířka náhledu{" "}
+              <select
+                value={form.width ?? 1000}
+                onChange={(e) =>
+                  formSet({ ...form, width: Number(e.target.value) })
+                }
+              >
+                <option value={1000}>Počítač</option>
+                <option value={768}>Tablet</option>
+                <option value={375}>Mobil</option>
+              </select>
+            </label>
             <button
               disabled={running || tests.length >= 20}
               onClick={() => {
@@ -349,5 +363,21 @@ export function ProposalChecks({
     return <p role="status">Připravuji testovací náhled…</p>;
   if (built.error)
     return <p role="status">Sestavení návrhu selhalo. {built.error}</p>;
-  return <PreviewTests source={built.source} tests={tests} />;
+  return (
+    <PreviewTests
+      source={built.source}
+      tests={
+        tests.length
+          ? tests
+          : [
+              {
+                ...initial,
+                name: "Spuštění bez výjimky",
+                selector: "body",
+                visible: true,
+              },
+            ]
+      }
+    />
+  );
 }

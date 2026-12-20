@@ -1,6 +1,8 @@
 import { benchmarkResult } from "./benchmark-result";
 import { executionSettings } from "./agent-settings";
 import { largeProject, projectPlan } from "./project-plan";
+import { editSession } from "./project-edit";
+import { requirement } from "./project-context";
 import { z } from "zod";
 import type { Project, Item } from "./core";
 export const modes = [
@@ -112,9 +114,23 @@ const task = z
     target: z.string().optional(),
     engine: z.literal(true).optional(),
     plan: projectPlan.optional(),
+    requirements: z.array(requirement).max(240).optional(),
+    edit: editSession.optional(),
     context: contextEntries,
   })
   .refine((job) => {
+    if (job.edit) {
+      if (job.engine || job.plan) return false;
+      const scope = job.edit.files ?? [];
+      return (
+        job.step <= scope.length &&
+        job.steps.length === scope.length &&
+        scope.every((file, index) => file.path === job.steps[index]) &&
+        job.edit.edits.every((edit) =>
+          scope.slice(0, job.step + 1).some((file) => file.path === edit.path),
+        )
+      );
+    }
     if (!job.engine) return !job.plan;
     if (!job.plan) return job.step === 0 && !job.steps.length;
     const { batches, filesReady, files } = job.plan;
@@ -127,11 +143,24 @@ const task = z
         (job.step === batches.length - 1 && ready === files.length))
     );
   }, "Rozpracovaný krok neodpovídá plánu");
+const intent = z.enum([
+  "programování",
+  "analýza",
+  "plán",
+  "dokument",
+  "data",
+  "tvorba",
+  "přesná úprava",
+  "oprava",
+  "obrázek",
+  "obecný",
+]);
 const usage = z.object({
   time: z.number(),
   provider: z.string(),
   model: z.string(),
   mode: z.string(),
+  intent: intent.optional(),
   actualModel: z.string().optional(),
   ms: z.number(),
   ok: z.boolean(),
@@ -143,7 +172,9 @@ const usage = z.object({
   output: z.number().optional(),
   reasoning: z.number().optional(),
   finish: z.string().optional(),
-  stage: z.enum(["architecture", "files"]).optional(),
+  stage: z
+    .enum(["architecture", "files", "edit-plan", "edit-files"])
+    .optional(),
   cost: z.number().optional(),
   estimate: z.number().optional(),
   remaining: z.string().optional(),
@@ -186,6 +217,31 @@ export type Model = {
   vision?: boolean;
   pricing: Record<string, string | number>;
 };
+export function modelIntent(
+  mode: string,
+  text: string,
+  stage?: Usage["stage"],
+  strict = false,
+  vision = false,
+): z.infer<typeof intent> {
+  if (vision) return "obrázek";
+  if (strict) return "přesná úprava";
+  if (stage === "edit-plan" || mode === "REVIEW") return "analýza";
+  if (stage === "architecture" || mode === "PLAN") return "plán";
+  if (mode === "DEBUG") return "oprava";
+  if (
+    stage ||
+    /aplikac|kód|program|repozitá|\b(?:html|react|typescript|code|web)\b/i.test(
+      text,
+    )
+  )
+    return "programování";
+  if (/tabulk|výpoč|statistik|graf/i.test(text)) return "data";
+  if (/dokument|kapitol|odstav|přelož|smlouv/i.test(text)) return "dokument";
+  if (/povíd|příběh|báseň|vymysli|kreativ/i.test(text)) return "tvorba";
+  return "obecný";
+}
+
 export function rank(
   models: Model[],
   p: Project,
@@ -198,6 +254,7 @@ export function rank(
     mode?: string;
     strict?: boolean;
     stage?: Usage["stage"];
+    vision?: boolean;
     unavailable?: (model: Model) => boolean;
   } = {},
 ) {
@@ -205,6 +262,13 @@ export function rank(
   const mode = options.mode ?? p.studio.mode;
   const provider = options.provider ?? p.studio.provider;
   const complex = !!options.stage || largeProject(text);
+  const purpose = modelIntent(
+    mode,
+    text,
+    options.stage,
+    options.strict,
+    options.vision || route === "Vision",
+  );
   // Size hints come from versioned catalog IDs, not context or brand claims.
   const parameters = (m: Model) =>
     Number(m.id.match(/(?:^|[-/])(\d+(?:\.\d+)?)b(?=[-:]|$)/i)?.[1]) || 0;
@@ -214,6 +278,7 @@ export function rank(
     if (
       record.provider !== provider ||
       (options.stage ? record.stage !== options.stage : record.mode !== mode) ||
+      (record.intent !== undefined && record.intent !== purpose) ||
       record.outcome === "stopped"
     )
       continue;
@@ -223,13 +288,15 @@ export function rank(
   }
   const style =
     route === "Auto"
-      ? mode === "DEBUG" || /kód|aplikac|html|code|js|web/i.test(text)
-        ? "Coding"
-        : /tabulk|analýz|graf/i.test(text)
-          ? "Data Analysis"
-          : /dokument|kapitol/i.test(text)
+      ? purpose === "obrázek"
+        ? "Vision"
+        : ["programování", "oprava", "přesná úprava"].includes(purpose)
+          ? "Coding"
+          : purpose === "dokument"
             ? "Documents"
-            : "Balanced"
+            : purpose === "data"
+              ? "Data Analysis"
+              : "Balanced"
       : route;
   function score(m: Model) {
     const records = recent.get(m.id) ?? [];

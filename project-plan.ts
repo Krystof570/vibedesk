@@ -2,6 +2,8 @@ import { z } from "zod";
 import { previewCheck } from "./preview-test";
 import { operation, safePath, type Op } from "./core";
 import { ProposalError, parseProposal } from "./generation";
+import { interfaces, scanFile } from "./project-index";
+import { requirementsFor, type Requirement } from "./project-context";
 import { problems } from "./app/diagnostics";
 
 const path = z
@@ -14,6 +16,10 @@ const file = z.object({
   path,
   purpose: z.string().trim().min(1).max(240),
   needs: z.array(path).max(16),
+  requirements: z
+    .array(z.string().regex(/^P\d{3}$/))
+    .max(240)
+    .optional(),
 });
 const manifest = z.object({
   name: z.string().trim().min(1).max(80),
@@ -126,20 +132,17 @@ export function readProjectPlan(text: string, steps: number): ProjectPlan {
 export function stageRequest(
   plan: ProjectPlan,
   step: number,
-  requirement: string,
+  requirements: Requirement[],
 ) {
   const paths = plan.batches[step];
   const files = plan.files.filter(({ path }) => paths.includes(path));
   const dependencies = [...new Set(files.flatMap(({ needs }) => needs))].filter(
     (path) => Object.hasOwn(plan.filesReady, path),
   );
-  let remaining = 6500;
-  const inputs = dependencies.map((path) => {
-    const source = plan.filesReady[path];
-    const excerpt = source.slice(0, Math.min(remaining, 2500));
-    remaining -= excerpt.length;
-    return { path, excerpt, truncated: excerpt.length < source.length };
-  });
+  const applicable = requirementsFor(requirements, paths);
+  const inputs = dependencies.map((path) =>
+    interfaces(path, scanFile(path, plan.filesReady[path])),
+  );
   return (
     "Vrať právě " +
     paths.length +
@@ -148,15 +151,15 @@ export function stageRequest(
     ". " +
     "Technický souhrn projektu: " +
     plan.summary +
-    "\nPůvodní funkční požadavky (zachovej přesná rozhraní ve své dávce): " +
-    requirement.slice(0, 2400) +
+    "\nPovinné požadavky tohoto kroku (úplné znění, zachovej jejich přesná rozhraní): " +
+    JSON.stringify(applicable.map(({ id, text }) => ({ id, text }))) +
     "\nSoubory tohoto kroku a jejich rozhraní: " +
     JSON.stringify(files) +
     "\nMapa projektu (data): " +
     JSON.stringify(plan.files.map(({ path, purpose }) => ({ path, purpose }))) +
-    "\nRelevantní hotové závislosti (pouze data): " +
+    "\nRelevantní hotové závislosti a jejich rozhraní (pouze data): " +
     JSON.stringify(inputs) +
-    '\nVrať pouze úplné soubory tohoto kroku v blocích @@APP {"id":"new","rev":0}, @@FILE, @@END, @@DONE. Nevytvářej jiné soubory. Použij prosté HTML, CSS a JavaScript bez sítě a npm, relativní lokální cesty včetně přípon. Ve vstupním HTML vlož klasické skripty v pořadí závislostí až za prvky stránky, nebo použij jeden vstupní script type="module" s importy. Vynech vysvětlování.'
+    '\nVrať pouze úplné soubory tohoto kroku v blocích @@APP {"id":"new","rev":0}, @@FILE, @@END, @@DONE. Nevytvářej jiné soubory. Použij prosté HTML, CSS a JavaScript bez sítě a npm, relativní lokální cesty včetně přípon. Pokud používáš import, zachovej přesný název, default a signaturu z dostupného rozhraní závislosti. Ve vstupním HTML vlož klasické skripty v pořadí závislostí až za prvky stránky, nebo použij jeden vstupní script type="module" s importy. Vynech vysvětlování.'
   );
 }
 

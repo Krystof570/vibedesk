@@ -1,6 +1,14 @@
 import { useActionDialog } from "./action-dialog";
 import Benchmarks from "./benchmark";
 import { cyclicDependency } from "../agent";
+import { memoryFields } from "../project-context";
+import {
+  codeExcerpt,
+  indexedItem,
+  occurrences,
+  searchIndex,
+} from "../project-index";
+
 import { Research, Deploy } from "./services";
 import { useState, useMemo } from "react";
 import { api, download, attempt, notify } from "../client";
@@ -404,6 +412,43 @@ function Agent({
                   </ul>
                 </details>
               )}
+              {t.edit && (
+                <p>
+                  Revize {t.edit.rev} ·{" "}
+                  {new Set(t.edit.edits.map(({ path }) => path)).size}{" "}
+                  rozpracovaných souborů z {t.edit.files?.length ?? 0}
+                </p>
+              )}
+              {!!t.requirements?.length && (
+                <details>
+                  <summary>Požadavky · {t.requirements.length}</summary>
+                  <ol>
+                    {t.requirements.map((requirement) => {
+                      const ready =
+                        requirement.paths.length > 0 &&
+                        requirement.paths.every((path) =>
+                          t.plan
+                            ? Object.hasOwn(t.plan.filesReady, path)
+                            : t.edit?.edits.some((edit) => edit.path === path),
+                        );
+                      return (
+                        <li key={requirement.id}>
+                          <strong>{requirement.id}</strong> ·{" "}
+                          {ready
+                            ? t.status === "Dokončeno"
+                              ? "přijato"
+                              : "v návrhu"
+                            : "čeká"}
+                          {requirement.paths.length
+                            ? " · " + requirement.paths.join(", ")
+                            : ""}
+                          <div>{requirement.text}</div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </details>
+              )}
               <div className="bar">
                 <button
                   onClick={() => {
@@ -505,71 +550,198 @@ function Agent({
     </>
   );
 }
-function Knowledge({ p, attach, commit, open }: Props) {
-  const [q, Q] = useState("");
-  const blocks = useMemo(() => indexItems(p.items), [p.items]);
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+function Knowledge({ p, attach, commit, open, show }: Props) {
+  const [query, setQuery] = useState("");
+  const [application, setApplication] = useState("");
+  const [symbolOnly, setSymbolOnly] = useState(false);
+  const [shown, showMore] = useState(30);
+  const apps = p.items.filter((item) => item.kind === "Aplikace");
+  const item = apps.find(({ id }) => id === application);
+  const index = item && indexedItem(item);
+  const hits =
+    index && symbolOnly && query.trim()
+      ? occurrences(index, query.trim())
+      : undefined;
+  const ranked = index && searchIndex(index, query);
+  const blocks = useMemo(
+    () => indexItems(p.items.filter((item) => item.kind !== "Aplikace")),
+    [p.items],
+  );
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return (
     <>
+      {apps.length > 0 && (
+        <label>
+          Aplikace v místním indexu{" "}
+          <select
+            value={item?.id ?? ""}
+            onChange={(e) => {
+              setApplication(e.target.value);
+              showMore(30);
+            }}
+          >
+            <option value="">Dokumenty a další položky</option>
+            {apps.map((app) => (
+              <option key={app.id} value={app.id}>
+                {app.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <input
         placeholder="Hledat místně v obsahu projektu"
-        value={q}
-        onChange={(e) => Q(e.target.value)}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          showMore(30);
+        }}
       />
-      <p>Přidej soubory sponkou v chatu. Zde vybereš jen relevantní části.</p>
-      {blocks
-        .map((b) => ({
-          ...b,
-          score: terms.filter((t) =>
-            (b.item.name + b.path + b.text).toLowerCase().includes(t),
-          ).length,
-        }))
-        .filter((b) => b.score || !terms.length)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 12)
-        .map(({ item, path, text, start }, i) => (
-          <article key={i}>
-            <button onClick={() => open(item.id)}>
-              {item.name} / {path} · {start + 1}
-            </button>
-            <p>{text.slice(0, 180)}</p>
-            <button
-              className="accent"
-              onClick={() => attach(text, path || undefined, item)}
-            >
-              Připojit úryvek
-            </button>
-          </article>
-        ))}
-      <h3>Paměť projektu</h3>
-      {["Rozhodnutí", "Známé chyby", "Požadavky", "Architektura"].map(
-        (n, i) => (
-          <label key={n}>
-            {n}
-            <textarea
-              value={p.studio.memory[i] || ""}
+      {index && item && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={symbolOnly}
               onChange={(e) => {
-                p.studio.memory[i] = e.target.value;
+                setSymbolOnly(e.target.checked);
+                showMore(30);
+              }}
+            />{" "}
+            Všechny výskyty přesného názvu
+          </label>
+          <p>
+            {index.entries.size} souborů ·{" "}
+            {hits ? hits.length + " výskytů" : ranked?.length + " výsledků"}
+          </p>
+          {hits
+            ? hits.slice(0, shown).map(({ path, line, pos }) => (
+                <article key={path + ":" + pos}>
+                  <strong>
+                    {path} · řádek {line}
+                  </strong>
+                  <p>
+                    {index.entries
+                      .get(path)!
+                      .source.split("\n")
+                      [line - 1].slice(0, 180)}
+                  </p>
+                  <button
+                    onClick={() =>
+                      attach(
+                        codeExcerpt(index.entries.get(path)!, query, 1500),
+                        path,
+                        item,
+                      )
+                    }
+                  >
+                    Připojit úryvek
+                  </button>
+                </article>
+              ))
+            : ranked?.slice(0, shown).map(({ path, item: entry }) => (
+                <article key={path}>
+                  <strong>{path}</strong> · {entry.type}
+                  <p>
+                    {entry.symbols
+                      .slice(0, 8)
+                      .map(({ signature }) => signature)
+                      .join(", ")}
+                  </p>
+                  {!!index.dependencies.get(path)?.length && (
+                    <small>
+                      Závislosti · {index.dependencies.get(path)!.join(", ")}
+                    </small>
+                  )}
+                  {!!index.dependents.get(path)?.length && (
+                    <small>
+                      Používají · {index.dependents.get(path)!.join(", ")}
+                    </small>
+                  )}
+                  <button
+                    onClick={() =>
+                      attach(codeExcerpt(entry, query, 1800), path, item)
+                    }
+                  >
+                    Připojit úryvek
+                  </button>
+                </article>
+              ))}
+          {(hits?.length ?? ranked?.length ?? 0) > shown && (
+            <button onClick={() => showMore(shown + 30)}>Další výsledky</button>
+          )}
+        </>
+      )}
+      {!index &&
+        blocks
+          .map((block) => ({
+            ...block,
+            score: words.filter((term) =>
+              (block.item.name + block.text).toLowerCase().includes(term),
+            ).length,
+          }))
+          .filter((b) => b.score || !words.length)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 12)
+          .map(({ item, path, text, start }, i) => (
+            <article key={i}>
+              <button onClick={() => open(item.id)}>
+                {item.name} · {start + 1}
+              </button>
+              <p>{text.slice(0, 180)}</p>
+              <button onClick={() => attach(text, path || undefined, item)}>
+                Připojit úryvek
+              </button>
+            </article>
+          ))}
+      <h3>Paměť projektu</h3>
+      <details>
+        <summary>Účel, rozhodnutí a další poznámky</summary>
+        {memoryFields.map((label, index) => (
+          <label key={label}>
+            {label}
+            <textarea
+              maxLength={30000}
+              value={p.studio.memory[index] ?? ""}
+              onChange={(e) => {
+                while (p.studio.memory.length <= index)
+                  p.studio.memory.push("");
+                p.studio.memory[index] = e.target.value;
                 commit();
               }}
             />
           </label>
-        ),
-      )}
+        ))}
+      </details>
+      <p>
+        Projekt má{" "}
+        {p.studio.tasks.filter((job) => job.status === "Dokončeno").length}{" "}
+        dokončených úkolů a{" "}
+        {
+          p.studio.tasks.filter(
+            (job) => !["Dokončeno", "Zrušeno"].includes(job.status),
+          ).length
+        }{" "}
+        otevřených úkolů.
+      </p>
+      <button onClick={() => show("Agent Studio")}>
+        Otevřít úkoly projektu
+      </button>
       <label>
         <input
           type="checkbox"
           checked={p.studio.remember}
-          onChange={() => {
-            p.studio.remember = !p.studio.remember;
+          onChange={(e) => {
+            p.studio.remember = e.target.checked;
             commit();
           }}
         />{" "}
-        Posílat paměť modelu
+        Posílat vybrané části paměti modelu
       </label>
     </>
   );
 }
+
 export function Studio(props: Props) {
   const { p, view, providers, commit, select, show, busy } = props,
     u = p.studio,
