@@ -38,14 +38,14 @@ OpenRouter veřejně nabízel bezplatný Nemotron 3.5 Super VL, GLM 5.3, Nemotro
 
 - Čistá instalace přes `npm ci`, lint, typecheck a produkční build prošly. Vitest **61/61**. `npm audit --omit=dev` našel **0 známých zranitelností**.
 - Playwright **53/53** na běžícím commitu. Zachováno všech 48 dosavadních testů Playwright. Nové scénáře ověřují složenou změnu, opravu funkčního selhání, neplatný katalog, velký projekt a deset cílených dokumentových úprav.
-- Samostatný test dlouhé konverzace se simulovanou službou uložil a obnovil 32 výměn s přesně 32 požadavky a bez výjimky stránky. Poslední odeslané okno mělo 13 zpráv. Měřená velikost JS haldy před/po byla 6,68 / 10,14 MB, konverzace přidala 1 097 uzlů DOM. Odečet sám o sobě neprokazuje ani nevylučuje únik paměti.
+- Samostatný test dlouhé konverzace se simulovanou službou uložil a obnovil 32 výměn s přesně 32 požadavky a bez výjimky stránky. Poslední odeslané okno mělo 13 zpráv. Měřená velikost JS haldy před a po byla 6,67 / 10,11 MB. Konverzace přidala 1 097 uzlů DOM a počet aktivních intervalů se po dokončení vrátil na 0. Odečet sám o sobě neprokazuje ani nevylučuje únik paměti.
 - V Chromium bylo zachyceno a vizuálně zkontrolováno **180 snímků**. Osmnáct stavů při každé kombinaci dvou motivů a pěti rozlišení. Kontrola nenašla přetečení stránky ani dialog mimo okno. Snímky používají ukázkový projekt a simulovaný katalog. [1920 × 1080](docs/v1.7/prehled-1920.jpg) · [1440 × 900](docs/v1.7/prehled-1440.jpg) · [1280 × 720](docs/v1.7/prehled-1280.jpg) · [768 × 1024](docs/v1.7/prehled-768.jpg) · [390 × 844](docs/v1.7/prehled-390.jpg)
 
 [Chat](docs/v1.7/1440-svetly-chat.jpg) · [Dokument](docs/v1.7/1440-svetly-dokumenty.jpg) · [Editor kódu](docs/v1.7/1440-tmavy-editor-kodu.jpg) · [Živý náhled](docs/v1.7/1440-svetly-zivy-nahled.jpg) · [Agent Studio na mobilu](docs/v1.7/390-tmavy-agent-studio.jpg) · [Správce modelů](docs/v1.7/390-svetly-modely.jpg)
 
 ### Dlouhodobý provoz
 
-Předchozí sestavení prošlo třemi cykly 47 scénářů během 319,757 s s naměřenou špičkou 123 MiB RSS procesu Next.js. Následující úplná sada odhalila regresi značky v GitHub diffu. Náprava zachovává původní test i počítání řádků. Po opravě prošla kompletní sada dvakrát. Měření běžícího commitu začalo novým sestavením po ochraně rozepsané zprávy. První cyklus prošel 53/53 za 119,763 s se špičkou 128 MiB RSS procesu Next.js. Při samostatném restartu serveru zůstaly ve stejném profilu Chromium zachovány dokument i rozepsaný pokyn. Hodinová zkouška ještě probíhá.
+Předchozí sestavení prošlo třemi cykly 47 scénářů během 319,757 s s naměřenou špičkou 123 MiB RSS procesu Next.js. Následující úplná sada odhalila regresi značky v GitHub diffu. Náprava zachovává původní test i počítání řádků. Po opravě prošla kompletní sada dvakrát. Měření běžícího commitu začalo novým sestavením po ochraně rozepsané zprávy. První cyklus prošel 53/53 za 119,763 s se špičkou 128 MiB RSS procesu Next.js. Při samostatném restartu serveru zůstaly ve stejném profilu Chromium zachovány dokument i rozepsaný pokyn. Hodinová zkouška ještě probíhá. Samostatná simulace přerušeného streamu doběhla na předchozím kandidátu za 602,350 s. Po reloadu navázal jen chybějící blok a následný test v živém náhledu prošel.
 
 ## Windows, GitHub a doporučený postup
 
