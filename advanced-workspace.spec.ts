@@ -324,3 +324,122 @@ test("two actual screenshots use one consented Vision request", async ({
   expect(photo.length).toBeLessThanOrEqual(390000);
   await expect(page.getByTitle("Odebrat obrázek")).toHaveCount(0);
 });
+
+test("a paused project resumes with an explicitly chosen provider without regenerating the saved batch", async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  const text = {
+    start:
+      '@@APP {"id":"new","rev":0}\n@@FILE styles.css\nbody{color:navy}\n@@END\n@@FILE app.js\ndocument.querySelector("button").onclick=e=>{e.target.textContent="Hotovo"};\n@@END\n@@DONE',
+    finish:
+      '@@APP {"id":"new","rev":0}\n@@FILE index.html\n<link rel="stylesheet" href="styles.css"><button>Vyzkoušet</button><script src="app.js"></script>\n@@END\n@@DONE',
+  };
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "models")
+      return route.fulfill({
+        json: [
+          {
+            id: body.provider === "OpenRouter" ? "first:free" : "local-test",
+            name:
+              body.provider === "OpenRouter" ? "První model" : "Lokální test",
+            free: true,
+            context_length: 32000,
+            max: 4096,
+            params: ["max_tokens"],
+            pricing: { prompt: "0", completion: "0" },
+          },
+        ],
+      });
+    if (body.action !== "chat")
+      return route.fulfill({
+        json: {
+          auth: true,
+          ai: true,
+          paidEnabled: false,
+          providers: [
+            { name: "OpenRouter", env: "OPENROUTER", enabled: true },
+            { name: "LMStudio", env: "LMSTUDIO", enabled: true },
+          ],
+        },
+      });
+    expect(body.paid).toBe(false);
+    calls.push(body.provider + " " + body.stage);
+    if (body.stage === "architecture")
+      return route.fulfill(
+        stream(
+          JSON.stringify({
+            name: "Odolný test",
+            summary: "Fiktivní aplikační náhled s kliknutím.",
+            files: [
+              { path: "styles.css", purpose: "Vzhled", needs: [] },
+              { path: "app.js", purpose: "Interakce", needs: [] },
+              {
+                path: "index.html",
+                purpose: "Úvod",
+                needs: ["styles.css", "app.js"],
+              },
+            ],
+          }),
+        ),
+      );
+    if (calls.length === 2) return route.fulfill(stream(text.start));
+    if (calls.length === 3)
+      return route.fulfill({
+        status: 503,
+        json: { error: "Simulovaný výpadek poskytovatele" },
+      });
+    expect(body.model).toBe("local-test");
+    expect(body.messages[0].content).not.toContain(
+      'document.querySelector("button").onclick',
+    );
+    expect(body.messages[0].content).toContain("Relevantní hotové závislosti");
+    return route.fulfill(stream(text.finish));
+  });
+  const click = (name: string) =>
+    page
+      .getByText(name, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  await page.goto("/");
+  await page.getByLabel("Režim inteligence").selectOption("Deep Work");
+  await page
+    .locator(".box textarea")
+    .fill(
+      "Vytvoř komplexní aplikaci fiktivního projektu s ověřovacím tlačítkem.",
+    );
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(
+    page.getByText(/Simulovaný výpadek poskytovatele/).first(),
+  ).toBeVisible();
+  expect(calls).toHaveLength(3);
+  await expect(page.locator("footer")).toContainText("Uloženo lokálně");
+  await page.reload();
+  await click("Nástroje Pro");
+  await click("Poskytovatelé AI");
+  await page
+    .locator("article")
+    .filter({
+      has: page.getByRole("heading", { name: "LMStudio", exact: true }),
+    })
+    .getByRole("button", { name: "Vybrat model" })
+    .click();
+  await page.getByRole("button", { name: /Lokální test/ }).click();
+  await page.getByRole("button", { name: /Agent Studio/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Uložené soubory · 2/3");
+  await click("Pokračovat v úkolu");
+  await click("Zkontrolovat změnu");
+  await click("Přijmout");
+  await click("Náhled");
+  const frame = page.frameLocator('iframe[title="Živý náhled"]');
+  await frame.getByRole("button", { name: "Vyzkoušet" }).click();
+  await expect(frame.getByRole("button", { name: "Hotovo" })).toBeVisible();
+  expect(calls).toEqual([
+    "OpenRouter architecture",
+    "OpenRouter files",
+    "OpenRouter files",
+    "LMStudio files",
+  ]);
+});

@@ -2713,9 +2713,16 @@ function Desk({
               Založ projekt nebo vyzkoušej plán, tabulku, graf, prezentaci a
               aplikaci Výdaje v ukázce.
             </p>
+            <button onClick={() => show("Projekty")}>
+              Vytvořit nebo importovat projekt
+            </button>
             <button onClick={() => show(pages[1])}>
               Připojit AI pro FREE ONLY
             </button>
+            <p>
+              Na Windows otevři Nastavit-AI.cmd. Po uložení nastavení spusť
+              VibeDesk znovu.
+            </p>
             <button onClick={() => show(pages[0])}>
               Otevřít frontu agenta
             </button>
