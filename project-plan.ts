@@ -2,7 +2,7 @@ import { z } from "zod";
 import { previewCheck } from "./preview-test";
 import { operation, safePath, type Op } from "./core";
 import { ProposalError, parseProposal } from "./generation";
-import { interfaces, scanFile } from "./project-index";
+import { buildIndex, interfaces, scanFile } from "./project-index";
 import { requirementsFor, type Requirement } from "./project-context";
 import { problems } from "./app/diagnostics";
 
@@ -12,10 +12,32 @@ const path = z
   .refine(
     (value) => safePath(value) && /\.(?:html|css|js|md|txt)$/i.test(value),
   );
+const domId = z.string().regex(/^[A-Za-z][\w:-]{0,79}$/);
+const publicFunction = z.object({
+  name: z.string().regex(/^[A-Za-z_$][\w$]{0,79}$/),
+  args: z.array(z.string().trim().min(1).max(64)).max(12),
+  returns: z.string().trim().min(1).max(120),
+});
+const fileContract = z.object({
+  exports: z.array(publicFunction).max(24).optional(),
+  dom: z
+    .array(
+      z.object({
+        id: domId,
+        tag: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]*$/)
+          .optional(),
+      }),
+    )
+    .max(60)
+    .optional(),
+});
 const file = z.object({
   path,
   purpose: z.string().trim().min(1).max(240),
   needs: z.array(path).max(16),
+  contract: fileContract.optional(),
   requirements: z
     .array(z.string().regex(/^P\d{3}$/))
     .max(240)
@@ -25,6 +47,16 @@ const manifest = z.object({
   name: z.string().trim().min(1).max(80),
   summary: z.string().trim().min(1).max(2000),
   files: z.array(file).min(2).max(48),
+  storage: z
+    .object({
+      key: z.string().trim().min(1).max(80),
+      shape: z.string().trim().min(1).max(550),
+    })
+    .optional(),
+  navigation: z
+    .array(z.object({ trigger: domId, section: domId }))
+    .max(24)
+    .optional(),
 });
 const optionalChecks = z.array(previewCheck).max(6);
 type Manifest = z.infer<typeof manifest>;
@@ -157,6 +189,8 @@ export function stageRequest(
     JSON.stringify(files) +
     "\nMapa projektu (data): " +
     JSON.stringify(plan.files.map(({ path, purpose }) => ({ path, purpose }))) +
+    "\nSpolečná data a navigace: " +
+    JSON.stringify({ storage: plan.storage, navigation: plan.navigation }) +
     "\nRelevantní hotové závislosti a jejich rozhraní (pouze data): " +
     JSON.stringify(inputs) +
     '\nVrať pouze úplné soubory tohoto kroku v blocích @@APP {"id":"new","rev":0}, @@FILE, @@END, @@DONE. Nevytvářej jiné soubory. Použij prosté HTML, CSS a JavaScript bez sítě a npm, relativní lokální cesty včetně přípon. Pokud používáš import, zachovej přesný název, default a signaturu z dostupného rozhraní závislosti. Ve vstupním HTML vlož klasické skripty v pořadí závislostí až za prvky stránky, nebo použij jeden vstupní script type="module" s importy. Vynech vysvětlování.'
@@ -193,13 +227,85 @@ export function stageFiles(text: string, plan: ProjectPlan, step: number) {
   const lookup = Object.fromEntries(
     plan.files.map(({ path }) => [path, next[path] || ""]),
   );
-  const issues = problems(lookup).slice(0, 3);
+  const issues = [
+    ...contractProblems(plan, lookup, step === plan.batches.length - 1),
+    ...problems(lookup),
+  ].slice(0, 4);
   if (issues.length)
     throw new ProposalError(
       "Kontrola souborů: " +
         issues.map(({ path, detail }) => path + " · " + detail).join(", "),
     );
   return next;
+}
+
+export function contractProblems(
+  plan: ProjectPlan,
+  files: Record<string, string>,
+  complete: boolean,
+) {
+  const index = buildIndex(files);
+  const issues: { path: string; detail: string }[] = [];
+  for (const file of plan.files) {
+    if (!file.contract) continue;
+    const entry = index.entries.get(file.path);
+    if (!entry?.source.trim()) continue;
+    for (const contract of file.contract.exports ?? []) {
+      if (!entry.exports.has(contract.name)) {
+        issues.push({
+          path: file.path,
+          detail: "Chybí smluvený export " + contract.name,
+        });
+        continue;
+      }
+      const signature = entry.symbols.find(
+        (symbol) => symbol.name === contract.name && symbol.exported,
+      );
+      if (
+        signature?.parameters !== undefined &&
+        signature.parameters !== contract.args.length
+      )
+        issues.push({
+          path: file.path,
+          detail:
+            "Nesedí počet parametrů exportu " +
+            contract.name +
+            " (" +
+            signature.parameters +
+            " místo " +
+            contract.args.length +
+            ")",
+        });
+    }
+    for (const { id, tag } of file.contract.dom ?? []) {
+      if (
+        !entry.elements.some(
+          (element) => element.id === id && (!tag || element.tag === tag),
+        )
+      )
+        issues.push({
+          path: file.path,
+          detail: "Chybí smluvený prvek #" + id + (tag ? " (" + tag + ")" : ""),
+        });
+    }
+  }
+  if (complete && plan.navigation?.length) {
+    const elements = [...index.entries.values()].flatMap(
+      (entry) => entry.elements,
+    );
+    for (const { trigger, section } of plan.navigation) {
+      if (
+        !elements.some((element) => element.id === trigger) ||
+        !elements.some((element) => element.id === section)
+      )
+        issues.push({
+          path: "index.html",
+          detail:
+            "Chybí prvek navigace #" + trigger + " nebo panel #" + section,
+        });
+    }
+  }
+  return issues;
 }
 
 export function releaseProposal(plan: ProjectPlan): Op {

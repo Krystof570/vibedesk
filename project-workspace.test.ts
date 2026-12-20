@@ -310,3 +310,198 @@ test("detects duplicated HTML ids but ignores strings inside script and comments
     }),
   ).toEqual([]);
 });
+
+test("rev-guarded file actions add, move with static references, and remove atomically", async () => {
+  const { localFileChange, validateEdit, stageFileChange, editReady } =
+    await import("./project-edit");
+  const app = create("Aplikace", "Úkoly");
+  app.data.files = {
+    "index.html": '<script type="module" src="./main.js"></script>',
+    "main.js": 'import { read } from "./store.js"; read();',
+    "store.js":
+      'import { price } from "./price.js"; export const read = () => price;',
+    "price.js": "export const price = 3;",
+    "unused.js": "export const unused = 0;",
+  };
+  const id = app.id,
+    rev = app.rev;
+  const planned = readEditPlan(
+    JSON.stringify({
+      files: [
+        { path: "advanced.js", action: "add", purpose: "Přehled" },
+        {
+          path: "store.js",
+          action: "move",
+          to: "src/state.js",
+          purpose: "Přesun dat",
+        },
+        {
+          path: "unused.js",
+          action: "delete",
+          purpose: "Smazat nepoužívaný soubor",
+        },
+      ],
+    }),
+    app,
+    4,
+  );
+  const draft: Parameters<typeof validateEdit>[1] = {
+    id,
+    rev,
+    edits: [],
+    ...planned,
+  };
+  const first = editStep(app, draft, 0, []);
+  const added = stageFileChange(
+    JSON.stringify({
+      type: "file",
+      id,
+      rev,
+      path: "advanced.js",
+      value:
+        'import { read } from "./store.js"; export const get = () => read();',
+    }),
+    app,
+    draft,
+    0,
+    [first.attachment],
+  );
+  draft.changes = added;
+  for (const step of [1, 2]) {
+    const change = localFileChange(draft, step)!;
+    draft.changes.push(change);
+    validateEdit(app, draft, step);
+  }
+  expect(editReady(draft, "unused.js")).toBe(true);
+  const next = propose(editProposal(draft), [app]);
+  expect(next.data.files["main.js"]).toContain("./src/state.js");
+  expect(next.data.files["advanced.js"]).toContain("./src/state.js");
+  expect(next.data.files["src/state.js"]).toContain("../price.js");
+  expect(next.data.files["unused.js"]).toBeUndefined();
+  expect(app.data.files["unused.js"]).toBeDefined();
+  expect(() =>
+    propose(editProposal(draft), [{ ...app, rev: rev + 1 }]),
+  ).toThrow(/Konflikt revizí/);
+  expect(() =>
+    readEditPlan(
+      JSON.stringify({
+        files: [
+          {
+            path: "store.js",
+            action: "move",
+            to: "price.js",
+            purpose: "Kolize",
+          },
+        ],
+      }),
+      app,
+      4,
+    ),
+  ).toThrow(/už existuje/);
+});
+
+test("an edit can temporarily remove a promised export but the final draft checks the complete graph", () => {
+  const app = create("Aplikace", "Závislé moduly");
+  app.data.files = {
+    "index.html": '<script type="module" src="./main.js"></script>',
+    "main.js": 'import { oldName } from "./state.js"; oldName();',
+    "state.js": "export function oldName() {}",
+  };
+  const draft = {
+    id: app.id,
+    rev: app.rev,
+    edits: [] as { path: string; before: string; value: string }[],
+    checks: [],
+    files: [
+      { path: "state.js", purpose: "Přejmenování exportu" },
+      { path: "main.js", purpose: "Aktualizace importu" },
+    ],
+  };
+  const operation = (path: string, before: string, value: string) =>
+    JSON.stringify({
+      type: "replace",
+      id: app.id,
+      rev: app.rev,
+      path,
+      before,
+      value,
+    });
+  const first = editStep(app, draft, 0, []);
+  draft.edits = stageEdit(
+    operation("state.js", "oldName", "newName"),
+    app,
+    draft,
+    0,
+    [first.attachment],
+  );
+  const second = editStep(app, draft, 1, []);
+  expect(() =>
+    stageEdit(
+      operation("main.js", "oldName();", "console.log(1);"),
+      app,
+      draft,
+      1,
+      [second.attachment],
+    ),
+  ).toThrow(/Finální projekt.*oldName/);
+  draft.edits = stageEdit(
+    operation(
+      "main.js",
+      'import { oldName } from "./state.js"; oldName();',
+      'import { newName } from "./state.js"; newName();',
+    ),
+    app,
+    draft,
+    1,
+    [second.attachment],
+  );
+  expect(propose(editProposal(draft), [app]).data.files["main.js"]).toContain(
+    "newName();",
+  );
+});
+
+test("generated batches validate declared public signatures and HTML controls", async () => {
+  const { contractProblems } = await import("./project-plan");
+  const plan = readProjectPlan(
+    JSON.stringify({
+      name: "Firma",
+      summary: "Fiktivní zadání",
+      storage: { key: "firm", shape: "{tasks: Task[]}" },
+      navigation: [{ trigger: "nav-tasks", section: "tasks" }],
+      files: [
+        {
+          path: "app.js",
+          purpose: "Úkoly",
+          needs: [],
+          contract: {
+            exports: [{ name: "add", args: ["title", "due"], returns: "úkol" }],
+          },
+        },
+        {
+          path: "index.html",
+          purpose: "Rozhraní",
+          needs: ["app.js"],
+          contract: { dom: [{ id: "save", tag: "button" }] },
+        },
+      ],
+    }),
+    4,
+  );
+  const bad = {
+    "app.js": "export function add(title) { return title; }",
+    "index.html": '<input id="save">',
+  };
+  expect(contractProblems(plan, bad, true)).toEqual([
+    expect.objectContaining({
+      detail: expect.stringMatching(/parametrů.*add/),
+    }),
+    expect.objectContaining({ detail: expect.stringMatching(/#save/) }),
+    expect.objectContaining({ detail: expect.stringMatching(/#nav-tasks/) }),
+  ]);
+  const good = {
+    "app.js": "export function add(title, due = null) { return {title, due}; }",
+    "index.html":
+      '<button id="nav-tasks"></button><section id="tasks"><button id="save"></button></section>',
+  };
+  expect(contractProblems(plan, good, true)).toEqual([]);
+});

@@ -4,7 +4,9 @@ import { previewEntries } from "./preview-data";
 import { preview, previewDocument } from "./preview-frame";
 import { compilePreview, scriptEntry } from "./compile";
 
-type Result = {
+export type PreviewResult = {
+  selector: string;
+  click: string;
   name: string;
   expected: string;
   actual: string;
@@ -38,15 +40,17 @@ export function PreviewTests({
   tests,
   save,
   repair,
+  autoRun,
 }: {
   source: string | undefined;
   tests: PreviewCheck[];
   save?: (tests: PreviewCheck[]) => void;
-  repair?: (result: Result) => void;
+  repair?: (result: PreviewResult) => void;
+  autoRun?: boolean;
 }) {
   const [form, formSet] = useState(initial);
   const [frameSource, frameSet] = useState("");
-  const [results, resultsSet] = useState<Result[]>([]);
+  const [results, resultsSet] = useState<PreviewResult[]>([]);
   const [error, errorSet] = useState("");
   const [tested, testedSet] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -125,6 +129,8 @@ export function PreviewTests({
         ...list,
         {
           name: current.name,
+          selector: current.selector,
+          click: current.click,
           expected: current.visible ? "viditelný" : current.expected,
           actual: data.actual,
           ok: data.ok,
@@ -147,6 +153,27 @@ export function PreviewTests({
       clearTimeout(active.current?.timer);
     };
   }, []);
+
+  function start() {
+    if (!source || active.current || !tests.length) return;
+    const run = {
+      source,
+      steps: [...tests],
+      session: "",
+      html: "",
+      index: 0,
+      id: "",
+      entries: [],
+    };
+    resultsSet([]);
+    errorSet("");
+    active.current = run;
+    load(run);
+  }
+
+  useEffect(() => {
+    if (autoRun) start();
+  }, [autoRun, source]);
 
   const running = !!frameSource;
   return (
@@ -249,25 +276,7 @@ export function PreviewTests({
             </button>
           </>
         )}
-        <button
-          disabled={!source || !tests.length || running}
-          onClick={() => {
-            if (!source || active.current) return;
-            const run = {
-              source,
-              steps: [...tests],
-              session: "",
-              html: "",
-              index: 0,
-              id: "",
-              entries: [],
-            };
-            resultsSet([]);
-            errorSet("");
-            active.current = run;
-            load(run);
-          }}
-        >
+        <button disabled={!source || !tests.length || running} onClick={start}>
           Spustit sadu testů
         </button>
         {running && (
@@ -322,9 +331,13 @@ export function PreviewTests({
 export function ProposalChecks({
   files,
   tests,
+  repair,
+  autoRun,
 }: {
   files: Record<string, string>;
   tests: PreviewCheck[];
+  repair?: (result: PreviewResult) => void;
+  autoRun?: boolean;
 }) {
   const [active, activate] = useState(false);
   const [built, setBuilt] = useState<{
@@ -366,6 +379,8 @@ export function ProposalChecks({
   return (
     <PreviewTests
       source={built.source}
+      repair={repair}
+      autoRun={autoRun}
       tests={
         tests.length
           ? tests

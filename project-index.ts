@@ -1,4 +1,5 @@
 import { javascript } from "@codemirror/lang-javascript";
+import { html } from "@codemirror/lang-html";
 import type { SyntaxNode } from "@lezer/common";
 import type { Item } from "./core";
 
@@ -28,15 +29,23 @@ type SymbolEntry = {
   name: string;
   kind: string;
   signature: string;
+  parameters?: number;
   line: number;
   pos: number;
   exported: boolean;
 };
-type Reference = { value: string; local: boolean; names: string[] };
+type Reference = {
+  value: string;
+  local: boolean;
+  names: string[];
+  start: number;
+};
+const htmlParser = html().language.parser;
 export type IndexedFile = {
   source: string;
   type: "Kód" | "Dokumentace" | "Konfigurace" | "Testy";
   symbols: SymbolEntry[];
+  elements: { id: string; tag: string; section?: string }[];
   exports: Set<string>;
   wildcard: boolean;
   references: Reference[];
@@ -78,13 +87,20 @@ export function scanFile(path: string, source: string): IndexedFile {
   const symbols: SymbolEntry[] = [],
     references: Reference[] = [];
   const identifiers = new Map<string, number[]>();
+  const elements: IndexedFile["elements"] = [];
   const exported = new Set<string>();
   let wildcard = false;
-  const reference = (value: string, asset = false, names: string[] = []) => {
+  const reference = (
+    value: string,
+    start: number,
+    asset = false,
+    names: string[] = [],
+  ) => {
     if (!value || /^(?:data:|blob:|#)/i.test(value)) return;
     references.push({
       value,
       names,
+      start,
       local:
         !/^(?:[\w+.-]+:|\/\/)/.test(value) && (asset || /^[./]/.test(value)),
     });
@@ -93,6 +109,18 @@ export function scanFile(path: string, source: string): IndexedFile {
     const tree = (/x$/i.test(path) ? jsx : js).parse(source);
     const get = (node: { from: number; to: number }) =>
       source.slice(node.from, node.to);
+    function parameterCount(params: SyntaxNode) {
+      let count = 0;
+      let parameter = false;
+      for (let child = params.firstChild; child; child = child.nextSibling) {
+        if (child.name === ")" || child.name === "(") continue;
+        if (child.name === ",") {
+          count += Number(parameter);
+          parameter = false;
+        } else parameter = true;
+      }
+      return count + Number(parameter);
+    }
     function symbol(node: SyntaxNode, definition: SyntaxNode, kind: string) {
       const params = node.getChild("ParamList");
       const name = get(definition);
@@ -108,6 +136,7 @@ export function scanFile(path: string, source: string): IndexedFile {
         signature: (name + (params ? get(params) : ""))
           .replace(/\s+/g, " ")
           .slice(0, 180),
+        parameters: params ? parameterCount(params) : undefined,
         exported: node.parent?.name === "ExportDeclaration",
       });
     }
@@ -171,7 +200,13 @@ export function scanFile(path: string, source: string): IndexedFile {
               )
                 wildcard = true;
             }
-            if (specifier) reference(get(specifier).slice(1, -1), false, names);
+            if (specifier)
+              reference(
+                get(specifier).slice(1, -1),
+                specifier.from + 1,
+                false,
+                names,
+              );
             break;
           }
           case "FunctionDeclaration":
@@ -217,10 +252,12 @@ export function scanFile(path: string, source: string): IndexedFile {
                     ? "komponenta"
                     : "funkce",
                 );
-                if (params)
+                if (params) {
                   symbols.at(-1)!.signature = (get(def) + get(params))
                     .replace(/\s+/g, " ")
                     .slice(0, 180);
+                  symbols.at(-1)!.parameters = parameterCount(params);
+                }
               } else symbol(node, def, "proměnná");
             }
             break;
@@ -229,7 +266,7 @@ export function scanFile(path: string, source: string): IndexedFile {
             const callee = node.firstChild;
             const arg = node.getChild("ArgList")?.getChild("String");
             if (arg && callee && ["import", "require"].includes(get(callee)))
-              reference(get(arg).slice(1, -1));
+              reference(get(arg).slice(1, -1), arg.from + 1);
             break;
           }
           case "VariableName":
@@ -249,20 +286,46 @@ export function scanFile(path: string, source: string): IndexedFile {
       },
     });
   } else if (/\.html?$/i.test(path)) {
-    for (const m of source.matchAll(
-      /<(?:script|link|img)\b[^>]*?\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi,
-    ))
-      reference(m[1] ?? m[2] ?? m[3], true);
+    htmlParser.parse(source).iterate({
+      enter(ref) {
+        if (ref.name !== "OpenTag" && ref.name !== "SelfClosingTag") return;
+        const node = ref.node;
+        const tag = node.getChild("TagName");
+        const name = tag ? source.slice(tag.from, tag.to).toLowerCase() : "";
+        const attributes = new Map<string, string>();
+        for (const attr of node.getChildren("Attribute")) {
+          const key = attr.getChild("AttributeName");
+          const value =
+            attr.getChild("AttributeValue") ??
+            attr.getChild("UnquotedAttributeValue");
+          if (!key || !value) continue;
+          const label = source.slice(key.from, key.to).toLowerCase();
+          const raw = source.slice(value.from, value.to);
+          const quoted = raw[0] === '"' || raw[0] === "'";
+          const valueText = quoted ? raw.slice(1, -1) : raw;
+          attributes.set(label, valueText);
+          if (
+            (label === "src" && ["script", "img"].includes(name)) ||
+            (label === "href" && name === "link")
+          )
+            reference(valueText, value.from + Number(quoted), true);
+        }
+        const id = attributes.get("id") ?? "";
+        const section = attributes.get("data-section");
+        if (id || section) elements.push({ id, tag: name, section });
+      },
+    });
   } else if (/\.css$/i.test(path)) {
     for (const m of source.matchAll(
       /@import\s+(?:url\(\s*)?["']([^"']+)["']/gi,
     ))
-      reference(m[1], true);
+      reference(m[1], m.index + m[0].lastIndexOf(m[1]), true);
   }
   return {
     source,
     type: codeType(path),
     symbols,
+    elements,
     exports: exported,
     wildcard,
     references,
@@ -424,6 +487,7 @@ export function interfaces(path: string, entry: IndexedFile) {
     path,
     importy: entry.references.slice(0, 16).map((ref) => ref.value),
     exporty: [...entry.exports].slice(0, 24),
+    ...(entry.elements.length ? { prvky: entry.elements.slice(0, 60) } : {}),
     rozhraní: entry.symbols
       .filter((s) => s.exported || s.kind !== "proměnná")
       .slice(0, 20)
@@ -455,4 +519,44 @@ export function missingExports(index: ProjectIndex) {
       }
     }
   return issues;
+}
+
+export function relocateReferences(
+  files: Record<string, string>,
+  moves: ReadonlyMap<string, string>,
+) {
+  const rewritten = { ...files };
+  if (!moves.size) return rewritten;
+  for (const [path, source] of Object.entries(files)) {
+    const sourcePath = moves.get(path) ?? path;
+    for (const ref of scanFile(path, source).references.sort(
+      (a, b) => b.start - a.start,
+    )) {
+      if (!ref.local) continue;
+      const resolved = resolveReference(files, path, ref.value);
+      if (!resolved || (path === sourcePath && !moves.has(resolved))) continue;
+      const target = moves.get(resolved) ?? resolved;
+      const from = sourcePath.split("/").slice(0, -1);
+      const to = target.split("/");
+      let common = 0;
+      while (
+        common < from.length &&
+        common < to.length - 1 &&
+        from[common] === to[common]
+      )
+        common++;
+      let relative =
+        "../".repeat(from.length - common) + to.slice(common).join("/");
+      if (!relative.startsWith("../")) relative = "./" + relative;
+      if (/["'<>\\]/.test(relative)) continue;
+      const suffix = ref.value.match(/[?#].*$/)?.[0] ?? "";
+      const value = rewritten[path];
+      rewritten[path] =
+        value.slice(0, ref.start) +
+        relative +
+        suffix +
+        value.slice(ref.start + ref.value.length);
+    }
+  }
+  return rewritten;
 }

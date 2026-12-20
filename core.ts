@@ -1,16 +1,13 @@
 import { studio, contextEntries } from "./studio";
 import { z } from "zod";
 import { previewTests } from "./preview-test";
+import { relocateReferences } from "./project-index";
+import { changePath, fileChange, safePath } from "./project-files";
+export { safePath } from "./project-files";
 export const uid = () => crypto.randomUUID() as string;
 export const kinds = ["Dokumenty", "Tabulky", "Grafy", "Aplikace"] as const;
 export const kind = z.enum(kinds);
 export type Kind = z.infer<typeof kind>;
-export const safePath = (p: string) =>
-  p.length > 0 &&
-  p.length < 220 &&
-  !/(^|\/)(\.|node_modules|dist\/|build\/|vendor\/|__proto__|constructor$|prototype$)|secret|credential|password|token|\.pem|\.key|[\\:\x00-\x1f]|^\/|\/\/|\/$/i.test(
-    p,
-  );
 const files = z.record(z.string().refine(safePath), z.string());
 export const chart = z.object({
   source: z.string(),
@@ -54,12 +51,20 @@ const item = z
       (a.kind !== "Aplikace" || Object.keys(a.data.files).length > 0),
   );
 export type Item = z.infer<typeof item>;
+export const filePatch = z
+  .object({
+    path: changePath,
+    before: z.string().min(1),
+    value: z.string(),
+  })
+  .strict();
 export const operation = z
   .object({
     type: z.enum([
       "create",
       "replace",
       "replaceBatch",
+      "projectEdit",
       "cells",
       "file",
       "files",
@@ -74,19 +79,10 @@ export const operation = z
     before: z.string().optional(),
     position: z.number().int().nonnegative().optional(),
     value: z.string().optional(),
-    edits: z
-      .array(
-        z
-          .object({
-            path: z.string().refine(safePath),
-            before: z.string().min(1),
-            value: z.string(),
-          })
-          .strict(),
-      )
-      .min(2)
-      .max(20)
-      .optional(),
+    edits: z.array(filePatch).min(2).max(20).optional(),
+    patches: z.array(filePatch).max(48).optional(),
+    afterPatches: z.array(filePatch).max(12).optional(),
+    changes: z.array(fileChange).min(1).max(24).optional(),
     cells: z
       .record(z.string().regex(/^[A-Z][1-9]\d{0,2}$/), z.string())
       .optional(),
@@ -248,6 +244,77 @@ export function create(kind: Kind, name: string): Item {
     },
   };
 }
+function applyPatches(
+  files: Record<string, string>,
+  edits: z.infer<typeof filePatch>[],
+) {
+  const patches = new Map<
+    string,
+    { start: number; end: number; value: string }[]
+  >();
+  for (const { path, before, value } of edits) {
+    const source = files[path];
+    const start = source?.indexOf(before) ?? -1;
+    if (start < 0 || source.indexOf(before, start + 1) !== -1)
+      throw Error("Nejednoznačný nebo změněný úryvek v " + path + ".");
+    const list = patches.get(path) ?? [];
+    list.push({ start, end: start + before.length, value });
+    patches.set(path, list);
+  }
+  for (const [path, list] of patches) {
+    let end = files[path].length;
+    let source = files[path];
+    for (const patch of list.sort((a, b) => b.start - a.start)) {
+      if (patch.end > end)
+        throw Error("Překrývající se úpravy v " + path + ".");
+      source =
+        source.slice(0, patch.start) + patch.value + source.slice(patch.end);
+      end = patch.start;
+    }
+    files[path] = source;
+  }
+}
+
+function applyFileChanges(
+  files: Record<string, string>,
+  changes: z.infer<typeof fileChange>[],
+) {
+  const sources = new Set<string>();
+  const occupied = new Set(
+    Object.keys(files).map((path) => path.toLowerCase()),
+  );
+  const moves = new Map<string, string>();
+  const removed: string[] = [];
+  for (const change of changes) {
+    if (sources.has(change.path))
+      throw Error("Stejný soubor je ve více souborových operacích.");
+    sources.add(change.path);
+    if (change.type === "add" || change.type === "move") {
+      const destination = change.type === "add" ? change.path : change.to;
+      if (occupied.has(destination.toLowerCase()))
+        throw Error("Cílový soubor už existuje: " + destination);
+      occupied.add(destination.toLowerCase());
+      if (change.type === "add") {
+        files[destination] = change.value;
+        continue;
+      }
+    }
+    if (!Object.hasOwn(files, change.path))
+      throw Error("Zdrojový soubor už neexistuje: " + change.path);
+    if (change.type === "move") moves.set(change.path, change.to);
+    else removed.push(change.path);
+  }
+  const rewritten = relocateReferences(files, moves);
+  for (const [from, to] of moves) {
+    rewritten[to] = rewritten[from];
+    delete rewritten[from];
+  }
+  for (const path of removed) delete rewritten[path];
+  if (!Object.keys(rewritten).length)
+    throw Error("Poslední soubor aplikace nelze odebrat.");
+  return rewritten;
+}
+
 export function propose(raw: unknown, items: Item[]) {
   const o = operation.parse(raw),
     old = items.find((a) => a.id === o.id);
@@ -285,31 +352,16 @@ export function propose(raw: unknown, items: Item[]) {
     a.kind === "Aplikace" &&
     o.edits
   ) {
-    const patches = new Map<
-      string,
-      { start: number; end: number; value: string }[]
-    >();
-    for (const { path, before, value } of o.edits) {
-      const source = d.files[path];
-      const start = source?.indexOf(before) ?? -1;
-      if (start < 0 || source.indexOf(before, start + 1) !== -1)
-        throw Error("Nejednoznačný nebo změněný úryvek v " + path + ".");
-      const list = patches.get(path) ?? [];
-      list.push({ start, end: start + before.length, value });
-      patches.set(path, list);
-    }
-    for (const [path, list] of patches) {
-      let end = d.files[path].length;
-      let source = d.files[path];
-      for (const patch of list.sort((a, b) => b.start - a.start)) {
-        if (patch.end > end)
-          throw Error("Překrývající se úpravy v " + path + ".");
-        source =
-          source.slice(0, patch.start) + patch.value + source.slice(patch.end);
-        end = patch.start;
-      }
-      d.files[path] = source;
-    }
+    applyPatches(d.files, o.edits);
+  } else if (
+    o.type === "projectEdit" &&
+    old &&
+    a.kind === "Aplikace" &&
+    (o.changes?.length || o.patches?.length || o.afterPatches?.length)
+  ) {
+    applyPatches(d.files, o.patches ?? []);
+    if (o.changes?.length) d.files = applyFileChanges(d.files, o.changes);
+    applyPatches(d.files, o.afterPatches ?? []);
   } else if (o.type === "files" && o.files && a.kind === "Aplikace") {
     if (!Object.keys(o.files).length || (!old && !o.files["index.html"]))
       throw Error("Chybí index.html");

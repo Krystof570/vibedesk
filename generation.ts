@@ -61,6 +61,10 @@ export function parseProposal(
       throw error;
     }
   }
+  if (op.type === "projectEdit")
+    throw new ProposalError(
+      "Souborové změny připravuje a ověřuje projektový agent.",
+    );
   const refs = selected.map((x) => JSON.parse(x));
   if (op.id !== "new" && !refs.some((v) => v.id === op.id && v.rev === op.rev))
     throw new ProposalError("Cíl nebo revize není v kontextu.");
@@ -167,9 +171,10 @@ export function outputOptions(
       : {}),
     ...(params.includes("reasoning")
       ? {
-          reasoning: targeted && !params.includes("reasoning_effort")
-            ? { enabled: false, exclude: true }
-            : { effort: "low", exclude: true },
+          reasoning:
+            targeted && !params.includes("reasoning_effort")
+              ? { enabled: false, exclude: true }
+              : { effort: "low", exclude: true },
         }
       : {}),
   };

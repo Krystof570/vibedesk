@@ -107,6 +107,8 @@ const task = z
     steps: z.array(z.string()),
     step: z.number().int().nonnegative(),
     repairs: z.number().int().nonnegative().default(0),
+    testRepairs: z.number().int().min(0).max(2).optional(),
+    retest: z.boolean().optional(),
     history: z.array(z.string()),
     model: z.string(),
     chat: z.string(),
@@ -126,7 +128,7 @@ const task = z
         job.step <= scope.length &&
         job.steps.length === scope.length &&
         scope.every((file, index) => file.path === job.steps[index]) &&
-        job.edit.edits.every((edit) =>
+        [...job.edit.edits, ...(job.edit.changes ?? [])].every((edit) =>
           scope.slice(0, job.step + 1).some((file) => file.path === edit.path),
         )
       );

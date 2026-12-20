@@ -1,6 +1,7 @@
 import { useActionDialog } from "./action-dialog";
 import Benchmarks from "./benchmark";
 import { cyclicDependency } from "../agent";
+import { editReady } from "../project-edit";
 import { memoryFields } from "../project-context";
 import {
   codeExcerpt,
@@ -415,7 +416,13 @@ function Agent({
               {t.edit && (
                 <p>
                   Revize {t.edit.rev} ·{" "}
-                  {new Set(t.edit.edits.map(({ path }) => path)).size}{" "}
+                  {
+                    new Set(
+                      [...t.edit.edits, ...(t.edit.changes ?? [])].map(
+                        ({ path }) => path,
+                      ),
+                    ).size
+                  }{" "}
                   rozpracovaných souborů z {t.edit.files?.length ?? 0}
                 </p>
               )}
@@ -429,7 +436,7 @@ function Agent({
                         requirement.paths.every((path) =>
                           t.plan
                             ? Object.hasOwn(t.plan.filesReady, path)
-                            : t.edit?.edits.some((edit) => edit.path === path),
+                            : t.edit && editReady(t.edit, path),
                         );
                       return (
                         <li key={requirement.id}>

@@ -1,12 +1,6 @@
 import { z } from "zod";
-import {
-  operation,
-  propose,
-  safePath,
-  sensitive,
-  type Item,
-  type Op,
-} from "./core";
+import { operation, propose, sensitive, type Item, type Op } from "./core";
+import { fileChange, safePath } from "./project-files";
 import { parseProposal, ProposalError } from "./generation";
 import {
   codeExcerpt,
@@ -23,6 +17,8 @@ const plannedFiles = z
   .array(
     z.object({
       path,
+      action: z.enum(["edit", "add", "move", "delete"]).optional(),
+      to: path.optional(),
       purpose: z.string().trim().min(1).max(400),
       requirements: z
         .array(z.string().regex(/^P\d{3}$/))
@@ -45,6 +41,8 @@ export const editSession = z.object({
   rev: z.number().int().nonnegative(),
   files: plannedFiles.optional(),
   edits: z.array(patch).max(20).default([]),
+  changes: z.array(fileChange).max(24).optional(),
+  afterPatches: z.array(patch).max(12).optional(),
   checks: z.array(previewCheck).max(6).default([]),
 });
 export type EditSession = z.infer<typeof editSession>;
@@ -75,12 +73,13 @@ export function editPlanRequest(
     path,
     typ: entry.type,
     používá: index.dependencies.get(path)?.slice(0, 8),
+    používají: index.dependents.get(path)?.slice(0, 8),
   }));
   return (
     "Navrhni cílenou úpravu existující aplikace v nejvýše " +
     max +
     " souborech. " +
-    'Vrať JSON {"files":[{"path":"existující cesta","purpose":"Co přesně upravit","requirements":["P001"]}]}. Každá cesta jen jednou, v pořadí oprav. Kód zatím nepiš. ' +
+    'Vrať JSON {"files":[{"path":"soubor","action":"edit","purpose":"Co přesně upravit","requirements":["P001"]}]}. Povolené action jsou edit, add, move, delete. U move přidej to s novou cestou. U add cesta ještě nesmí existovat. Přesun aktualizuje statické místní odkazy. Při odstranění naplánuj i odstranění závislých odkazů. Každá cesta jen jednou, v pořadí oprav. Kód zatím nepiš. ' +
     "\nPožadavky s ID: " +
     JSON.stringify(parts.map(({ id, text }) => ({ id, text }))) +
     "\nMapa souborů (data): " +
@@ -96,13 +95,29 @@ export function readEditPlan(text: string, item: Item, maximum: number) {
       text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1"),
     );
     const files = plannedFiles.parse(raw.files);
-    if (
-      files.length > maximum ||
-      files.some(({ path }) => !Object.hasOwn(item.data.files, path))
-    )
-      throw Error(
-        "Plán editace navrhuje cesty mimo existující aplikaci nebo překračuje limit kroků.",
-      );
+    if (files.length > maximum)
+      throw Error("Plán editace překračuje limit kroků.");
+    const occupied = new Set(
+      Object.keys(item.data.files).map((value) => value.toLowerCase()),
+    );
+    const incoming = new Set<string>();
+    for (const file of files) {
+      const action = file.action ?? "edit";
+      if (
+        (action === "move") !== !!file.to ||
+        (action !== "add" && !Object.hasOwn(item.data.files, file.path))
+      )
+        throw Error("Neplatná cesta operace: " + file.path);
+      const destination = (
+        file.to ?? (action === "add" ? file.path : "")
+      ).toLowerCase();
+      if (
+        destination &&
+        (occupied.has(destination) || incoming.has(destination))
+      )
+        throw Error("Cílový soubor už existuje: " + (file.to ?? file.path));
+      if (destination) incoming.add(destination);
+    }
     const checks = z.array(previewCheck).max(6).safeParse(raw.checks);
     return { files, checks: checks.success ? checks.data : [] };
   } catch (error) {
@@ -126,29 +141,40 @@ export function editStep(
   const requirements = requirementsFor(parts, [file.path]);
   const query =
     file.purpose + " " + requirements.map((part) => part.text).join(" ");
-  const entry = index.entries.get(file.path)!;
-  const source = codeExcerpt(entry, query, 6600);
-  if (!source.trim() || sensitive(source))
+  const entry = index.entries.get(file.path);
+  const source =
+    file.action === "add" ? "" : entry ? codeExcerpt(entry, query, 6600) : "";
+  if ((file.action !== "add" && !source.trim()) || sensitive(source))
     throw Error("Cílový úryvek je prázdný nebo může obsahovat citlivý údaj.");
+  const draft =
+    session.edits.length || session.changes?.length
+      ? indexedItem(propose(editProposal(session), [item]))
+      : index;
   const refs = [
     ...new Set([
       ...(index.dependencies.get(file.path) ?? []),
       ...(index.dependents.get(file.path) ?? []),
     ]),
   ];
-  // A later step sees the public declarations of any dependency already changed in the draft.
-  const draft = session.edits.length
-    ? indexedItem(propose(editProposal(session), [item]))
-    : index;
-  const context = refs
-    .slice(0, 12)
-    .map((path) => interfaces(path, draft.entries.get(path)!));
+  if (file.action === "add")
+    refs.push(
+      ...searchIndex(draft, query)
+        .slice(0, 8)
+        .map(({ path }) => path),
+    );
+  const context = [...new Set(refs)].slice(0, 12).flatMap((path) => {
+    const dependency = draft.entries.get(path);
+    return dependency ? [interfaces(path, dependency)] : [];
+  });
   return {
     instruction:
-      "Uprav výhradně " +
-      file.path +
-      " a zachovej původní id, rev i ostatní obsah. " +
-      "Vrať přesnou operaci replace nebo replaceBatch. Úryvky before kopíruj doslova. Oba konce řetězce musí být v přiloženém kontextu. " +
+      (file.action === "add"
+        ? "Vytvoř výhradně nový soubor " +
+          file.path +
+          ". Vrať jednu JSON operaci file s přesným id, rev, path a celým zdrojovým kódem v poli value."
+        : "Uprav výhradně " +
+          file.path +
+          " a zachovej původní id, rev i ostatní obsah. Vrať přesnou operaci replace nebo replaceBatch. Úryvky before kopíruj doslova.") +
       "\nÚkol: " +
       file.purpose +
       "\nPovinné požadavky tohoto kroku: " +
@@ -167,6 +193,15 @@ export function editStep(
 }
 
 export function editProposal(session: EditSession): Op {
+  if (session.changes?.length || session.afterPatches?.length)
+    return operation.parse({
+      type: "projectEdit",
+      id: session.id,
+      rev: session.rev,
+      patches: session.edits,
+      changes: session.changes,
+      afterPatches: session.afterPatches,
+    });
   const [first] = session.edits;
   if (!first) throw Error("Nejsou připravené žádné úpravy.");
   return operation.parse(
@@ -224,20 +259,126 @@ export function stageEdit(
       "Návrh musí obsahovat přesné změny výhradně v plánovaném souboru.",
     );
   const result = [...session.edits, ...edits];
-  const merged = propose(editProposal({ ...session, edits: result }), [item]);
+  validateEdit(item, { ...session, edits: result }, step);
+  return result;
+}
+
+export function editReady(session: EditSession, path: string) {
+  return (
+    session.edits.some((edit) => edit.path === path) ||
+    !!session.changes?.some((change) => change.path === path)
+  );
+}
+
+export function localFileChange(session: EditSession, step: number) {
+  const file = session.files?.[step];
+  if (file?.action === "move" || file?.action === "delete")
+    return fileChange.parse({
+      type: file.action,
+      path: file.path,
+      ...(file.to ? { to: file.to } : {}),
+    });
+}
+
+export function stageFileChange(
+  text: string,
+  item: Item,
+  session: EditSession,
+  step: number,
+  selected: string[],
+) {
+  const file = session.files?.[step];
+  if (file?.action !== "add")
+    throw new ProposalError("Krok není určen k vytvoření souboru.");
+  let op: Op | undefined;
+  try {
+    op = parseProposal(text, [item], selected);
+  } catch {
+    throw new ProposalError("Model nedodal platný JSON pro nový soubor.");
+  }
+  if (
+    op?.type !== "file" ||
+    op.id !== session.id ||
+    op.rev !== session.rev ||
+    op.path !== file.path ||
+    op.value === undefined ||
+    !op.value.trim() ||
+    sensitive(op.value) ||
+    Object.hasOwn(item.data.files, file.path) ||
+    editReady(session, file.path)
+  )
+    throw new ProposalError(
+      "Nový soubor musí odpovídat přesné cestě a revizi v plánu.",
+    );
+  const changes = [
+    ...(session.changes ?? []),
+    fileChange.parse({ type: "add", path: file.path, value: op.value }),
+  ];
+  validateEdit(item, { ...session, changes }, step);
+  return changes;
+}
+
+export function validateEdit(item: Item, session: EditSession, step: number) {
+  const merged = propose(editProposal(session), [item]);
+  const final = !!session.files && step >= session.files.length - 1;
   const known = new Set(
     problems(item.data.files).map(({ path, detail }) => path + " " + detail),
   );
-  const issues = problems(merged.data.files).filter(
-    ({ path, detail }) => !known.has(path + " " + detail),
-  );
+  const issues = problems(merged.data.files).filter(({ path, detail }) => {
+    if (known.has(path + " " + detail)) return false;
+    // Intermediate versions may contain unresolved local references; the complete draft may not.
+    return (
+      final ||
+      detail.startsWith("Chyba syntaxe") ||
+      detail.startsWith("Duplicitní HTML id")
+    );
+  });
   if (issues.length)
     throw new ProposalError(
-      "Úprava přidala problém: " +
+      (final ? "Finální projekt: " : "Kontrola souboru: ") +
         issues
           .slice(0, 3)
           .map(({ path, detail }) => path + " · " + detail)
           .join(", "),
     );
-  return result;
+}
+
+export function repairPatches(
+  text: string,
+  candidate: Item,
+  path: string,
+  selected: string[],
+) {
+  const operation = parseProposal(text, [candidate], selected);
+  const patches =
+    operation?.type === "replaceBatch"
+      ? operation.edits
+      : operation?.type === "replace" &&
+          operation.path &&
+          operation.before &&
+          operation.value !== undefined
+        ? [
+            {
+              path: operation.path,
+              before: operation.before,
+              value: operation.value,
+            },
+          ]
+        : undefined;
+  if (
+    !operation ||
+    operation.id !== candidate.id ||
+    !patches?.length ||
+    patches.length > 6 ||
+    patches.some(
+      (edit) =>
+        edit.path !== path ||
+        edit.before === edit.value ||
+        sensitive(edit.value),
+    )
+  )
+    throw new ProposalError(
+      "Oprava musí být cílená na soubor s vybraným výsledkem kontroly.",
+    );
+  return { patches, after: propose(operation, [candidate]) };
 }
