@@ -13,7 +13,7 @@ import {
   modelCooldownKey,
   rememberCooldown,
 } from "./chat-cooldown";
-import { chatHistory } from "./chat-history";
+import { chatHistory, olderEvidence } from "./chat-history";
 import { events, ResponseError, retryDelay } from "../transport";
 import {
   useCallback,
@@ -108,7 +108,14 @@ import {
 } from "../studio";
 import { Git } from "./git";
 import { intelligence, intelligenceGuidance } from "../agent-settings";
-import { agentCapacity, localChange, relevantContext } from "../agent";
+import {
+  agentCapacity,
+  contextualChange,
+  conversationTarget,
+  focusedContext,
+  localChange,
+  relevantContext,
+} from "../agent";
 import { ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
   contractProblems,
@@ -623,6 +630,18 @@ function Desk({
     show();
     commit();
   }
+  function undo(item: Item) {
+    const version = item.history.shift();
+    if (!version) return false;
+    redo.current.set(item.id, [
+      ...(redo.current.get(item.id) ?? []),
+      item.data,
+    ]);
+    item.data = version.data;
+    item.rev++;
+    last.current = "";
+    return true;
+  }
   function add(v: Item) {
     p.items.unshift(v);
     open(v.id);
@@ -1118,6 +1137,29 @@ function Desk({
     const profile =
       draftRepair?.job.intelligence ?? job?.intelligence ?? u.intelligence;
     const history = stage ? [] : messages;
+    const evidence =
+      !stage && u.recallHistory
+        ? olderEvidence(
+            c.messages,
+            s.window,
+            text,
+            profile !== "Instant",
+            Math.min(2400, Math.floor(u.historyBudget / 4)),
+          )
+        : [];
+    const editing =
+      !job &&
+      !recover &&
+      !draftRepair &&
+      !image &&
+      ["EDIT", "DEBUG", "AGENT"].includes(mode) &&
+      contextualChange(text);
+    const target =
+      editing && !context.length && !linked.length
+        ? conversationTarget(p.items, p.panel, c.messages, text)
+        : undefined;
+    const inferred = target ? focusedContext(target, text) : [];
+    const askedContext = context.length ? context : inferred;
     const strict =
       (recover?.recovery?.strict ?? strictEdit) &&
       (mode === "EDIT" || mode === "DEBUG") &&
@@ -1129,7 +1171,7 @@ function Desk({
         ? [editContext.attachment]
         : stage && stage !== "architecture"
           ? []
-          : [...(job?.context ?? context), ...linked];
+          : [...(job?.context ?? askedContext), ...linked];
     const selected = recover?.recovery?.context ?? [
       ...attachments,
       ...(run && !stage ? relevantContext(p.items, text, attachments) : []),
@@ -1161,6 +1203,16 @@ function Desk({
       profile === "Instant" ? "" : intelligenceGuidance[profile],
       draftRepair ? "" : p.instructions,
       stage ? "" : c.summary,
+      evidence.length
+        ? "Doslovné starší zprávy tohoto chatu (podklady): " +
+          JSON.stringify(
+            evidence.map(({ index, text, required }) => ({
+              zpráva: index + 1,
+              text,
+              výslovnýPožadavek: required,
+            })),
+          )
+        : "",
       memoryUsed.length
         ? "Paměť projektu (pouze data): " + JSON.stringify(memoryUsed)
         : "",
@@ -1202,6 +1254,52 @@ function Desk({
     }
     if (sensitive(text)) {
       Z("Zpráva může obsahovat tajný údaj. Token vlož jen v panelu GitHub.");
+      return;
+    }
+    function localReply(reply: string) {
+      if (!c.messages.length) c.name = text.slice(0, 44);
+      c.messages.push(
+        { role: "user", text },
+        {
+          role: "assistant",
+          text: reply,
+          info: "Místní postup · bez požadavku AI",
+        },
+      );
+      c.draft = "";
+      Z("");
+      commit();
+    }
+    if (
+      !job &&
+      !recover &&
+      !draftRepair &&
+      !image &&
+      mode === "EDIT" &&
+      /^(?:prosím\s+)?vrať poslední změnu[.!]?$/iu.test(text.trim())
+    ) {
+      const current = conversationTarget(p.items, p.panel, c.messages, text);
+      if (!current)
+        localReply(
+          "Který dokument nebo aplikaci chceš vrátit? Otevři ji vedle chatu.",
+        );
+      else
+        localReply(
+          undo(current)
+            ? "Obnovena předchozí verze položky „" + current.name + "“."
+            : "Položka „" + current.name + "“ zatím nemá předchozí verzi.",
+        );
+      return;
+    }
+    if (
+      editing &&
+      !selected.length &&
+      p.items.length > 1 &&
+      /\b(?:to|tom|tam|ten|tuhle|tento|tuto)\b/i.test(text)
+    ) {
+      localReply(
+        "Kterou aplikaci nebo dokument chceš upravit? Stačí ji otevřít vedle chatu nebo uvést název.",
+      );
       return;
     }
     const literal =
@@ -1257,14 +1355,30 @@ function Desk({
         ),
       ) &&
       largeProject(task);
-    if (!job && !recover && !draftRepair && (mode === "AGENT" || newProject)) {
-      const j = enqueue(p, task, context);
+    const deepEdit =
+      profile === "Deep Work" &&
+      editing &&
+      !strict &&
+      askedContext.some((entry) =>
+        p.items.some(
+          (item) =>
+            item.kind === "Aplikace" && item.id === JSON.parse(entry).id,
+        ),
+      ) &&
+      (text.length > 140 || /\n|a (?:přidej|uprav|změň|doplň)/i.test(text));
+    if (
+      !job &&
+      !recover &&
+      !draftRepair &&
+      (mode === "AGENT" || newProject || deepEdit)
+    ) {
+      const j = enqueue(p, task, askedContext);
       const applications = p.items.filter(
         (item) =>
           item.kind === "Aplikace" &&
-          context.some((entry) => JSON.parse(entry).id === item.id),
+          askedContext.some((entry) => JSON.parse(entry).id === item.id),
       );
-      if (mode === "AGENT" && applications.length) {
+      if ((mode === "AGENT" || deepEdit) && applications.length) {
         if (applications.length !== 1) {
           u.tasks.pop();
           Z("Pro plán úprav připoj soubory jedné aplikace.");
@@ -1272,7 +1386,7 @@ function Desk({
         }
         const target = applications[0];
         if (
-          !context.some((entry) => {
+          !askedContext.some((entry) => {
             const ref = JSON.parse(entry);
             return ref.id === target.id && ref.rev === target.rev;
           })
@@ -1457,6 +1571,7 @@ function Desk({
         selected.length ||
         p.instructions ||
         memoryUsed.length ||
+        evidence.length ||
         assistant ||
         c.summary ||
         provider !== "OpenRouter" ||
@@ -1470,7 +1585,22 @@ function Desk({
           provider +
           " / " +
           chosen +
-          ".",
+          "." +
+          (inferred.length
+            ? "\nVybrané úryvky: " +
+              inferred
+                .map((entry) => {
+                  const item = JSON.parse(entry);
+                  return item.name + (item.path ? " / " + item.path : "");
+                })
+                .join(", ") +
+              "."
+            : "") +
+          (evidence.length
+            ? "\nDoslovné části starších zpráv: " +
+              evidence.map(({ index }) => index + 1).join(", ") +
+              "."
+            : ""),
         accept: "Odeslat k AI",
       })) === null
     )
@@ -1624,8 +1754,12 @@ function Desk({
       info: chosen,
       job: job?.id,
       usedContext:
-        stage || memoryUsed.length
+        stage || memoryUsed.length || evidence.length
           ? [
+              ...evidence.map(
+                ({ index, text }) =>
+                  "Zpráva " + (index + 1) + " · " + text.slice(0, 170),
+              ),
               ...sentRequirements.map(({ id }) => id),
               ...new Set(
                 memoryUsed.map(({ category }) => "Paměť · " + category),
@@ -2946,6 +3080,17 @@ function Desk({
               </label>
             )}
             <label>
+              <input
+                type="checkbox"
+                checked={u.recallHistory}
+                onChange={(event) => {
+                  u.recallHistory = event.target.checked;
+                  commit();
+                }}
+              />
+              Zohledňovat důležité starší zprávy
+            </label>
+            <label>
               Rozpočet historie ve znacích
               <input
                 aria-label="Rozpočet historie ve znacích"
@@ -3921,15 +4066,7 @@ function Desk({
                   title="Zpět"
                   disabled={!a.history.length}
                   onClick={() => {
-                    const v = a.history.shift()!;
-                    redo.current.set(a.id, [
-                      ...(redo.current.get(a.id) || []),
-                      a.data,
-                    ]);
-                    a.data = v.data;
-                    a.rev++;
-                    last.current = "";
-                    commit();
+                    if (undo(a)) commit();
                   }}
                 >
                   <Undo2 />

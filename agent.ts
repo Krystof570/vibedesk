@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { executionSettings } from "./agent-settings";
 import { sensitive, type Item, type Op, type Project } from "./core";
-import { codeExcerpt, indexedItem, searchIndex } from "./project-index";
+import { codeExcerpt, indexedItem, searchIndex, terms } from "./project-index";
 import { indexItems, type Job } from "./studio";
 
 export function cyclicDependency(jobs: Job[], id: string, dependency: string) {
@@ -78,6 +78,93 @@ export function relevantContext(
     if (related.length === 4) break;
   }
   return related;
+}
+
+export function contextualChange(text: string) {
+  return /^(?:prosím\s+)?(?:uprav|změň|oprav|vylepši|udělej|přepracuj|doplň|přidej)(?:\s|$)/i.test(
+    text.trim(),
+  );
+}
+
+export function conversationTarget(
+  items: Item[],
+  open: string,
+  messages: Project["chats"][number]["messages"],
+  text: string,
+) {
+  const query = text.toLocaleLowerCase("cs");
+  const named = items.filter(
+    ({ name }) =>
+      name.length >= 4 && query.includes(name.toLocaleLowerCase("cs")),
+  );
+  if (named.length) return named.length === 1 ? named[0] : undefined;
+  const recent = [...messages].reverse().find(({ target }) => target)?.target;
+  return (
+    items.find(({ id }) => id === open) ??
+    items.find(({ id }) => id === recent) ??
+    (items.length === 1 ? items[0] : undefined)
+  );
+}
+
+export function focusedContext(item: Item, query: string) {
+  const index = item.kind === "Aplikace" ? indexedItem(item) : undefined;
+  if (index) {
+    const text = query.toLowerCase();
+    const explicit = [...index.entries.keys()].filter((path) =>
+      text.includes(path.toLowerCase()),
+    );
+    const visual = /hezč|styl|barv|vzhled|typograf|rozložen/i.test(text);
+    const initial = explicit.length
+      ? explicit
+      : [
+          ...(index.entries.has("index.html") ? ["index.html"] : []),
+          ...(visual
+            ? [...index.entries.keys()]
+                .filter((path) => path.endsWith(".css"))
+                .slice(0, 2)
+            : []),
+        ];
+    const paths = searchIndex(index, query, initial).slice(0, 4);
+    if (!paths.length) {
+      const first = index.entries.entries().next().value;
+      if (first) paths.push({ path: first[0], item: first[1], score: 0 });
+    }
+    return paths.flatMap(({ path, item: source }) => {
+      const text = codeExcerpt(source, query, 2400);
+      return text && !sensitive(text)
+        ? [
+            JSON.stringify({
+              id: item.id,
+              rev: item.rev,
+              name: item.name,
+              path,
+              text,
+            }),
+          ]
+        : [];
+    });
+  }
+  if (item.kind !== "Dokumenty") return [];
+  const search = new Set(terms(query));
+  const matched = indexItems([item])
+    .map((block) => ({
+      ...block,
+      score: terms(block.text).filter((term) => search.has(term)).length,
+    }))
+    .filter((block) => !sensitive(block.text))
+    .sort((a, b) => b.score - a.score)[0];
+  return matched
+    ? [
+        JSON.stringify({
+          id: item.id,
+          rev: item.rev,
+          name: item.name,
+          path: "",
+          position: matched.start,
+          text: matched.text,
+        }),
+      ]
+    : [];
 }
 
 export function agentCapacity(

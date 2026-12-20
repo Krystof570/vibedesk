@@ -1,4 +1,5 @@
-import type { Item, Project } from "../core";
+import { sensitive, type Item, type Project } from "../core";
+import { terms } from "../project-index";
 
 type Message = Project["chats"][number]["messages"][number];
 
@@ -17,7 +18,12 @@ export function chatHistory(
     index--
   ) {
     const message = messages[index];
-    if (message.recovery || message.info === "GitHub") continue;
+    if (
+      message.recovery ||
+      message.info === "GitHub" ||
+      sensitive(message.text)
+    )
+      continue;
     const content =
       message.target || message.op
         ? "Projektová změna · " +
@@ -35,4 +41,61 @@ export function chatHistory(
     remaining -= content.length;
   }
   return history.reverse();
+}
+
+export function olderEvidence(
+  messages: Message[],
+  limit: number,
+  query: string,
+  detailed: boolean,
+  budget: number,
+) {
+  const relevant = new Set(terms(query));
+  const evidence: {
+    index: number;
+    text: string;
+    required: boolean;
+    score: number;
+  }[] = [];
+  for (let index = 0; index < messages.length - Math.ceil(limit); index++) {
+    const message = messages[index];
+    if (
+      message.role !== "user" ||
+      message.info === "GitHub" ||
+      sensitive(message.text)
+    )
+      continue;
+    for (const raw of message.text.split("\n")) {
+      const text = raw.trim();
+      if (!text || text.length > 950) continue;
+      const required =
+        /(?:^|\s)(?:povinn[\p{L}]*|vždy|nesmí|bezpodmínečně|trvale)(?:\s|:|$)/iu.test(
+          text,
+        );
+      const match = terms(text).filter((term) => relevant.has(term)).length;
+      if (required || (detailed && match >= 2))
+        evidence.push({
+          index,
+          text,
+          required,
+          score: match + (required ? 10 : 0),
+        });
+    }
+  }
+  const picked: typeof evidence = [];
+  const used = new Set<string>();
+  for (const item of evidence.sort(
+    (a, b) => b.score - a.score || b.index - a.index,
+  )) {
+    if (
+      picked.length >= 5 ||
+      used.has(item.text) ||
+      item.text.length + 45 > budget
+    )
+      continue;
+    picked.push(item);
+    used.add(item.text);
+    budget -= item.text.length + 45;
+  }
+  return picked.sort((a, b) => a.index - b.index);
 }

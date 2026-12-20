@@ -13,3 +13,11 @@ Ověřeno na katalogu OpenRouteru. Endpoint vrátil 392 položek, z nich 15 s nu
 [OpenRouter](https://openrouter.ai/docs/api/reference/limits) · [Gemini](https://ai.google.dev/gemini-api/docs/openai) · [Groq](https://console.groq.com/docs/rate-limits) · [NVIDIA](https://docs.api.nvidia.com/nim/reference/llm-apis) · [Hugging Face](https://huggingface.co/docs/inference-providers/en/pricing) · [Ollama](https://docs.ollama.com/openai) · [LM Studio](https://lmstudio.ai/docs/developer/openai-compat/models)
 
 Čistá instalace, lint, typecheck a build prošly. Vitest 63/63. Tři cílené Playwright testy prošly, včetně řízeného Deep Work s přesně dvěma simulovanými AI požadavky.
+
+## Fáze 2 · konverzace a původ kontextu
+
+Krátký navazující pokyn může použít otevřenou aplikaci, poslední přijatý výsledek nebo jednoznačně pojmenovanou položku. VibeDesk místně vybere omezený úryvek s revizí. Před odesláním ukáže názvy vybraných zdrojů. Pokud mezi několika položkami chybí jednoznačný cíl, požádá o upřesnění bez volání AI. Příkaz „Vrať poslední změnu“ používá stávající historii a je vratný přes Znovu.
+
+Důležité věty uživatele mimo běžné okno chatu lze vrátit do kontextu doslova v samostatném znakovém rozpočtu. Použitá místa jsou dohledatelná podle čísla zprávy a v dialogu Kontext se dají vypnout. Plány dál drží původní požadavky zvlášť. Vyhledávání a výběr úryvků běží místně, starší interní odpovědi a rozpracované přenosy se k novému zadání nepřidávají.
+
+Šest cílených scénářů Playwright prošlo. Ve 30 výměnách se simulovaným poskytovatelem zůstalo první přesné pravidlo dohledatelné a historie se obnovila po reloadu. Změna stylu z krátkého pokynu proběhla po vyžádání souhlasu. Následný návrat neposlal další AI požadavek.

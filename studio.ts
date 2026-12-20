@@ -191,6 +191,7 @@ export const studio = z
     intelligence: intelligence.default("Instant"),
     execution: executionSettings,
     benchmarks: z.array(benchmarkResult).max(50).default([]),
+    recallHistory: z.boolean().default(true),
     historyBudget: z.number().int().min(2000).max(80000).default(16000),
     route: z.enum(routes).default("Manual"),
     provider: z.string().default("OpenRouter"),

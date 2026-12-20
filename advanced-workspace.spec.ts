@@ -80,3 +80,125 @@ test("Deep Work uses the existing approved queue and makes only the two needed r
   await page.reload();
   await expect(page.getByLabel("Režim inteligence")).toHaveValue("Deep Work");
 });
+
+test("thirty turns recover an exact standing requirement and disclose its source", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  let calls = 0;
+  let received = "";
+  const requirement = "Povinné pravidlo: Částky eviduj v českých korunách.";
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "chat")
+      return route.fulfill({
+        json: { auth: true, ai: true, paidEnabled: false },
+      });
+    calls++;
+    expect(body.paid).toBe(false);
+    if (calls === 30) received = body.messages.at(-1).content;
+    return route.fulfill(stream("Fiktivní odpověď " + calls));
+  });
+  await page.goto("/");
+  await page.getByLabel("Pracovní režim").selectOption("ASK");
+  await page.getByLabel("Režim inteligence").selectOption("Thinking");
+  const input = page.locator(".box textarea");
+  for (let turn = 1; turn <= 30; turn++) {
+    await input.fill(
+      turn === 1
+        ? requirement
+        : "Jak pokračuje fiktivní rozpočet v kroku " + turn + "?",
+    );
+    await page.getByTitle("Odeslat", { exact: true }).click();
+    await expect(page.locator("section.assistant").last()).toContainText(
+      "Fiktivní odpověď " + turn,
+    );
+    await expect(page.getByTitle("Odeslat", { exact: true })).toBeVisible();
+  }
+  expect(received).toContain(requirement);
+  expect(received).toContain('"zpráva":1');
+  expect(calls).toBe(30);
+  await expect(page.locator("footer")).toContainText("Uloženo lokálně");
+  await page.reload();
+  await expect(page.locator("section.assistant")).toHaveCount(30);
+});
+
+test("a short follow-up uses the open app and the explicit Czech undo stays local", async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action !== "chat")
+      return route.fulfill({
+        json: { auth: true, ai: true, paidEnabled: false },
+      });
+    expect(body.paid).toBe(false);
+    calls++;
+    const prompt = body.messages.at(-1).content;
+    const refs = prompt
+      .split("\n")
+      .filter((line: string) => line.startsWith('{"id'));
+    const css = refs
+      .map((line: string) => JSON.parse(line))
+      .find((entry: { path: string }) => entry.path === "style.css");
+    expect(css.text).toContain("navy");
+    return route.fulfill(
+      stream(
+        JSON.stringify({
+          type: "replace",
+          id: css.id,
+          rev: css.rev,
+          path: css.path,
+          before: "navy",
+          value: "teal",
+        }),
+      ),
+    );
+  });
+  const click = (name: string) =>
+    page
+      .getByText(name, { exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  await page.goto("/");
+  await page
+    .locator(".quick")
+    .getByRole("button", { name: "Aplikace", exact: true })
+    .click();
+  const { zipSync, strToU8 } = await import("fflate");
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "Fiktivní galerie.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(
+        zipSync({
+          "index.html": strToU8(
+            '<link rel="stylesheet" href="style.css"><h1>Galerie</h1>',
+          ),
+          "style.css": strToU8("h1 {color: navy}"),
+        }),
+      ),
+    });
+  await expect(page.getByRole("dialog", { name: "Kontext" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  while (await page.getByTitle("Odebrat z kontextu").count())
+    await page.getByTitle("Odebrat z kontextu").first().click();
+  const input = page.locator(".box textarea");
+  await input.fill("Udělej to hezčí.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await click("Zkontrolovat změnu");
+  await click("Přijmout");
+  await click("Náhled");
+  const title = page
+    .frameLocator('iframe[title="Živý náhled"]')
+    .getByRole("heading", { name: "Galerie" });
+  await expect(title).toHaveCSS("color", "rgb(0, 128, 128)");
+  await input.fill("Vrať poslední změnu.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(title).toHaveCSS("color", "rgb(0, 0, 128)");
+  expect(calls).toBe(1);
+});
