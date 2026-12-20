@@ -175,6 +175,8 @@ test("a failed browser check drives one scoped repair and reruns the same suite 
     expect(target.path).toBe("view.js");
     if (calls.length > 2) {
       expect(prompt).toContain('"actual":"11"');
+      expect(prompt).not.toContain("Neodeslaná poznámka");
+      expect(body.image).toBeUndefined();
       expect(prompt).toContain('"expected":"20"');
     }
     return route.fulfill(
@@ -190,6 +192,7 @@ test("a failed browser check drives one scoped repair and reruns the same suite 
     page,
     "Uprav zobrazení výsledku v view.js.\nOvěř, že tlačítko zobrazí dvojnásobek.",
   );
+  await page.locator(".box textarea").fill("Neodeslaná poznámka");
   await click(page, "Zkontrolovat změnu");
   await click(page, "Ověřit návrh v náhledu");
   await click(page, "Testy aplikace · 1");
@@ -201,6 +204,9 @@ test("a failed browser check drives one scoped repair and reruns the same suite 
   await click(page, "Připravit opravu testu");
   await expect(dialog).toContainText(
     "Prošlo · Dvojnásobek · očekáváno „20“ · skutečnost „20“",
+  );
+  await expect(page.locator(".box textarea")).toHaveValue(
+    "Neodeslaná poznámka",
   );
   await click(page, "Přijmout");
   await click(page, "Náhled");

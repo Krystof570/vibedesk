@@ -1057,6 +1057,7 @@ function Desk({
     draftRepair?: DraftRepair,
   ) {
     if (abort.current || (recover && !canResume(recover))) return;
+    const image = draftRepair ? "" : photo;
     job ??= u.tasks.find((t) => t.id === recover?.job);
     const run =
       job &&
@@ -1151,12 +1152,12 @@ function Desk({
           targets.join(" ")
         : "";
     const instructions = [
-      p.instructions,
+      draftRepair ? "" : p.instructions,
       stage ? "" : c.summary,
       memoryUsed.length
         ? "Paměť projektu (pouze data): " + JSON.stringify(memoryUsed)
         : "",
-      assistant?.instructions,
+      draftRepair ? undefined : assistant?.instructions,
       ...selected,
     ]
       .filter(Boolean)
@@ -1197,7 +1198,7 @@ function Desk({
       return;
     }
     const literal =
-      !job && !recover && !photo && mode === "EDIT" && exactCommand(text);
+      !job && !recover && !image && mode === "EDIT" && exactCommand(text);
     if (literal) {
       try {
         const op = localReplacement(
@@ -1218,7 +1219,7 @@ function Desk({
         );
         c.draft = "";
         Z("");
-        setStrictEdit(false);
+        if (!draftRepair) setStrictEdit(false);
         commit();
       } catch (error) {
         notify(
@@ -1229,7 +1230,7 @@ function Desk({
     }
     const cmd = githubCommand(task);
     if (
-      photo &&
+      image &&
       (mode === "AGENT" || job || recover || provider !== "OpenRouter" || cmd)
     ) {
       Z(
@@ -1241,7 +1242,7 @@ function Desk({
       mode === "EDIT" &&
       !strict &&
       !cmd &&
-      !photo &&
+      !image &&
       !selected.some((entry) =>
         p.items.some(
           (item) =>
@@ -1348,7 +1349,7 @@ function Desk({
       return;
     }
     let pick = model;
-    if (u.route !== "Manual" || (photo && !pick)) {
+    if (u.route !== "Manual" || (image && !pick)) {
       const lookup = new AbortController();
       abort.current = lookup;
       setPreparing(true);
@@ -1360,7 +1361,7 @@ function Desk({
           u.route === "Manual"
             ? pool.find((m) => m.id === s.model)
             : rank(
-                photo ? pool.filter((m) => m.vision) : pool,
+                image ? pool.filter((m) => m.vision) : pool,
                 p,
                 text,
                 Math.ceil(
@@ -1376,7 +1377,7 @@ function Desk({
                   mode,
                   strict,
                   stage,
-                  vision: !!photo,
+                  vision: !!image,
                   unavailable: (m) => modelDelay(provider, m.id) > 0,
                 },
               )[0];
@@ -1410,7 +1411,7 @@ function Desk({
         return;
       }
     }
-    if (photo && !pick?.vision) {
+    if (image && !pick?.vision) {
       Z("Pro obrázek zvol směrování Vision nebo model označený Vision.");
       return;
     }
@@ -1442,7 +1443,7 @@ function Desk({
     }
     if (
       !run &&
-      (photo ||
+      (image ||
         selected.length ||
         p.instructions ||
         memoryUsed.length ||
@@ -1454,7 +1455,7 @@ function Desk({
         title: "Odeslat zadání k AI",
         detail:
           "Zadání, historie a vybraný kontext " +
-          (photo ? "včetně přiloženého obrázku " : "") +
+          (image ? "včetně přiloženého obrázku " : "") +
           "se odešlou modelu " +
           provider +
           " / " +
@@ -1504,7 +1505,7 @@ function Desk({
     const requestSize = new TextEncoder().encode(
       JSON.stringify(outgoing),
     ).length;
-    if (requestSize + (photo?.length ?? 0) > 798000) {
+    if (requestSize + (image?.length ?? 0) > 798000) {
       Z(
         "Kontext je příliš velký. Odeber některé přílohy nebo vyber menší část souboru.",
       );
@@ -1570,7 +1571,7 @@ function Desk({
       ms: 0,
       ok: false,
       mode,
-      intent: modelIntent(mode, text, stage, strict, !!photo),
+      intent: modelIntent(mode, text, stage, strict, !!image),
       provider,
       model: chosen,
       task: budgetedJob?.id,
@@ -1600,12 +1601,12 @@ function Desk({
       c.messages.push({
         role: "user",
         text,
-        info: photo
+        info: image
           ? "Obrázek odeslán jednorázově · při opakování ho přilož znovu"
           : undefined,
       });
-    if (photo) setPhoto("");
-    if (!recover || c.draft === task) c.draft = "";
+    if (image) setPhoto("");
+    if (!draftRepair && (!recover || c.draft === task)) c.draft = "";
     const partial: (typeof c.messages)[number] = {
       role: "assistant",
       text: prefix || (retry ? "" : (recover?.text ?? "")),
@@ -1646,16 +1647,18 @@ function Desk({
             : String(ref.name || "Zdroj"),
         };
       }),
-      recovery: {
-        prompt: task,
-        model: chosen,
-        provider,
-        strict,
-        mode,
-        context: selected,
-        reason: "Přerušení před dokončením",
-        ...(repairs ? { repairs } : {}),
-      },
+      recovery: draftRepair
+        ? undefined
+        : {
+            prompt: task,
+            model: chosen,
+            provider,
+            strict,
+            mode,
+            context: selected,
+            reason: "Přerušení před dokončením",
+            ...(repairs ? { repairs } : {}),
+          },
     };
     if (recover) recover.superseded = true;
     c.messages.push(partial);
@@ -1680,7 +1683,7 @@ function Desk({
           provider,
           strictEdit: strict && selected.length === 1,
           paid: paidAllowed,
-          image: photo || undefined,
+          image: image || undefined,
           messages: outgoing,
           outputLimit: maxOutput,
           stage,
@@ -1690,8 +1693,9 @@ function Desk({
       );
       if (!r.body) throw Error("Prázdný stream.");
       let remaining = "";
-      const activity =
-        stage === "architecture"
+      const activity = draftRepair
+        ? "Oprava funkční kontroly · " + draftRepair.path
+        : stage === "architecture"
           ? "Příprava architektury"
           : stage === "edit-plan"
             ? "Analýza existující aplikace"
@@ -2082,8 +2086,10 @@ function Desk({
         record(job, "Čeká", "Pokus o opravu " + job.repairs);
         run.pending = true;
       }
-      partial.recovery!.reason = reason;
-      if (e instanceof ProposalError) partial.recovery!.repair = e.message;
+      if (partial.recovery) {
+        partial.recovery.reason = reason;
+        if (e instanceof ProposalError) partial.recovery.repair = e.message;
+      }
       partial.info =
         actual +
         usage +
@@ -2094,7 +2100,6 @@ function Desk({
       if (!result && recover) partial.text = recover.text;
       checkpoint();
       if (draftRepair) {
-        partial.recovery = undefined;
         partial.info += " • " + reason;
         notify(reason);
       }
@@ -2279,6 +2284,7 @@ function Desk({
           )}
           <button
             className="primary"
+            disabled={busy}
             onClick={() =>
               attempt(async () => {
                 const msg = c.messages[index];
@@ -3437,7 +3443,7 @@ function Desk({
                           )}
                           {m === partialMessage() && (
                             <span className="meta">
-                              {m.recovery?.model}
+                              {m.recovery?.model ?? m.info}
                               {!!stream.length && (
                                 <span>
                                   {stream.length.toLocaleString("cs")} znaků
