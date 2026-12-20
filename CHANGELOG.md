@@ -1,5 +1,13 @@
 # Verze 1.4.0-rc.1
 
+## 1.6.0-rc.1
+
+- Místní inkrementální index rozpoznává deklarace, odkazy a závislosti a poskytuje kontext Agent Studiu.
+- Projektové zadání se uchovává s identifikátory a přiřazuje se k dávkám. Kontext kroků obsahuje rozhraní závislostí a úplné znění přiřazených požadavků.
+- Agent připravuje vícekrokové změny existujících aplikací. Na stejnou revizi se uloží až po schválení sloučeného návrhu.
+- Projektová paměť zobrazuje více oblastí a používá výslovný souhlas a filtr citlivých řádků. Testy lze spustit v nastavené šířce náhledu.
+
+
 ## 1.5.0-rc.1
 
 - Agent Studio rozděluje vznik větší statické aplikace do plánu závislostí a uložených dávek. Každý krok má vlastní kontrolu rozsahu. Celý návrh má diff a potvrzení.

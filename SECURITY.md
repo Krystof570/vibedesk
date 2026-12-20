@@ -66,3 +66,10 @@ Po odpovědi GitHub 401 dočasný token zanikne a panel umožní znovu připojit
 - Každá dávka obsahuje přesně plánované cesty, výsledný návrh vzniká až po statické kontrole. Model nemůže vybrat existující objekt pro zápis z generátoru nového projektu. Úpravy stávajících aplikací dál vyžadují kontext, kontrolu revize a schválený rozsah.
 - Izolované funkční testy používají omezené selektory a akce a prázdné dočasné úložiště. Odpověď rámce se ověřuje přes zdroj okna, neprůhledný původ a identifikátory relace a požadavku. Kód aplikace běží v prohlížeči v `sandbox="allow-scripts"` s CSP. Výsledek poskytovaný samotným rámcem slouží k diagnostice chování. Oprávnění nebo externí zápisy z něj nevznikají.
 - Navržené testy i jejich výsledky mají při přípravě opravy roli dat. Odeslání kontextu se řídí stávajícím potvrzením. Rozpracované soubory mohou obsahovat soukromá data uživatele a jsou součástí čitelné místní zálohy.
+
+## 1.6 · Index, kontext a vícekrokové úpravy
+
+- Indexace a hledání probíhají v prohlížeči. Výchozí index neodesílá celý projekt. Importovaný zdroj, jeho řetězce a deklarace se předávají jako podklad. Server blokuje hodnoty konfigurovaných citlivých údajů.
+- Poznámky v paměti jsou oddělené podle projektu. Výběr poznámek kontroluje typické formáty přístupových údajů i řádky s názvy citlivých hodnot. Obsah záloh má stejnou ochranu jako místní data uživatele.
+- Editační úkol je vázaný na existující položku a revizi. Každý krok přijímá doslovné náhrady v plánované cestě. Před potvrzením zůstává pracovní verze ve frontě. Naplánovaný krok nemůže získat oprávnění k externím zápisům z textu zdroje, diagnostiky nebo testu.
+- Kontroly modulů se provádějí staticky. Funkční scénáře běží ve stávajícím neprůhledném sandboxu. Výsledky kontroly slouží k diagnostice a neudělují oprávnění.

@@ -10,8 +10,21 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(site))
 const scenarios = {
   A: {
     model: "nvidia/nemotron-3.5-super-vl:free",
-    prompt:
-      "Vytvoř komplexní českou aplikaci Project Studio, nejméně šest souborů. Dashboard, více projektů, Kanban se stavy, úkoly s prioritou a termínem, vyhledávání a filtrování, statistiky, editace a mazání, responzivita, přepínač motivu, lokální ukládání. Při prvním otevření použij jeden fiktivní projekt bez úkolů. Pro opakovatelný test použij ID title (vstup názvu úkolu), add (tlačítko k přidání) a tasks (viditelný seznam/kanban). Aplikace se spustí z index.html. Rozumně krátké funkce.",
+    prompt: [
+      "Vytvoř komplexní českou aplikaci Firemní Studio. Použij minimálně 10 smysluplných souborů HTML, CSS a JavaScript.",
+      "Dashboard ukazuje počet projektů, zákazníků, úkolů a faktur. Uživatel přepíná sekce prostřednictvím navigace.",
+      "Projekty a zákazníci mají formuláře a přehled s fiktivními záznamy. Vzájemně lze přiřadit zákazníka k projektu.",
+      "Úkoly mají termín a prioritu. Kanban je rozdělí podle stavů. Viditelný vstup názvu úkolu má ID title, přidávací tlačítko ID add a seznam úkolů ID tasks pro automatický test.",
+      "Kalendář ukazuje úkoly podle data. Statistiky rozlišují otevřené a uzavřené položky.",
+      "Jednoduché faktury obsahují zákazníka, datum, položky a funkční výpočet ceny. Přehledy mají vyhledávání a filtrování.",
+      "Export CSV má záhlaví a zahrne viditelné úkoly. Všechna data zůstanou v localStorage po restartu.",
+      "Responzivní rozvržení musí zpřístupnit navigaci, formuláře a přehledy i při šířce 375 px.",
+      "Začínej v sekci úkolů nebo zpřístupni její formulář na stejné stránce. Jeden fiktivní projekt bez úkolů stačí. Nepoužívej síť ani knihovny.",
+      "Použij kořenové index.html, styles.css, main.js, store.js, projects.js, customers.js, tasks.js, calendar.js, invoices.js, dashboards.js a exports.js. Obsahují skutečné funkce, bez README a testovacích výplní.",
+      "Jednosměrný plán: main.js inicializuje moduly až po načtení DOM. Každý doménový modul exportuje funkci stejného názvu jako vlastní soubor, například export function tasks() v tasks.js. Doménové funkce připravují UI nad existujícími HTML prvky. main.js funkce skutečně zavolá. Doménové moduly importují jen store.js nebo dostanou potřebná data parametrem. index.html načítá jediný script type=module src=main.js.",
+      "store.js exportuje getData() a saveData(data). V getData() musí být konzistentní struktura projects, customers, tasks a invoices. Plán obsahuje konkrétní rozhraní v účelu každého souboru. Hlavní navigace přepíná viditelné sekce.",
+      "Tlačítko Úkoly má atribut data-section=tasks a přepne na sekci s formulářem. Výchozí zobrazení nastav na Úkoly. Formulář používá uvedené identifikátory #title, #add a #tasks. Zachovej jména přesně.",
+    ].join("\n"),
   },
   B: {
     model: "z-ai/glm-5.3:free",
@@ -196,7 +209,10 @@ try {
       .click();
     await click(page, "Pravidla běhu");
     await page.getByLabel("Automaticky pokračovat").check();
-    await page.getByLabel("Rozpočet tokenů (odhad)").fill("95000");
+    await page
+      .getByLabel("Rozpočet tokenů (odhad)")
+      .fill(id === "A" ? "160000" : "95000");
+    if (id === "A") await page.getByLabel("Nejvýše kroků").fill("8");
     await page.getByLabel("Nejvýše požadavků").fill("12");
     await page.keyboard.press("Escape");
     await page.getByLabel("Pracovní režim").selectOption("AGENT");
@@ -223,8 +239,14 @@ try {
     await click(page, "Náhled");
     const frame = page.frameLocator('iframe[title="Živý náhled"]');
     await check("souborový projekt", () =>
-      assert(files >= (id === "A" ? 6 : 4)),
+      assert(files >= (id === "A" ? 10 : 4)),
     );
+    async function openTasks() {
+      if (id === "A" && !(await frame.locator("#title").isVisible())) {
+        const nav = frame.locator('[data-section="tasks"]').first();
+        if (await nav.count()) await nav.click();
+      }
+    }
     await check("vytvoření testovací položky", async () => {
       await page
         .getByRole("checkbox", { name: "Ukládat data náhledu" })
@@ -250,6 +272,7 @@ try {
     });
     await check("obnovení dat", async () => {
       await click(page, "Restart");
+      await openTasks();
       await expect(
         frame.locator(id === "A" ? "#tasks" : "#orders"),
       ).toContainText("Fiktivní ověřovací položka");
@@ -424,5 +447,6 @@ try {
       ),
     }),
   );
+  if (failed) process.exitCode = 1;
   await browser.close();
 }

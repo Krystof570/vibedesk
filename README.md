@@ -1,4 +1,4 @@
-# VibeDesk 1.5 Autonomous Project Engine · kandidát vydání
+# VibeDesk 1.6 Intelligent Workspace · kandidát vydání
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 
@@ -9,11 +9,11 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v1.5-project-engine https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v1.6-intelligent-workspace https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou v [reportu VibeDesk 1.5](VIBEDESK_1.5_REPORT.md).
+Rozsah a výsledky ověření jsou v [reportu VibeDesk 1.6](VIBEDESK_1.6_REPORT.md).
 
 ## Vytvoření větší aplikace
 
@@ -21,6 +21,13 @@ Rozsah a výsledky ověření jsou v [reportu VibeDesk 1.5](VIBEDESK_1.5_REPORT.
 2. V nabídce modelů zvol **Auto** s **FREE ONLY**. V chatu zvol **AGENT** a popiš funkce nové aplikace i očekávané chování. Větší zadání na vytvoření aplikace rozpozná také režim **EDIT**.
 3. Po potvrzení poskytovatele sleduj plán a uložené dávky v **Agent Studio**. Při limitu nebo přerušení se vrať do stejné fronty. Použij **Pokračovat v úkolu** nebo v chatu **Najít alternativu zdarma**. Rozpracované dávky zůstávají v projektu a v jeho záloze.
 4. Po dokončení otevři **Zkontrolovat změnu**. Pokud plán navrhl funkční testy, můžeš je spustit v izolovaném náhledu před přijetím. V editoru pak najdeš vlastní opakovatelné kontroly v **Náhled → Testy aplikace**. Po opravě kódu spusť stejnou sadu znovu.
+
+## Práce s existující aplikací
+
+1. Otevři nebo importuj aplikaci. V nabídce **Nástroje Pro → Znalosti** vyber její místní index. Hledat lze soubory, názvy symbolů i přesné výskyty včetně čísel řádků.
+2. Připoj úryvek z jedné aplikace, v chatu vyber **AGENT** a popiš změny. Tím vybereš cílovou aplikaci a její aktuální revizi. Pro malou jednotlivou změnu použij **EDIT**.
+3. Ve frontě sleduj dotčené soubory, body požadavků a rozpracované návrhy. Před zápisem porovnej výsledný diff a spusť testy. Pokud se aplikace mezitím změnila, vytvoř nový plán od aktuální revize.
+4. V **Nástroje Pro → Znalosti → Paměť projektu** můžeš upravit účel, rozhodnutí, architekturu či preference. Sdílení vybraných poznámek s modelem se zapíná samostatně.
 
 ## Přesná úprava a kontrola aplikace
 

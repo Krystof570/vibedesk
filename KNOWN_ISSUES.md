@@ -57,3 +57,10 @@ Externí přihlášený portál, živý GitHub a jeho zápisy, schéma JSON u v�
 - Rozklad pracuje s novou statickou HTML/CSS/JS aplikací. Úpravy existujících aplikací, dokumentů a dalších položek zůstávají ve stávajících pracovních režimech. Náhled ani testy nespouštějí backend nebo cizí balíčky.
 - AI může navrhnout neproveditelný plán, chybné selektory nebo neúplný kód. Před schválením může uživatel zopakovat funkční kontroly. Funkční chyby vedou k návrhu opravy a opakování sady.
 - Při nedostupnosti bezplatné AI zůstane úkol v projektu. Zotavení zahrnuje ruční volbu jiného poskytovatele jen s příslušným souhlasem.
+
+## 1.6 · Hranice analýzy
+
+- Hledání názvů je syntaktické. Bez plného překladače nelze rozlišit všechny stejnojmenné proměnné a dynamické závislosti. Kontrola exportů je přesná u přímo dohledatelných importů. Žolíkové reexporty a některé destrukturované deklarace přenechává prohlížečovému sestavení.
+- Vícekroková editace vyžaduje připojení existující aplikace a zaměřuje se na cílené náhrady v jejích souborech. Dynamické instalace balíčků, serverový běh a refaktor bez schválení nemají v tomto režimu podporu.
+- U velkých nebo nejednoznačných úryvků požádej o menší rozsah. Při změně revize potřebuje agent nový plán. Předchozí návrh zůstane ve frontě k nahlédnutí.
+- Statická kontrola odhalí některé chybějící exporty. Kompatibilitu názvů HTML prvků, chování formulářů a správnost výpočtů ověřují skutečné scénáře v náhledu.

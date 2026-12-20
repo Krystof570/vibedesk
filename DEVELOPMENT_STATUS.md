@@ -1,3 +1,7 @@
+# VibeDesk 1.6 · Intelligent Workspace
+
+Pracovní větev `release/v1.6-intelligent-workspace` navazuje na `aca9f76` z verze 1.5. V [reportu 1.6](VIBEDESK_1.6_REPORT.md) jsou přesné výsledky, rozdíly mezi místními a živými testy a doporučený postup.
+
 # VibeDesk 1.5 · Autonomous Project Engine
 
 Pracovní větev `release/v1.5-project-engine` navazuje na `3ccab42` z verze 1.4. Ověření a omezení uvádí [report](VIBEDESK_1.5_REPORT.md). Testy živých modelů jsou oddělené od deterministických testů se simulovaným poskytovatelem.

@@ -100,3 +100,10 @@ Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, st
 - Živý benchmark spouštěj nad samostatným lokálním serverem s oprávněným bezplatným OpenRouterem. `node --env-file=/cesta/k/lokalni/.env.local checks/engine-live.mjs A` pracuje s fiktivním Project Studio, `B` se zakázkami a `C` s dokumentací. Před spuštěním nastav `ENGINE_SITE` na testovací lokální adresu, pokud se liší od `http://127.0.0.1:3068`. `ENGINE_MODEL` může vybrat jiný dostupný bezplatný model. Skript spouští produkční UI v dočasném kontextu Chromium a měří jen skutečné odpovědi. Při 429 neopakuj žádosti v době blokace. Scénáře nepoužívají GitHub ani stávající uživatelská data.
 
 - Pro reprodukci konkrétní opravy B nastav `ENGINE_ZIP` na cestu k exportu s fiktivními daty. Skript `checks/engine-repair.mjs` ověřuje poruchu obnovení před opravou, skutečný revizní diff po AI návrhu a po potvrzení restart, cenu a obsah CSV. Skript očekává variantu B se dvěma instancemi správce zakázek.
+
+## 1.6 · Index, kontext a existující projekty
+
+- `npm run test` zahrnuje syntetický projekt s 55 soubory a přes 10 000 řádky, měří pracovní kontext a změnu jediného souboru. Podrobný výstup zobrazí `npx vitest run project-workspace.test.ts --reporter=verbose --disableConsoleIntercept`.
+- `npm run test:e2e -- intelligent-workspace.spec.ts` používá skutečný prohlížeč a simulované AI odpovědi. Ověřuje přerušenou vícekrokovou editaci po reloadu, kontrolu návrhu v úzkém náhledu, opakování bez regenerace, následný diff, zápis a undo.
+- Živý benchmark A se spouští s `ENGINE_ZIP` nastaveným na pracovní cestu pro fiktivní zdrojový export. Používá `node --env-file=/cesta/k/lokalni/.env.local checks/engine-live.mjs A` a stejný soukromý lokální produkční server jako průchod 1.5. Cena, tokeny a výsledek se čtou z běžící aplikace.
+- `node --env-file=/cesta/k/lokalni/.env.local checks/intelligent-edit.mjs` ověřuje živý výběr kontextu a přesné změny ve dvou souborech z 54. Volitelný `ENGINE_REPAIR_ZIP` ukazuje na konkrétní fiktivní výstup Firemní Studio z měření, se kterým scénář reprodukuje popsané problémy integrace.
