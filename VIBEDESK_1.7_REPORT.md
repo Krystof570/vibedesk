@@ -1,6 +1,6 @@
 # VibeDesk 1.7 Unified Professional Edition
 
-Kandidát `1.7.0-rc.1` navazuje na Codex `0c380ec` a přenáší vybrané části z Claude `136f4a1`. Společný základ byl `63305df`. Produkční kód v tomto reportu odpovídá commitu `a146ab6`. Původní větve a main zůstaly na původních SHA. [Soukromá pracovní větev](https://github.com/Krystof570/vibedesk/tree/release/v1.7-unified-professional)
+Kandidát `1.7.0-rc.1` navazuje na Codex `0c380ec` a přenáší vybrané části z Claude `136f4a1`. Společný základ byl `63305df`. Soukromý náhled běží z commitu `da2620d`. [Produkční náhled v Codexu](https://fa030c8046588191a07b2dc0015759b8--3000--preview.chatgpt.site/). Původní větve a main zůstaly na původních SHA. [Soukromá pracovní větev](https://github.com/Krystof570/vibedesk/tree/release/v1.7-unified-professional)
 
 ## Integrace rozhraní
 
@@ -16,9 +16,9 @@ Změny byly přeneseny jednotlivě. [Claudeův předávací dokument](CLAUDE_PRO
 
 ## Projekty a bezpečnost
 
-- Plán může pojmenovat veřejné funkce, jejich argumenty, výsledky, vlastnictví HTML prvků, společný tvar uložených dat a navigaci. Agent dostává i rozhraní již hotových modulů. Statická kontrola ověřuje názvy exportů a počty parametrů, značky a ID DOM i cíle navigace. Výpočty, formuláře, semantiku dat a persistence ověřuje provedená funkční kontrola.
+- Plán může pojmenovat veřejné funkce, jejich argumenty, výsledky, vlastnictví HTML prvků, společný tvar uložených dat a navigaci. Agent dostává i rozhraní již hotových modulů. Statická kontrola ověřuje názvy exportů a počty parametrů, značky a ID DOM i cíle navigace. Výpočty, formuláře, význam dat a jejich trvalé uložení ověřuje provedená funkční kontrola.
 - Existující projekt lze upravit v jediném revizně chráněném návrhu. Podporuje přidání, cílenou náhradu, přesun nebo přejmenování a smazání. Přesun přepíše rozpoznané statické místní odkazy. Dočasný nesoulad závislostí je přípustný uvnitř návrhu, finální validace zkontroluje nově zavedené chyby. Přesun a odstranění mají samostatné potvrzení. Undo obnoví původní soubory jako celek.
-- Po skutečném selhání funkční kontroly lze ve schvalovacím dialogu vyžádat opravu konkrétního souboru. Do požadavku vstupuje omezený úryvek s revizí a očekávaná a naměřená hodnota. Po návrhu opravy se původní sada znovu provede v izolaci, než uživatel výsledek přijme. Počet pokusů, tokeny i počet volání omezuje pravidlo úkolu.
+- Po skutečném selhání funkční kontroly lze ve schvalovacím dialogu vyžádat opravu konkrétního souboru. Do požadavku vstupuje omezený úryvek s revizí a očekávaná a naměřená hodnota. Po návrhu opravy se původní sada znovu provede v izolaci, než uživatel výsledek přijme. Rozepsaná zpráva a její přílohy přitom zůstávají v editoru. Počet pokusů, tokeny i počet volání omezuje pravidlo úkolu.
 - FREE ONLY kontroluje server. Neznámá cena a placené volání bez souhlasu jsou blokovány. HTTP nebo SSE zpráva o vyčerpané denní kvótě OpenRouteru má české vysvětlení. Poskytne-li služba platný čas resetu, převede se na dobu čekání. Strukturně poškozený katalog se odmítne dřív, než by mohl shodit dialog.
 - Běhové kontroly pracují ve stejném neprůhledném rámci s dočasnými daty. Kód uživatele neběží na serveru. Kontrola verzovaných souborů před pushem nehlásila žádný nález. Produkční audit npm je jedna z kontrol závislostí.
 
@@ -37,7 +37,7 @@ OpenRouter veřejně nabízel bezplatný Nemotron 3.5 Super VL, GLM 5.3, Nemotro
 ## Kontroly a snímky
 
 - Čistá instalace přes `npm ci`, lint, typecheck a produkční build prošly. Vitest **61/61**. `npm audit --omit=dev` našel **0 známých zranitelností**.
-- Zachováno všech 48 dosavadních testů Playwright. Nové scénáře ověřují složenou změnu, opravu funkčního selhání, neplatný katalog, velký projekt a deset cílených dokumentových úprav.
+- Playwright **53/53** na běžícím commitu. Zachováno všech 48 dosavadních testů Playwright. Nové scénáře ověřují složenou změnu, opravu funkčního selhání, neplatný katalog, velký projekt a deset cílených dokumentových úprav.
 - Samostatný test dlouhé konverzace se simulovanou službou uložil a obnovil 32 výměn s přesně 32 požadavky a bez výjimky stránky. Poslední odeslané okno mělo 13 zpráv. Měřená velikost JS haldy před/po byla 6,68 / 10,14 MB, konverzace přidala 1 097 uzlů DOM. Odečet sám o sobě neprokazuje ani nevylučuje únik paměti.
 - V Chromium bylo zachyceno a vizuálně zkontrolováno **180 snímků**. Osmnáct stavů při každé kombinaci dvou motivů a pěti rozlišení. Kontrola nenašla přetečení stránky ani dialog mimo okno. Snímky používají ukázkový projekt a simulovaný katalog. [1920 × 1080](docs/v1.7/prehled-1920.jpg) · [1440 × 900](docs/v1.7/prehled-1440.jpg) · [1280 × 720](docs/v1.7/prehled-1280.jpg) · [768 × 1024](docs/v1.7/prehled-768.jpg) · [390 × 844](docs/v1.7/prehled-390.jpg)
 
@@ -45,7 +45,7 @@ OpenRouter veřejně nabízel bezplatný Nemotron 3.5 Super VL, GLM 5.3, Nemotro
 
 ### Dlouhodobý provoz
 
-Předchozí sestavení prošlo třemi cykly 47 scénářů během 319,757 s s naměřenou špičkou 123 MiB RSS procesu Next.js. Následující úplná sada odhalila regresi značky v GitHub diffu. Náprava zachovává původní test i počítání řádků. Celá zátěžová sada se poté spustila znovu na produkčním sestavení s opravou. Měření délky a výsledky této zkoušky budou doplněny po skončení.
+Předchozí sestavení prošlo třemi cykly 47 scénářů během 319,757 s s naměřenou špičkou 123 MiB RSS procesu Next.js. Následující úplná sada odhalila regresi značky v GitHub diffu. Náprava zachovává původní test i počítání řádků. Po opravě prošla kompletní sada dvakrát. Měření běžícího commitu začalo novým sestavením po ochraně rozepsané zprávy. První cyklus prošel 53/53 za 119,763 s se špičkou 128 MiB RSS procesu Next.js. Při samostatném restartu serveru zůstaly ve stejném profilu Chromium zachovány dokument i rozepsaný pokyn. Hodinová zkouška ještě probíhá.
 
 ## Windows, GitHub a doporučený postup
 
@@ -60,5 +60,6 @@ Předchozí sestavení prošlo třemi cykly 47 scénářů během 319,757 s s na
 - `3b08c3d` přidává kontrakty, revizní návrhy a přetestování po opravě.
 - `36b3ef1` rozpoznává denní kvótu a chrání UI před chybným katalogem.
 - `a146ab6` zachovává GitHub revizi s číslovaným diffem.
+- `da2620d` při opravě návrhu odděluje koncept, přílohy a obnovu hlavní konverzace.
 
 [Postup reprodukce](TESTING.md)
