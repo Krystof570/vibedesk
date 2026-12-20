@@ -8,6 +8,7 @@ const endpoints = {
   Cerebras: "https://api.cerebras.ai/v1/",
   NVIDIA: "https://integrate.api.nvidia.com/v1/",
   Ollama: "http://127.0.0.1:11434/v1/",
+  LMStudio: "http://127.0.0.1:1234/v1/",
   OpenAI: "https://api.openai.com/v1/",
   Custom: "",
 };
@@ -15,21 +16,23 @@ export function providers() {
   return Object.entries(endpoints).map(([name, url]) => {
     const env = name.toUpperCase(),
       key = process.env[env + "_API_KEY"];
-    const local = name === "Ollama",
+    const local = name === "Ollama" || name === "LMStudio",
       custom = name === "Custom";
     const base = custom ? process.env.CUSTOM_BASE_URL || "" : url;
     const enabled =
       process.env[env + "_DISABLED"] !== "1" &&
-      (local ? process.env.OLLAMA_ENABLED === "1" : !!key) &&
+      (local ? process.env[env + "_ENABLED"] === "1" : !!key) &&
       !!base;
     return { name, key, enabled, local, base: base.replace(/\/*$/, "/"), env };
   });
 }
 type Provider = ReturnType<typeof providers>[number];
-export function headers(p: Provider) {
+export function headers(p: Provider): Record<string, string> {
   return p.key
     ? { Authorization: "Bearer " + p.key }
-    : { Authorization: "Bearer ollama" };
+    : p.name === "Ollama"
+      ? { Authorization: "Bearer ollama" }
+      : {};
 }
 const modelInfo = z.object({
   id: z.string(),
@@ -69,11 +72,12 @@ export async function catalog(p: Provider) {
     const entry = modelInfo.safeParse(raw);
     if (!entry.success) return [];
     const m = entry.data;
-    // Ollama can also list remote cloud models. Only locally installed models
-    // explicitly allowed by the administrator can run under the zero-cost policy.
+    // A local endpoint may list more models than the administrator approved.
+    // Only explicitly allowed local model IDs qualify for FREE ONLY.
     if (
       p.local &&
-      (!process.env.OLLAMA_LOCAL_MODELS?.split(",")
+      (!process.env[p.env + "_LOCAL_MODELS"]
+        ?.split(",")
         .map((x) => x.trim())
         .includes(m.id) ||
         /cloud/i.test(m.id))

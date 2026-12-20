@@ -505,3 +505,29 @@ test("generated batches validate declared public signatures and HTML controls", 
   };
   expect(contractProblems(plan, good, true)).toEqual([]);
 });
+
+test("intelligence profiles migrate the project and apply measured routing without new jobs", async () => {
+  const { fresh, project } = await import("./core");
+  const { outputOptions } = await import("./generation");
+  const { rank } = await import("./studio");
+  const workspace = fresh();
+  const old = { ...workspace, studio: { ...workspace.studio, intelligence: undefined } };
+  expect(project.parse(old).studio.intelligence).toBe("Instant");
+  const model = { context_length: 64000, params: ["max_tokens", "reasoning", "reasoning_effort"] };
+  expect(outputOptions(model, 100, false, "Instant", true).max_tokens).toBe(2048);
+  expect(outputOptions(model, 100, false, "Thinking").reasoning).toMatchObject({ effort: "medium" });
+  expect(outputOptions(model, 100, true, "Deep Work").reasoning).toMatchObject({ effort: "low" });
+  const base = { ...model, free: true, pricing: { prompt: 0, completion: 0 } };
+  workspace.studio.usage.push(
+    ...Array.from({ length: 5 }, () => ({
+      time: Date.now(), mode: "AGENT", stage: "files" as const, model: "stable", provider: "OpenRouter",
+      intent: "programování" as const, ms: 500, ok: true, outcome: "validated" as const,
+    })),
+  );
+  const ordered = rank([
+    { ...base, id: "marketed-fast-code", name: "Fast Coder" },
+    { ...base, id: "stable", name: "Other" },
+  ], workspace, "Vytvoř aplikaci", 100, false, "", { mode: "AGENT", stage: "files" });
+  expect(ordered.map((entry) => entry.id)).toEqual(["stable", "marketed-fast-code"]);
+  expect(workspace.studio.tasks).toHaveLength(0);
+});

@@ -1,3 +1,4 @@
+import type { Intelligence } from "./agent-settings";
 import { operation, propose, safePath, type Item, type Op } from "./core";
 export class ProposalError extends Error {}
 
@@ -159,12 +160,14 @@ export function outputOptions(
   model: { context_length?: number; max?: number; params?: string[] },
   characters: number,
   targeted = false,
+  profile?: Intelligence,
+  simpleAnswer = false,
 ) {
   const params = model.params || [];
   const room =
     (model.context_length || 32768) - Math.ceil(characters / 2) - 900;
   if (room < 256) throw Error("Příliš dlouhý kontext.");
-  const limit = Math.min(room, model.max || 8192, 16384);
+  const limit = Math.min(room, model.max || 8192, profile === "Instant" && simpleAnswer ? 2048 : 16384);
   return {
     ...(!params.length || params.includes("max_tokens")
       ? { max_tokens: limit }
@@ -172,9 +175,9 @@ export function outputOptions(
     ...(params.includes("reasoning")
       ? {
           reasoning:
-            targeted && !params.includes("reasoning_effort")
+            (targeted || (profile === "Instant" && simpleAnswer)) && !params.includes("reasoning_effort")
               ? { enabled: false, exclude: true }
-              : { effort: "low", exclude: true },
+              : { effort: profile === "Thinking" && !targeted && params.includes("reasoning_effort") ? "medium" : "low", exclude: true },
         }
       : {}),
   };

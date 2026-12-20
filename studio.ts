@@ -1,5 +1,5 @@
 import { benchmarkResult } from "./benchmark-result";
-import { executionSettings } from "./agent-settings";
+import { executionSettings, intelligence, type Intelligence } from "./agent-settings";
 import { largeProject, projectPlan } from "./project-plan";
 import { editSession } from "./project-edit";
 import { requirement } from "./project-context";
@@ -107,6 +107,7 @@ const task = z
     steps: z.array(z.string()),
     step: z.number().int().nonnegative(),
     repairs: z.number().int().nonnegative().default(0),
+    intelligence: intelligence.optional(),
     testRepairs: z.number().int().min(0).max(2).optional(),
     retest: z.boolean().optional(),
     history: z.array(z.string()),
@@ -163,6 +164,7 @@ const usage = z.object({
   model: z.string(),
   mode: z.string(),
   intent: intent.optional(),
+  intelligence: intelligence.optional(),
   actualModel: z.string().optional(),
   ms: z.number(),
   ok: z.boolean(),
@@ -186,6 +188,7 @@ const usage = z.object({
 export const studio = z
   .object({
     mode: role.default("EDIT"),
+    intelligence: intelligence.default("Instant"),
     execution: executionSettings,
     benchmarks: z.array(benchmarkResult).max(50).default([]),
     historyBudget: z.number().int().min(2000).max(80000).default(16000),
@@ -257,6 +260,7 @@ export function rank(
     strict?: boolean;
     stage?: Usage["stage"];
     vision?: boolean;
+    intelligence?: Intelligence;
     unavailable?: (model: Model) => boolean;
   } = {},
 ) {
@@ -264,6 +268,7 @@ export function rank(
   const mode = options.mode ?? p.studio.mode;
   const provider = options.provider ?? p.studio.provider;
   const complex = !!options.stage || largeProject(text);
+  const profile = options.intelligence ?? p.studio.intelligence;
   const purpose = modelIntent(
     mode,
     text,
@@ -284,9 +289,11 @@ export function rank(
       record.outcome === "stopped"
     )
       continue;
-    const records = recent.get(record.model) ?? [];
-    if (records.length < 20) records.push(record);
-    recent.set(record.model, records);
+    for (const id of new Set([record.model, record.actualModel].filter(Boolean) as string[])) {
+      const records = recent.get(id) ?? [];
+      if (records.length < 20) records.push(record);
+      recent.set(id, records);
+    }
   }
   const style =
     route === "Auto"
@@ -306,12 +313,12 @@ export function rank(
       records.reduce(
         (n, r) =>
           n +
-          (r.outcome === "validated" ? 5 : r.ok ? 2 : -5) -
+          (r.outcome === "validated" ? 7 : r.ok ? 2 : -6) -
           (r.finish === "length" ? 5 : 0) -
           (r.output && r.reasoning ? (r.reasoning / r.output) * 4 : 0) -
-          Math.min(3, r.ms / (style === "Fast" ? 6000 : 60000)),
+          Math.min(3, r.ms / (style === "Fast" || profile === "Instant" ? 9000 : 60000)),
         0,
-      ) / Math.max(1, records.length);
+      ) / (records.length + 2);
     return (
       quality +
       (m.free ? 10 : 0) -
@@ -324,13 +331,12 @@ export function rank(
       Math.min(2, m.context_length / 100000) +
       (options.strict && m.params?.includes("structured_outputs") ? 5 : 0) +
       (mode === "PLAN" && !complex && m.params?.includes("reasoning") ? 2 : 0) +
-      (style === "Coding" && /cod|dev/i.test(m.id) ? 4 : 0) +
       (["Coding", "Documents", "Data Analysis"].includes(style) &&
       m.params?.includes("structured_outputs")
         ? 3
         : 0) +
       (style === "Deep Thinking" && m.params?.includes("reasoning") ? 5 : 0) +
-      (style === "Fast" && /flash|mini|small|fast/i.test(m.id) ? 3 : 0)
+      (profile === "Thinking" && m.params?.includes("reasoning_effort") ? 1 : 0)
     );
   }
   return models
@@ -345,7 +351,7 @@ export function rank(
         (!options.stage ||
           (m.free &&
             (!m.max || m.max >= 2048) &&
-            (provider === "Ollama" || m.params?.includes("max_tokens")))) &&
+            (provider === "Ollama" || provider === "LMStudio" || m.params?.includes("max_tokens")))) &&
         (!m.context_length || m.context_length > tokens + 500) &&
         (style !== "Vision" || m.vision),
     )
@@ -357,6 +363,7 @@ export function enqueue(p: Project, text: string, context: string[] = []) {
   const t: Job = {
     id: crypto.randomUUID(),
     description: text,
+    intelligence: p.studio.intelligence,
     name: text.slice(0, 55),
     status: "Čeká",
     priority: 1,

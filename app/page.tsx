@@ -107,6 +107,7 @@ import {
   type Model,
 } from "../studio";
 import { Git } from "./git";
+import { intelligence, intelligenceGuidance } from "../agent-settings";
 import { agentCapacity, localChange, relevantContext } from "../agent";
 import { ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
@@ -575,7 +576,7 @@ function Desk({
       !job ||
       job.chat !== c.id ||
       u.provider !== run.provider ||
-      !u.execution.auto ||
+      (!u.execution.auto && job.intelligence !== "Deep Work") ||
       job.status !== "Čeká"
     ) {
       execution.current = undefined;
@@ -888,7 +889,7 @@ function Desk({
       return;
     }
     if (!automatic) {
-      if (u.execution.auto) {
+      if (u.execution.auto || job.intelligence === "Deep Work") {
         if (
           (await ask({
             title: "Spustit automatické kroky",
@@ -897,7 +898,9 @@ function Desk({
               provider +
               ". Nejvýše " +
               u.execution.requests +
-              " požadavků zdarma. Lokální úpravy: " +
+              " požadavků zdarma a " +
+              u.execution.tokens.toLocaleString("cs") +
+              " tokenů odhadem. Lokální úpravy: " +
               (u.execution.write
                 ? "povolené v projektu."
                 : "s jednotlivým potvrzením."),
@@ -1112,11 +1115,14 @@ function Desk({
       }
     }
     const limits = run?.limits ?? u.execution;
+    const profile =
+      draftRepair?.job.intelligence ?? job?.intelligence ?? u.intelligence;
     const history = stage ? [] : messages;
     const strict =
       (recover?.recovery?.strict ?? strictEdit) &&
       (mode === "EDIT" || mode === "DEBUG") &&
-      !job;
+      !job &&
+      !draftRepair;
     const attachments = draftRepair
       ? [draftRepair.source]
       : editContext
@@ -1152,6 +1158,7 @@ function Desk({
           targets.join(" ")
         : "";
     const instructions = [
+      profile === "Instant" ? "" : intelligenceGuidance[profile],
       draftRepair ? "" : p.instructions,
       stage ? "" : c.summary,
       memoryUsed.length
@@ -1250,7 +1257,7 @@ function Desk({
         ),
       ) &&
       largeProject(task);
-    if (!job && !recover && (mode === "AGENT" || newProject)) {
+    if (!job && !recover && !draftRepair && (mode === "AGENT" || newProject)) {
       const j = enqueue(p, task, context);
       const applications = p.items.filter(
         (item) =>
@@ -1349,7 +1356,10 @@ function Desk({
       return;
     }
     let pick = model;
-    if (u.route !== "Manual" || (image && !pick)) {
+    const autoModel =
+      u.route !== "Manual" ||
+      (!!stage && profile === "Deep Work" && s.model === free);
+    if (autoModel || (image && !pick)) {
       const lookup = new AbortController();
       abort.current = lookup;
       setPreparing(true);
@@ -1357,30 +1367,30 @@ function Desk({
         const pool: Model[] = await api("models", { provider }, lookup.signal);
         if (lookup.signal.aborted) return;
         B(pool);
-        pick =
-          u.route === "Manual"
-            ? pool.find((m) => m.id === s.model)
-            : rank(
-                image ? pool.filter((m) => m.vision) : pool,
-                p,
-                text,
-                Math.ceil(
-                  (instructions.length +
-                    text.length +
-                    resume.length +
-                    JSON.stringify(history).length) /
-                    3,
-                ),
-                paidAllowed,
-                "",
-                {
-                  mode,
-                  strict,
-                  stage,
-                  vision: !!image,
-                  unavailable: (m) => modelDelay(provider, m.id) > 0,
-                },
-              )[0];
+        pick = !autoModel
+          ? pool.find((m) => m.id === s.model)
+          : rank(
+              image ? pool.filter((m) => m.vision) : pool,
+              p,
+              text,
+              Math.ceil(
+                (instructions.length +
+                  text.length +
+                  resume.length +
+                  JSON.stringify(history).length) /
+                  3,
+              ),
+              paidAllowed,
+              "",
+              {
+                mode,
+                strict,
+                stage,
+                intelligence: profile,
+                vision: !!image,
+                unavailable: (m) => modelDelay(provider, m.id) > 0,
+              },
+            )[0];
       } catch (error) {
         if (!lookup.signal.aborted) {
           if (
@@ -1572,6 +1582,7 @@ function Desk({
       ok: false,
       mode,
       intent: modelIntent(mode, text, stage, strict, !!image),
+      intelligence: profile,
       provider,
       model: chosen,
       task: budgetedJob?.id,
@@ -1686,6 +1697,7 @@ function Desk({
           image: image || undefined,
           messages: outgoing,
           outputLimit: maxOutput,
+          profile,
           stage,
           continuing: stage === "files" && !!prefix,
         },
@@ -1995,8 +2007,7 @@ function Desk({
       }
       metric.ok = true;
       metric.outcome = stage || op || partial.target ? "validated" : "text";
-      if (u.route !== "Manual")
-        info += " • " + u.route + " podle schopností, ceny a historie";
+      if (autoModel) info += " • Výběr podle schopností, ceny a historie";
       setPhase("Ukládání výsledku");
       Object.assign(partial, {
         text: result,
@@ -3767,6 +3778,20 @@ function Desk({
               {warning && <p role="alert">{warning}</p>}
               {preparing && <p role="status">Načítám katalog modelů…</p>}
               <div className="modeBar">
+                <select
+                  aria-label="Režim inteligence"
+                  title={intelligenceGuidance[u.intelligence]}
+                  disabled={busy}
+                  value={u.intelligence}
+                  onChange={(event) => {
+                    u.intelligence = intelligence.parse(event.target.value);
+                    commit();
+                  }}
+                >
+                  {intelligence.options.map((mode) => (
+                    <option key={mode}>{mode}</option>
+                  ))}
+                </select>
                 <select
                   aria-label="Pracovní režim"
                   disabled={busy}

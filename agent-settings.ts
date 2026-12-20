@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+export const intelligence = z.enum(["Instant", "Thinking", "Deep Work"]);
+export type Intelligence = z.infer<typeof intelligence>;
+
+export const intelligenceGuidance: Record<Intelligence, string> = {
+  Instant: "Odpověz přímo. Pro jednoduchý úkol nepřidávej další kroky.",
+  Thinking:
+    "Nejprve vyhodnoť podklady a předpoklady. Zachovej povinné požadavky a výslovně uveď, co nelze ověřit.",
+  "Deep Work":
+    "Koordinuj jen aktuální krok. Zohledni plán, dokončenou práci a skutečné kontroly. Neopakuj hotové kroky a netvrď, že proběhl test, který neproběhl.",
+};
+
 export const executionSettings = z
   .object({
     auto: z.boolean().default(false),

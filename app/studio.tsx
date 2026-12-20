@@ -531,7 +531,7 @@ function Agent({
               )}
               <details>
                 <summary>
-                  Historie · {t.model} · {cost.length} požadavků
+                  Historie · {t.intelligence ? t.intelligence + " · " : ""}{t.model} · {cost.length} požadavků
                 </summary>
                 {t.history.map((v, i) => (
                   <p key={i}>{v}</p>
@@ -541,7 +541,8 @@ function Agent({
                     {r.provider} · {r.actualModel ?? r.model} · {r.input ?? "?"}{" "}
                     / {r.output ?? "?"} tokenů
                     {r.reasoning != null ? " · uvažování " + r.reasoning : ""}
-                    {r.cost != null ? " · $" + r.cost : ""}
+                    {r.cost != null ? " · $" + r.cost : " · cena nevykázána"}
+                    {r.remaining != null ? " · zbývá " + r.remaining : ""}
                     {" · " + (r.ms / 1000).toFixed(1) + " s"}
                   </p>
                 ))}
@@ -798,7 +799,7 @@ export function Studio(props: Props) {
               </h3>
               <small>
                 {v.enabled ? "Nakonfigurováno" : "Nenastaveno"} ·{" "}
-                {v.env + (v.name === "Ollama" ? "_ENABLED" : "_API_KEY")}
+                {v.env + (["Ollama", "LMStudio"].includes(v.name) ? "_ENABLED" : "_API_KEY")}
               </small>
               <p>{status[v.name] || "Kvóta neznámá"}</p>
               <button

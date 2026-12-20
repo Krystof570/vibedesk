@@ -3,6 +3,7 @@ import release from "../../package.json";
 import { providerFailure } from "./provider-failure";
 import { research, deployment } from "../../services";
 import { outputOptions } from "../../generation";
+import { intelligence } from "../../agent-settings";
 import { readJson, media, ResponseError } from "../../transport";
 import { relay } from "./relay";
 export const maxDuration = 300;
@@ -158,12 +159,13 @@ export async function POST(req: NextRequest) {
       if (++calls > 60) return fail("Minutový limit", 429);
       const models = await catalog(service);
       if (b.action === "models") return json(models);
-      const { model, messages, paid, image, outputLimit, stage, continuing } = z
+      const { model, messages, paid, image, outputLimit, stage, continuing, profile } = z
         .object({
           model: z.string(),
           paid: z.boolean(),
           stage: z.enum(["architecture", "files", "edit-plan", "edit-files"]).optional(),
           continuing: z.boolean().optional(),
+          profile: intelligence.optional(),
           outputLimit: z.number().int().min(256).max(8192).optional(),
           image: z
             .string()
@@ -226,6 +228,8 @@ export async function POST(req: NextRequest) {
           m,
           JSON.stringify(messages).length + (image ? 4096 : 0),
           !!stage,
+          profile,
+          b.mode === "ASK",
         );
       } catch {
         return fail("Zkrať kontext nebo zvol model s větším oknem.");

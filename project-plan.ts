@@ -125,8 +125,10 @@ export type ProjectPlan = z.infer<typeof projectPlan>;
 export function largeProject(text: string) {
   return (
     /vytvoř|postav|vybuduj|create|build/i.test(text) &&
-    /aplikac|dashboard|kanban|správc|workspace|app\b/i.test(text) &&
-    (/komplex|rozsáhl|[4-9] soubor|\d{2} soubor/i.test(text) ||
+    /aplikac|dashboard|kanban|správc|workspace|app\b|vícestránkov.{0,8} (?:web|prezentac)/i.test(
+      text,
+    ) &&
+    (/komplex|rozsáhl|vícestránkov|[4-9] soubor|\d{2} soubor/i.test(text) ||
       (text.length >= 180 && /dashboard|kanban|statistik|zakázk/i.test(text)))
   );
 }

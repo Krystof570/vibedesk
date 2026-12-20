@@ -1395,3 +1395,21 @@ test("OpenRouter daily free quota keeps only the valid reset and a safe message 
     streamProviderFailure(makeResponse(), invalid, "OpenRouter").retryAfter,
   ).toBeUndefined();
 });
+
+test("LM Studio qualifies only explicitly configured local models and never follows catalog redirects", async () => {
+  const { providers, catalog } = await import("./providers");
+  vi.stubEnv("LMSTUDIO_ENABLED", "1");
+  vi.stubEnv("LMSTUDIO_LOCAL_MODELS", "local-installed,private-cloud");
+  vi.stubEnv("LMSTUDIO_API_KEY", "");
+  const service = providers().find((entry) => entry.name === "LMStudio")!;
+  expect(service).toMatchObject({ local: true, enabled: true, base: "http://127.0.0.1:1234/v1/" });
+  const fetchModels = vi.fn(async () => Response.json({
+    data: [{ id: "local-installed" }, { id: "not-approved" }, { id: "private-cloud" }],
+  }));
+  vi.stubGlobal("fetch", fetchModels);
+  expect(await catalog(service)).toMatchObject([{ id: "local-installed", provider: "LMStudio", free: true }]);
+  expect(fetchModels).toHaveBeenCalledWith(
+    "http://127.0.0.1:1234/v1/models",
+    expect.objectContaining({ redirect: "error", headers: {} }),
+  );
+});
