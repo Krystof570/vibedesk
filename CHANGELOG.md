@@ -1,5 +1,13 @@
 # Verze 1.4.0-rc.1
 
+## 1.5.0-rc.1
+
+- Agent Studio rozděluje vznik větší statické aplikace do plánu závislostí a uložených dávek. Každý krok má vlastní kontrolu rozsahu. Celý návrh má diff a potvrzení.
+- Automatický výběr pro velké projekty bere v úvahu použitelný výstup, dostupnost a skutečné chyby v uvažování a generování. Bezplatnou cenu dál ověřuje server.
+- Izolovaný náhled umí uložit, opakovat a obnovit testovací kroky. Selhání ukáže očekávanou a skutečnou hodnotu a lze z něj připravit opravu pro ruční schválení.
+- Fronta zobrazuje hotové soubory, závislosti a spotřebu podle požadavků. Chat zobrazuje skutečný čas a jméno generovaného souboru během přenosu.
+
+
 - Přesná místní náhrada potvrzená v diffu, ukotvení náhrad ve výběru a atomické úpravy více připojených souborů. Formátové chyby mají popis a cílený opravný pokyn.
 - Router zohledňuje míru platných návrhů, latenci, typ úkolu, strukturované výstupy a dočasnou nedostupnost modelu nebo poskytovatele.
 - Izolovaný náhled umí volitelné ukládání hodnot pro konkrétní aplikaci, vymazání uložených dat, kontrolu textu po kliknutí a zobrazení předchozího funkčního sestavení při syntaktické chybě.

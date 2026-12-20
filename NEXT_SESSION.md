@@ -1,3 +1,7 @@
+# Navázání na 1.5
+
+Pokračuj z `release/v1.5-project-engine`. Projdi [report](VIBEDESK_1.5_REPORT.md). V čistém profilu Chromium nebo Edge spusť checklist Windows. U dalších živých scénářů měř výsledek po schválení i po obnově. Pokud OpenRouter vrátí omezení, respektuj jeho `Retry-After` a pokračuj od uloženého kroku. Živé externí zápisy z aplikace vyžadují zvlášť schválený testovací repozitář.
+
 # Navázání po VibeDesk 1.4.0-rc.1
 
 Vývoj pokračuje v `release/v1.4-professional`. Ověřená výchozí větev byla `release/v1.3.2-rc` v revizi `f51bf9b`. Rozsah, případné hranice připravenosti a návod k ověření jsou ve [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md). Před integrací práce z `claude/ui-ux` porovnej změny v `app/page.tsx`, v dialogu a ve vykreslování náhledu. Použij samostatnou integrační větev.

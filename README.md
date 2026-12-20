@@ -1,4 +1,4 @@
-# VibeDesk 1.4 Professional · kandidát vydání
+# VibeDesk 1.5 Autonomous Project Engine · kandidát vydání
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 
@@ -9,11 +9,18 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v1.4-professional https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v1.5-project-engine https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou ve [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).
+Rozsah a výsledky ověření jsou v [reportu VibeDesk 1.5](VIBEDESK_1.5_REPORT.md).
+
+## Vytvoření větší aplikace
+
+1. V **Agent Studio → Pravidla běhu** zapni **Automaticky pokračovat**. Pro první pokus ponech 5 kroků, 8 požadavků a výchozí tokenový rozpočet. Pro větší zadání můžeš limity zvýšit.
+2. V nabídce modelů zvol **Auto** s **FREE ONLY**. V chatu zvol **AGENT** a popiš funkce nové aplikace i očekávané chování. Větší zadání na vytvoření aplikace rozpozná také režim **EDIT**.
+3. Po potvrzení poskytovatele sleduj plán a uložené dávky v **Agent Studio**. Při limitu nebo přerušení se vrať do stejné fronty. Použij **Pokračovat v úkolu** nebo v chatu **Najít alternativu zdarma**. Rozpracované dávky zůstávají v projektu a v jeho záloze.
+4. Po dokončení otevři **Zkontrolovat změnu**. Pokud plán navrhl funkční testy, můžeš je spustit v izolovaném náhledu před přijetím. V editoru pak najdeš vlastní opakovatelné kontroly v **Náhled → Testy aplikace**. Po opravě kódu spusť stejnou sadu znovu.
 
 ## Přesná úprava a kontrola aplikace
 

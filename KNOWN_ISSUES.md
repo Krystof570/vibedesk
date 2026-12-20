@@ -49,3 +49,11 @@ Externí přihlášený portál, živý GitHub a jeho zápisy, schéma JSON u v�
 - **P2.** Náhled Reactu a TSX používá lokální importy a omezenou podmnožinu Reactu. Nemá plnou kontrolu typů, běh testů projektu ani npm instalaci. Visual Edit určuje kandidátní zdroje podle textové shody a výsledného prvku.
 - **P2.** PPTX importuje základní texty a pravidelné tabulky, obrázky, grafy a rozložení se mohou ztratit. PDF čte text bez OCR. Tisk PDF závisí na prohlížeči.
 - **P3.** Brave Search vyžaduje klíč a vědomé povolení možného účtování. Získané výsledky se neprocházejí na serveru. Manifest je dostupný. Offline cache hostované instalace a skutečná instalace na Windows vyžadují další ověření.
+
+
+## 1.5 · Hranice ověření
+
+- Fronta pracuje v otevřené kartě. Projektový plán a dokončené dávky přežijí reload. Po zavření není spuštěný vývojový worker.
+- Rozklad pracuje s novou statickou HTML/CSS/JS aplikací. Úpravy existujících aplikací, dokumentů a dalších položek zůstávají ve stávajících pracovních režimech. Náhled ani testy nespouštějí backend nebo cizí balíčky.
+- AI může navrhnout neproveditelný plán, chybné selektory nebo neúplný kód. Před schválením může uživatel zopakovat funkční kontroly. Funkční chyby vedou k návrhu opravy a opakování sady.
+- Při nedostupnosti bezplatné AI zůstane úkol v projektu. Zotavení zahrnuje ruční volbu jiného poskytovatele jen s příslušným souhlasem.

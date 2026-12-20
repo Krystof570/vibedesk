@@ -1,3 +1,7 @@
+# VibeDesk 1.5 · Autonomous Project Engine
+
+Pracovní větev `release/v1.5-project-engine` navazuje na `3ccab42` z verze 1.4. Ověření a omezení uvádí [report](VIBEDESK_1.5_REPORT.md). Testy živých modelů jsou oddělené od deterministických testů se simulovaným poskytovatelem.
+
 # VibeDesk 1.4.0-rc.1 • release/v1.4-professional
 
 Aktualizace navazuje na ověřený `f51bf9b`. Rozsah přesných úprav, routeru, testů, izolovaného ukládání náhledu a soukromého vydání shrnuje [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).

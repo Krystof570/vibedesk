@@ -37,12 +37,6 @@ try {
   ]);
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
-  for (const [name, button] of [["Odeslat zadání k AI", "Odeslat k AI"]]) {
-    const dialog = page.getByRole("dialog", { name, exact: true });
-    await page.addLocatorHandler(dialog, () =>
-      dialog.getByRole("button", { name: button, exact: true }).click(),
-    );
-  }
   const click = (s) =>
     page
       .getByText(s, { exact: true })
@@ -88,16 +82,30 @@ try {
   await page
     .locator(".box textarea")
     .fill(
-      "Oprav jednu konkrétní chybu v app.js. Test v náhledu s povoleným uložením přidá zakázku, po restartu se nezobrazí. orders.js již vytváří globální instanci ordersManager a volá její load(). UI však ve svém konstruktoru vytváří druhou instanci bez načtení. Připrav jednu cílenou JSON operaci replace pro app.js se správným id a revizí. Zachovej ostatní chování.",
+      'Oprav dvě konkrétní regresní chyby ve stejném připojeném app.js. Po restartu zmizí zakázka, protože orders.js načítá globální instanci ordersManager a app.js vytváří jinou. Součet je 0, protože volání vynechává parametr title metody addOrder(id, title, qty, price). Vrať jednu JSON operaci replaceBatch pro připojené id a rev. Pole edits musí mít přesně dvě položky, každá path "app.js". První before "this.ordersManager = new OrdersManager();" a value "this.ordersManager = ordersManager;". Druhá before "this.ordersManager.addOrder(id, qty, price);" a value "this.ordersManager.addOrder(id, id, qty, price);". Zachovej ostatní kód.',
     );
   const start = Date.now();
   await page.getByTitle("Odeslat", { exact: true }).click();
-  await page
-    .getByText("Zkontrolovat změnu", { exact: true })
-    .waitFor({ timeout: 180000 });
+  await click("Odeslat k AI");
+  const proposal = page.getByText("Zkontrolovat změnu", { exact: true });
+  const blocker = page
+    .locator(".assistant .result strong")
+    .filter({ hasText: /^Nedokončená odpověď$/ });
+  await expect(proposal.or(blocker)).toBeVisible({ timeout: 170000 });
+  if (!(await proposal.isVisible())) {
+    const reason = await page
+      .locator(".assistant .result [role=alert]")
+      .textContent();
+    throw Error(reason || "Model nedokončil cílenou opravu.");
+  }
   await click("Zkontrolovat změnu");
   const diff = page.getByRole("dialog", { name: "Návrh změny" });
-  await expect(diff.locator(".del")).toContainText("new OrdersManager()");
+  await expect(
+    diff.locator(".del").filter({ hasText: "new OrdersManager()" }),
+  ).toBeVisible();
+  await expect(
+    diff.locator(".del").filter({ hasText: "addOrder(id, qty, price)" }),
+  ).toBeVisible();
   await click("Přijmout");
   console.log(JSON.stringify({ repairMs: Date.now() - start }));
   await click("Náhled");
@@ -108,6 +116,19 @@ try {
   await expect(frame.locator("#orders")).toContainText(
     "Fiktivní ověřovací položka",
   );
+  console.log(
+    JSON.stringify({
+      verified:
+        "The original order remains after the approved repair and restart",
+    }),
+  );
+  await frame.locator("#title").fill("Druhá ověřovací zakázka");
+  await frame.locator("#qty").fill("2");
+  await frame.locator("#price").fill("50");
+  await frame.locator("#add").click();
+  await expect(frame.locator("#orders")).toContainText(
+    "Druhá ověřovací zakázka",
+  );
   await expect(frame.locator("#total")).toContainText("100");
   await frame.locator("#export").click();
   const [download] = await Promise.all([
@@ -115,7 +136,10 @@ try {
     click("Stáhnout CSV z náhledu"),
   ]);
   const csv = await readFile(await download.path(), "utf8");
-  assert(csv.includes("Fiktivní ověřovací položka"));
+  assert(
+    csv.includes("Fiktivní ověřovací položka") &&
+      csv.includes("Druhá ověřovací zakázka"),
+  );
   const use = await page.evaluate(
     () =>
       new Promise((resolve, reject) => {

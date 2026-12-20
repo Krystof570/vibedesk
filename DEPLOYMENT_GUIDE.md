@@ -27,6 +27,9 @@ Opětovné spuštění obnoví chybějící závislosti, změněný balík nebo 
 - [ ] Přeruš sestavení v testovací kopii nebo spuštění vyzkoušej s chybějícím `.next/BUILD_ID`. Ověř opakované sestavení a funkčnost `--repair`.
 - [ ] Připoj vlastní klíč OpenRouteru. Ověř přihlášení a odešli krátký požadavek s FREE ONLY.
 - [ ] Stáhni zálohu, spusť novou verzi ve stejném profilu a ověř stávající projekty. Potom ji obnov v odděleném testovacím profilu.
+- [ ] Zapni automatické kroky, spusť vícesouborovou aplikaci s fiktivními daty a počkej na nejméně jednu uloženou dávku. Zastav generování, obnov stránku a pokračuj ze stejného úkolu.
+- [ ] V diffu vyzkoušej případnou navrženou sadu. Po přijetí ulož v editoru nejméně dva vlastní testy. Jeden z nich ať kontroluje, že aplikace zachová hodnotu po restartu náhledu.
+
 
 Na Linuxu prošel společný Node spouštěč včetně prvního a druhého startu, obsazeného portu, obnovy sestavení a chyby instalace. Průchod CMD ve skutečných Windows čeká na výše uvedený checklist. Ruční postup pro Linux nebo macOS je `npm ci`, `npm run build` a `npm run start:local`. Spouštěč naslouchá na `127.0.0.1`.
 

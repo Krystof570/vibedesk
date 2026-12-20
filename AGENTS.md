@@ -19,3 +19,9 @@
 - Kompilační worker smí číst jen přidělený zdrojový objekt. Spouštění výsledku patří do rámce bez allow-same-origin. Nové externí importy podrob samostatnému posouzení.
 - Kandidát 1.4 navazuje na `release/v1.3.2-rc` ve větvi `release/v1.4-professional`. UI a UX má samostatnou větev `claude/ui-ux`. Nedávej do commitu ani archivu `.env.local` nebo profil uživatele. Stav ověření uváděj v DEVELOPMENT_STATUS.md.
 - Úložiště náhledu drž oddělené podle aplikace a projektu a omez velikost. Předávej jen hodnoty daného náhledu přes kontrolovanou zprávu. Zachovej `sandbox="allow-scripts"` a prověř izolaci při každé změně náhledu.
+
+## Zásady pro 1.5
+
+- Projektový plán rozšiřuj ve stávající frontě Agent Studio. Drž zvlášť souhlas s poskytovatelem, rozpracované soubory a schválenou aplikaci. Úplná dávka musí obsahovat přesně plánované cesty, každá změna existujícího zdroje potřebuje revizi.
+- Funkční testy vykonávej v neprůhledném rámci s dočasnými daty konkrétního testu. Výsledek používej k diagnostice. Zachovej ruční potvrzení externích zápisů.
+- Zdroj kandidáta patří do větve `release/v1.5-project-engine`. Pro výsledky a reprodukci používej `VIBEDESK_1.5_REPORT.md` a `TESTING.md`.

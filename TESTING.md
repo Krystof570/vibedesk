@@ -91,3 +91,12 @@ Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, st
 - `release.spec.ts` ověřuje cílenou úpravu velkého českého dokumentu a zachování všech bajtů 62 souborů v exportu skutečně uloženého projektu.
 - Pro dlouhou relaci spusť v izolované kopii `npm start -- --hostname 127.0.0.1 --port 3044` a z druhého terminálu `node checks/release-soak.mjs`. Zkouška drží řízený stream 65 sekund, ověřuje jediné oznámení při opakovaných chybách, obnoví stránku uprostřed přenosu a prověří pokračování a kliknutí v náhledu. Přenos serveru samostatně měří `STREAM_TEST_DURATIONS=60,180 node checks/relay-duration.mjs`.
 - Spouštěč a aktualizaci projdi podle checklistu v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Přesný stav živého ověření uvádí [RELEASE_CANDIDATE_REPORT.md](RELEASE_CANDIDATE_REPORT.md).
+
+
+## 1.5 · Projektový agent a opakovatelné testy
+
+- `npm run test` zahrnuje závislosti, odmítnutí nesedícího rozsahu, přesný rozpočet směrování a obnovení zálohy s 18 z 36 souborů.
+- `npm run test:e2e -- project-engine.spec.ts` používá simulovaný katalog a stream odpovědí. Kontroluje uložení před přerušením, reload, skutečné kliknutí v testovacím sandboxu ještě před schválením, opětovné otevření odmítnutého návrhu bez žádosti AI a izolaci vlastních testovacích dat.
+- Živý benchmark spouštěj nad samostatným lokálním serverem s oprávněným bezplatným OpenRouterem. `node --env-file=/cesta/k/lokalni/.env.local checks/engine-live.mjs A` pracuje s fiktivním Project Studio, `B` se zakázkami a `C` s dokumentací. Před spuštěním nastav `ENGINE_SITE` na testovací lokální adresu, pokud se liší od `http://127.0.0.1:3068`. `ENGINE_MODEL` může vybrat jiný dostupný bezplatný model. Skript spouští produkční UI v dočasném kontextu Chromium a měří jen skutečné odpovědi. Při 429 neopakuj žádosti v době blokace. Scénáře nepoužívají GitHub ani stávající uživatelská data.
+
+- Pro reprodukci konkrétní opravy B nastav `ENGINE_ZIP` na cestu k exportu s fiktivními daty. Skript `checks/engine-repair.mjs` ověřuje poruchu obnovení před opravou, skutečný revizní diff po AI návrhu a po potvrzení restart, cenu a obsah CSV. Skript očekává variantu B se dvěma instancemi správce zakázek.

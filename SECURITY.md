@@ -59,3 +59,10 @@ GitHub zápis je svázán s prověřenou viditelností repozitáře, přesnou re
 Chyby SSE přenášejí normalizovaný stav a dobu čekání. Surová metadata ani hlavičky poskytovatele se nepředávají klientovi. Profil prohlížeče uchovává jen čas konce čekání pro daného poskytovatele. Při selhání místního úložiště se čekání udrží v otevřené kartě.
 
 Po odpovědi GitHub 401 dočasný token zanikne a panel umožní znovu připojit účet. Serverový token obnov v `.env.local` a restartuj server. Zápis vyžaduje konkrétní větev a kontroluje také text názvu commitu na známé tajné hodnoty.
+
+
+## Kontroly projektového agenta 1.5
+
+- Každá dávka obsahuje přesně plánované cesty, výsledný návrh vzniká až po statické kontrole. Model nemůže vybrat existující objekt pro zápis z generátoru nového projektu. Úpravy stávajících aplikací dál vyžadují kontext, kontrolu revize a schválený rozsah.
+- Izolované funkční testy používají omezené selektory a akce a prázdné dočasné úložiště. Odpověď rámce se ověřuje přes zdroj okna, neprůhledný původ a identifikátory relace a požadavku. Kód aplikace běží v prohlížeči v `sandbox="allow-scripts"` s CSP. Výsledek poskytovaný samotným rámcem slouží k diagnostice chování. Oprávnění nebo externí zápisy z něj nevznikají.
+- Navržené testy i jejich výsledky mají při přípravě opravy roli dat. Odeslání kontextu se řídí stávajícím potvrzením. Rozpracované soubory mohou obsahovat soukromá data uživatele a jsou součástí čitelné místní zálohy.

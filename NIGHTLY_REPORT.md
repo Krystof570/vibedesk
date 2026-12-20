@@ -1,3 +1,7 @@
+# VibeDesk 1.5 · kontrola kandidáta
+
+Na větvi `release/v1.5-project-engine` prošla čistá instalace, lint, typecheck, produkční build, 50 jednotkových a 45 prohlížečových testů. Audit produkčních závislostí našel 0 známých zranitelností. Živé průchody Project Studio, Business Workspace a dokumentace, jednotlivá selhání a omezení jsou v [reportu](VIBEDESK_1.5_REPORT.md).
+
 # VibeDesk 1.2 Pro • zpráva o vývoji a ověření
 
 Historický stav před 1.3.1. Aktuální výsledky ověření jsou v [reportu kandidáta 1.4](VIBEDESK_1.4_REPORT.md).
