@@ -317,8 +317,8 @@ function Agent({
           </small>
           {(
             [
-              ["steps", "Nejvýše kroků", 1, 10],
-              ["requests", "Nejvýše požadavků", 2, 16],
+              ["steps", "Nejvýše kroků", 1, 24],
+              ["requests", "Nejvýše požadavků", 2, 32],
               ["tokens", "Rozpočet tokenů (odhad)", 4000, 200000],
               ["repairs", "Nejvýše oprav kroku", 0, 2],
             ] as const
@@ -380,6 +380,30 @@ function Agent({
               </small>
               <h3>{t.name}</h3>
               <p>{t.description}</p>
+              {t.engine && (
+                <p>
+                  {t.plan
+                    ? "Uložené soubory · " +
+                      Object.keys(t.plan.filesReady).length +
+                      "/" +
+                      t.plan.files.length
+                    : "Příprava architektury aplikace"}
+                </p>
+              )}
+              {t.plan && (
+                <details>
+                  <summary>Mapa souborů</summary>
+                  <p>{t.plan.summary}</p>
+                  <ul>
+                    {t.plan.files.map(({ path, purpose, needs }) => (
+                      <li key={path}>
+                        {path} · {purpose}
+                        {needs.length ? " · používá " + needs.join(", ") : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <div className="bar">
                 <button
                   onClick={() => {
@@ -462,7 +486,11 @@ function Agent({
                 ))}
                 {cost.map((r, i) => (
                   <p key={i}>
-                    {r.provider} · {r.input ?? "?"} / {r.output ?? "?"} tokenů
+                    {r.provider} · {r.actualModel ?? r.model} · {r.input ?? "?"}{" "}
+                    / {r.output ?? "?"} tokenů
+                    {r.reasoning != null ? " · uvažování " + r.reasoning : ""}
+                    {r.cost != null ? " · $" + r.cost : ""}
+                    {" · " + (r.ms / 1000).toFixed(1) + " s"}
                   </p>
                 ))}
                 {t.checkpoint && (

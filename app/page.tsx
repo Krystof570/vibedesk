@@ -106,6 +106,8 @@ import {
 } from "../studio";
 import { Git } from "./git";
 import { agentCapacity, localChange, relevantContext } from "../agent";
+import { ProposalChecks } from "./preview-tests";
+import { largeProject, readProjectPlan, releaseProposal, stageFiles, stageRequest } from "../project-plan";
 import { problems } from "./diagnostics";
 const db = new Dexie("VibeDesk");
 db.version(1).stores({ desk: "id" });
@@ -485,6 +487,13 @@ function Desk({
   const redo = useRef(new Map<string, Content[]>());
   const [strictEdit, setStrictEdit] = useState(false);
   const [phase, setPhase] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!generating) return;
+    const start = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [generating]);
   const pendingDebug = useRef("");
   const execution = useRef<
     | {
@@ -780,6 +789,17 @@ function Desk({
       show("Návrh změny");
       return;
     }
+    if (
+      prior && job.plan &&
+      Object.keys(job.plan.filesReady).length === job.plan.files.length
+    ) {
+      prior.op = releaseProposal(job.plan);
+      record(job, "Čeká na potvrzení", "Znovu otevřený návrh z uložených souborů");
+      commit();
+      I(c.messages.indexOf(prior));
+      show("Návrh změny");
+      return;
+    }
     if (!automatic) {
       if (u.execution.auto) {
         if (
@@ -810,14 +830,23 @@ function Desk({
       } else execution.current = undefined;
     }
     show();
-    const instruction = job.steps.length
-      ? job.description +
-        "\nPlán: " +
-        job.steps.join(" / ") +
-        "\nProveď nyní jen krok: " +
-        job.steps[job.step]
-      : job.description;
-    void send(instruction, prior?.recovery ? prior : undefined, false, job);
+    const limits = execution.current?.job === job.id ? execution.current.limits : u.execution;
+    const instruction = job.engine
+      ? job.plan
+        ? stageRequest(job.plan, job.step)
+        : job.description +
+          '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. Nejvýše ' +
+          Math.min(48, limits.steps * 2, (limits.requests - 1) * 2) +
+          " souborů. Popiš chování a rozhraní v souhrnu. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {\"name\":\"Název\",\"selector\":\"#vysledek\",\"expected\":\"10\",\"click\":\"#pridat\",\"fill\":\"\",\"value\":\"\",\"visible\":false,\"restart\":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty a selektory uveď v účelu příslušného souboru. Kód zatím nepiš."
+      : job.steps.length
+        ? job.description +
+          "\nPlán: " +
+          job.steps.join(" / ") +
+          "\nProveď nyní jen krok: " +
+          job.steps[job.step]
+        : job.description;
+    const resume = prior && canResume(prior) ? prior : undefined;
+    void send(instruction, resume, automatic && !!resume?.recovery?.repair, job);
   }
   const memory = u.remember ? u.memory.join("\n") : "";
   const linked =
@@ -879,14 +908,17 @@ function Desk({
         ? "AGENT"
         : "PLAN"
       : (recover?.recovery?.mode ?? u.mode);
+    const stage = job?.engine ? (job.plan ? "files" : "architecture") : undefined;
+    const limits = run?.limits ?? u.execution;
+    const history = stage ? [] : messages;
     const strict =
       (recover?.recovery?.strict ?? strictEdit) &&
       (mode === "EDIT" || mode === "DEBUG") &&
       !job;
-    const attachments = [...(job?.context ?? context), ...linked];
+    const attachments = stage === "files" ? [] : [...(job?.context ?? context), ...linked];
     const selected = recover?.recovery?.context ?? [
       ...attachments,
-      ...(run ? relevantContext(p.items, text, attachments) : []),
+      ...(run && !stage ? relevantContext(p.items, text, attachments) : []),
     ];
     const task = recover?.recovery?.prompt ?? text;
     const targets = selected.map((entry) => {
@@ -900,8 +932,8 @@ function Desk({
         : "";
     const instructions = [
       p.instructions,
-      c.summary,
-      memory,
+      stage ? "" : c.summary,
+      stage === "files" ? "" : memory,
       assistant?.instructions,
       ...selected,
     ]
@@ -979,7 +1011,11 @@ function Desk({
       );
       return;
     }
-    if (!job && mode === "AGENT" && !recover) {
+    const newProject = mode === "EDIT" && !strict && !cmd && !photo &&
+      !selected.some((entry) => p.items.some((item) =>
+        item.kind === "Aplikace" && item.id === JSON.parse(entry).id,
+      )) && largeProject(task);
+    if (!job && !recover && (mode === "AGENT" || newProject)) {
       const j = enqueue(p, task, context);
       c.draft = "";
       commit();
@@ -1075,7 +1111,7 @@ function Desk({
                   (instructions.length +
                     text.length +
                     resume.length +
-                    JSON.stringify(messages).length) /
+                    JSON.stringify(history).length) /
                     3,
                 ),
                 paidAllowed,
@@ -1083,6 +1119,7 @@ function Desk({
                 {
                   mode,
                   strict,
+                  stage,
                   unavailable: (m) => modelDelay(provider, m.id) > 0,
                 },
               )[0];
@@ -1110,7 +1147,13 @@ function Desk({
         setPreparing(false);
       }
       if (!pick) {
-        Z("Kompatibilní model není dostupný. Změň režim nebo poskytovatele.");
+        const note = "Kompatibilní bezplatný model není dostupný. Počkej na službu nebo vyber jiný model.";
+        if (job) {
+          execution.current = undefined;
+          record(job, "Čeká na dostupnost poskytovatele", note);
+          commit();
+        }
+        Z(note);
         return;
       }
     }
@@ -1185,9 +1228,9 @@ function Desk({
     )
       return;
     const outgoing = [
-      ...(recover && messages.at(-1)?.content === task
-        ? messages.slice(0, -1)
-        : messages),
+      ...(recover && history.at(-1)?.content === task
+        ? history.slice(0, -1)
+        : history),
       {
         role: "user" as const,
         content:
@@ -1196,7 +1239,7 @@ function Desk({
           task +
           resume +
           "\n" +
-          rules[mode] +
+          (stage ? "" : rules[mode]) +
           targetHint,
       },
     ];
@@ -1211,8 +1254,8 @@ function Desk({
     }
     const inputReservation = requestSize + 3500;
     const maxOutput =
-      job && run
-        ? agentCapacity(p, job, inputReservation, run.limits)
+      job && (run || stage)
+        ? Math.min(stage === "architecture" ? 4200 : 8192, agentCapacity(p, job, inputReservation, limits))
         : undefined;
     if (maxOutput !== undefined && maxOutput < 256 && job) {
       execution.current = undefined;
@@ -1223,7 +1266,7 @@ function Desk({
     }
     if (job) {
       job.model = chosen;
-      job.checkpoint = snapshot(p, "Agent · " + job.name);
+      if (!stage || !job.checkpoint) job.checkpoint = snapshot(p, "Agent · " + job.name);
       record(
         job,
         job.steps.length ? "Probíhá" : "Plánování",
@@ -1238,6 +1281,7 @@ function Desk({
       provider,
       model: chosen,
       task: job?.id,
+      stage,
       reserved:
         maxOutput === undefined ? undefined : inputReservation + maxOutput,
     };
@@ -1252,6 +1296,7 @@ function Desk({
     const elapsed = () =>
       ((performance.now() - started) / 1000).toFixed(3) + " s";
     setPhase("Připojování k modelu");
+    setSeconds(0);
     H(true);
     Z("");
     if (!c.messages.length) c.name = text.slice(0, 44);
@@ -1269,7 +1314,7 @@ function Desk({
     const partial: (typeof c.messages)[number] = {
       role: "assistant",
       text: prefix || (retry ? "" : (recover?.text ?? "")),
-      info: "Nedokončená odpověď",
+      info: chosen,
       job: job?.id,
       sources: selected.map((x) => {
         const ref = JSON.parse(x);
@@ -1315,12 +1360,15 @@ function Desk({
           image: photo || undefined,
           messages: outgoing,
           outputLimit: maxOutput,
+          stage,
         },
         controller.signal,
       );
       if (!r.body) throw Error("Prázdný stream.");
       let remaining = "";
-      setPhase("Model zpracovává požadavek");
+      const activity = stage === "architecture" ? "Příprava architektury" :
+        stage === "files" ? "Krok · " + job?.steps[job.step] : "";
+      setPhase(activity ? activity + " · čekám na výstup" : "Model zpracovává požadavek");
       for await (const v of events(r.body)) {
         if (v.error)
           throw new ResponseError(
@@ -1334,6 +1382,8 @@ function Desk({
         if (choice?.native_finish_reason)
           native = String(choice.native_finish_reason);
         const delta = choice?.delta?.content;
+        if (v.thinking && !result)
+          setPhase(activity ? activity + " · model uvažuje" : "Model uvažuje");
         if (typeof delta === "string" && delta) {
           result += delta;
           if (
@@ -1353,11 +1403,10 @@ function Desk({
           const now = performance.now();
           if (now - lastRender >= 50) {
             lastRender = now;
-            setPhase(
-              /^\s*(?:@@APP|[<{])/.test(result)
-                ? "Generování souborů"
-                : "Generování odpovědi",
-            );
+            const marker = stage === "files" ? result.lastIndexOf("\n@@FILE ") : -1;
+            const activeFile = marker < 0 ? "" : result.slice(marker + 8, marker + 138).split("\n")[0].trim();
+            setPhase(activeFile ? "Generování · " + activeFile :
+              activity || (/^\s*(?:@@APP|[<{])/.test(result) ? "Generování souborů" : "Generování odpovědi"));
             V(result);
           }
           if (Date.now() - lastSave >= 750) checkpoint();
@@ -1369,6 +1418,8 @@ function Desk({
           if (Number.isFinite(v.usage.completion_tokens))
             metric.output = v.usage.completion_tokens;
           if (Number.isFinite(v.usage.cost)) metric.cost = v.usage.cost;
+          const reasoning = v.usage.completion_tokens_details?.reasoning_tokens;
+          if (Number.isFinite(reasoning)) metric.reasoning = reasoning;
           if (
             pick?.pricing?.prompt != null &&
             pick.pricing.completion != null &&
@@ -1395,6 +1446,7 @@ function Desk({
               : "") +
             (v.usage.cost != null ? " • $" + v.usage.cost : "");
       }
+      metric.finish = finish || undefined;
       const failure = finishError(finish);
       if (failure) throw Error(failure);
       info =
@@ -1410,7 +1462,7 @@ function Desk({
       if (remaining) info += " • zbývá " + remaining;
       let op;
       try {
-        if (!["ASK", "PLAN", "REVIEW"].includes(mode))
+        if (!stage && !["ASK", "PLAN", "REVIEW"].includes(mode))
           op = parseProposal(
             result,
             p.items,
@@ -1427,7 +1479,26 @@ function Desk({
         );
       }
       if (job) {
-        if (mode === "PLAN") {
+        if (stage === "architecture") {
+          const plan = readProjectPlan(result, Math.min(limits.steps, limits.requests - 1));
+          job.plan = plan;
+          job.steps = plan.batches.map((paths) => paths.join(", "));
+          record(job, run ? "Čeká" : "Pozastaveno", "Architektura · " + plan.files.length + " souborů");
+        } else if (stage === "files" && job.plan) {
+          const plan = job.plan;
+          const filesReady = stageFiles(result, plan, job.step);
+          const paths = plan.batches[job.step];
+          const complete = job.step === job.steps.length - 1;
+          if (complete) {
+            op = releaseProposal({ ...plan, filesReady });
+            propose(op, p.items);
+          }
+          plan.filesReady = filesReady;
+          info += " • Rozpracované soubory uloženy: " + paths.join(", ");
+          if (complete)
+            record(job, "Čeká na potvrzení", "Statická kontrola prošla · zkontroluj diff celé aplikace");
+          else advanceJob(job, "Uložena dávka · " + paths.join(", "), !!run);
+        } else if (mode === "PLAN") {
           const steps = result
             .split("\n")
             .filter((x) => /^\s*(?:\d+[.)]|[-*])\s+/.test(x))
@@ -1462,7 +1533,7 @@ function Desk({
         }
       }
       metric.ok = true;
-      metric.outcome = op || partial.target ? "validated" : "text";
+      metric.outcome = stage || op || partial.target ? "validated" : "text";
       if (u.route !== "Manual")
         info += " • " + u.route + " podle schopností, ceny a historie";
       setPhase("Ukládání výsledku");
@@ -1474,6 +1545,7 @@ function Desk({
         recovery: undefined,
       });
     } catch (e) {
+      metric.finish = finish || undefined;
       const reason = controller.signal.aborted
         ? "Generování zastaveno uživatelem"
         : e instanceof TypeError
@@ -1521,13 +1593,31 @@ function Desk({
         run &&
         job &&
         !controller.signal.aborted &&
-        job.steps.length &&
-        reason.includes("přidal problém při statické kontrole") &&
+        stage === "files" &&
+        finish === "length" &&
+        !completedPrefix(result) &&
+        job.plan?.batches[job.step]?.length === 2 &&
+        job.steps.length < limits.steps &&
+        job.repairs < limits.repairs
+      ) {
+        const [first, second] = job.plan.batches[job.step];
+        job.plan.batches.splice(job.step, 1, [first], [second]);
+        job.steps.splice(job.step, 1, first, second);
+        partial.superseded = true;
+        job.repairs++;
+        record(job, "Čeká", "Příliš dlouhá dávka rozdělena na jednotlivé soubory");
+        run.pending = true;
+      } else if (
+        run &&
+        job &&
+        !controller.signal.aborted &&
+        (reason.includes("přidal problém při statické kontrole") ||
+          (!!stage && e instanceof ProposalError)) &&
         job.repairs < run.limits.repairs
       ) {
         job.repairs++;
         partial.recovery!.prompt +=
-          "\nPředchozí návrh přidal problém při statické kontrole. Vrať jednu menší validní změnu.";
+          "\nOprav skutečnou chybu z kontroly: " + reason;
         record(job, "Čeká", "Pokus o opravu " + job.repairs);
         run.pending = true;
       }
@@ -1584,6 +1674,7 @@ function Desk({
     if (job) {
       job.checkpoint = point;
       job.target = next.id;
+      if (job.plan?.checks.length) next.data.previewTests = job.plan.checks;
       job.context = job.context.filter((v) => JSON.parse(v).id !== next.id);
       const first = indexItems([next])[0];
       if (first)
@@ -1619,6 +1710,7 @@ function Desk({
     try {
       const next = propose(proposal, p.items),
         old = p.items.find((v) => v.id === proposal.id);
+      const projectJob = u.tasks.find((job) => job.id === c.messages[index].job);
       return (
         <>
           <h3>{next.name}</h3>
@@ -1629,6 +1721,9 @@ function Desk({
             </p>
           )}
           <ProposalDiff before={old} after={next} />
+          {!!projectJob?.plan?.checks.length && proposal.files && (
+            <ProposalChecks key={projectJob.id} files={proposal.files} tests={projectJob.plan.checks} />
+          )}
           <button
             className="primary"
             onClick={() => {
@@ -1641,8 +1736,11 @@ function Desk({
                 execution.current.provider === provider
                   ? execution.current
                   : undefined;
-              applyProposal(msg, current, old, task, !!run);
-              if (run && task) run.pending = task.status === "Čeká";
+              applyProposal(msg, current, old, task, !!run && !task?.engine);
+              if (run && task) {
+                run.pending = task.status === "Čeká";
+                if (task.status === "Dokončeno") execution.current = undefined;
+              }
               commit();
               const request = c.messages
                 .slice(0, index)
@@ -2704,7 +2802,7 @@ function Desk({
                         <div className="result">
                           <strong role="status">
                             {m === partialMessage()
-                              ? phase
+                              ? phase + " · " + seconds + " s"
                               : m.superseded
                                 ? "Předchozí pokus"
                                 : m.recovery
@@ -2854,6 +2952,9 @@ function Desk({
                                     {
                                       provider: name,
                                       mode: m.recovery!.mode,
+                                      stage: u.tasks.find((job) => job.id === m.job)?.engine
+                                        ? (m.recovery!.mode === "PLAN" ? "architecture" : "files")
+                                        : undefined,
                                       strict: m.recovery!.strict,
                                       unavailable: (m) =>
                                         modelDelay(name, m.id) > 0,

@@ -1252,3 +1252,85 @@ test("preview storage rejects oversized bytes and keys and cannot address anothe
   expect(previewEntries([["x".repeat(129), "1"]])).toBeUndefined();
   expect(previewScope("a:1", "b")).not.toBe(previewScope("a", "1:b"));
 });
+
+test("project batches sort dependencies and reject missing, cyclic and out-of-scope files", async () => {
+  const { readProjectPlan, stageFiles, releaseProposal } = await import("./project-plan");
+  const manifest = {
+    name: "Project Studio", summary: "Seznam projektů",
+    files: [
+      { path: "index.html", purpose: "Vstup", needs: ["src/view.js"] },
+      { path: "src/view.js", purpose: "Zobrazení", needs: ["src/state.js"] },
+      { path: "src/state.js", purpose: "Stav", needs: [] },
+    ],
+  };
+  const mk = (files: Record<string, string>) => JSON.stringify({ type: "files", id: "new", rev: 0, files });
+  const plan = readProjectPlan(JSON.stringify(manifest), 2);
+  expect(plan.batches).toEqual([["src/state.js", "src/view.js"], ["index.html"]]);
+  expect(() => stageFiles(mk({ "src/state.js": "const x=1;" }), plan, 0)).toThrow(/přesně/);
+  const files = { "src/state.js": "const x=1;", "src/view.js": "console.log(x);" };
+  plan.filesReady = stageFiles(mk(files), plan, 0);
+  expect(() => stageFiles(mk({ "index.html": '<script src="lost.js"></script>' }), plan, 1)).toThrow(/lost.js/);
+  plan.filesReady = stageFiles(mk({ "index.html": '<script src="src/state.js"></script><script src="src/view.js"></script>' }), plan, 1);
+  expect(propose(releaseProposal(plan), []).data.files).toMatchObject(files);
+  expect(() => readProjectPlan(JSON.stringify(manifest), 1)).toThrow(/limit/);
+  manifest.files[2].needs.push("index.html");
+  expect(() => readProjectPlan(JSON.stringify(manifest), 2)).toThrow(/cyklus/);
+  manifest.files[2].needs = ["missing.js"];
+  expect(() => readProjectPlan(JSON.stringify(manifest), 2)).toThrow(/závislost/);
+});
+
+test("project routing rejects tiny and opaque aliases and learns from measured reasoning-only failures", async () => {
+  const { rank, studio } = await import("./studio");
+  const { outputOptions } = await import("./generation");
+  const model = (id: string, max: number) => ({
+    id, name: id, max, free: true, context_length: 262144,
+    pricing: { prompt: 0, completion: 0 }, params: ["max_tokens", "reasoning", "structured_outputs"],
+  });
+  const small = model("liquid/lfm-3-1.7b:free", 8192);
+  const fast = model("catalog/fast-27b:free", 65536);
+  const slow = model("catalog/slow-32b:free", 65536);
+  const p = { studio: studio.parse({ route: "Auto", usage: [{
+    time: 1, provider: "OpenRouter", model: slow.id, mode: "AGENT", stage: "files",
+    ms: 24677, ok: false, finish: "length", output: 8192, reasoning: 8192,
+  }] }) } as Parameters<typeof rank>[1];
+  expect(rank([small, model("openrouter/free", 200000), slow, fast], p, "Vytvoř aplikaci", 100, false, "", { stage: "files" }))
+    .toEqual([fast, slow]);
+  expect(outputOptions(fast, 300, true)).toMatchObject({ reasoning: { enabled: false } });
+});
+
+test("a 36-file project restores its saved prefix and validates the remaining scope", async () => {
+  const { readProjectPlan, stageFiles, releaseProposal } = await import("./project-plan");
+  const { enqueue } = await import("./studio");
+  const { fresh, backup } = await import("./core");
+  const project = fresh();
+  const task = enqueue(project, "Vytvoř komplexní webovou aplikaci.");
+  const files = Array.from({ length: 35 }, (_, i) => ({
+    path: "src/mod-" + i + ".js",
+    purpose: "Modul " + i,
+    needs: i ? ["src/mod-" + (i - 1) + ".js"] : [],
+  }));
+  files.push({ path: "index.html", purpose: "Vstup", needs: ["src/mod-34.js"] });
+  const plan = readProjectPlan(JSON.stringify({ name: "Velký projekt", summary: "Test", files }), 20);
+  task.plan = plan;
+  task.steps = plan.batches.map((paths) => paths.join(", "));
+  const save = (plan: NonNullable<typeof task.plan>, step: number) =>
+    stageFiles(JSON.stringify({
+      type: "files", id: "new", rev: 0,
+      files: Object.fromEntries(plan.batches[step].map((path) => [
+        path, path === "index.html" ? '<script src="src/mod-34.js"></script>' : "console.log(42);",
+      ])),
+    }), plan, step);
+  for (; task.step < 9; task.step++) plan.filesReady = save(plan, task.step);
+  const state = {
+    version: 1, projects: [project], current: project.id, dark: false, size: 14,
+    model: "", favorites: [], window: 12, requests: 10, guide: true,
+  };
+  expect(backup.safeParse({ ...state, projects: [{ ...project, studio: {
+    ...project.studio, tasks: [{ ...task, step: 0 }],
+  }}] }).success).toBe(false);
+  const restored = backup.parse(JSON.parse(JSON.stringify(state))).projects[0].studio.tasks[0];
+  expect(Object.keys(restored.plan!.filesReady)).toHaveLength(18);
+  for (let index = restored.step; index < restored.steps.length; index++)
+    restored.plan!.filesReady = save(restored.plan!, index);
+  expect(Object.keys(propose(releaseProposal(restored.plan!), []).data.files)).toHaveLength(36);
+});

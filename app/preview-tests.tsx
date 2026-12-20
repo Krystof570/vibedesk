@@ -1,0 +1,353 @@
+import { useEffect, useRef, useState } from "react";
+import { previewCheck, type PreviewCheck } from "../preview-test";
+import { previewEntries } from "./preview-data";
+import { preview, previewDocument } from "./preview-frame";
+import { compilePreview, scriptEntry } from "./compile";
+
+type Result = {
+  name: string;
+  expected: string;
+  actual: string;
+  ok: boolean;
+  path?: string;
+};
+type Run = {
+  source: string;
+  steps: PreviewCheck[];
+  session: string;
+  html: string;
+  index: number;
+  id: string;
+  entries: [string, string][];
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+const initial: PreviewCheck = {
+  name: "",
+  selector: "",
+  expected: "",
+  click: "",
+  fill: "",
+  value: "",
+  restart: false,
+  visible: false,
+};
+
+export function PreviewTests({
+  source,
+  tests,
+  save,
+  repair,
+}: {
+  source: string | undefined;
+  tests: PreviewCheck[];
+  save?: (tests: PreviewCheck[]) => void;
+  repair?: (result: Result) => void;
+}) {
+  const [form, formSet] = useState(initial);
+  const [frameSource, frameSet] = useState("");
+  const [results, resultsSet] = useState<Result[]>([]);
+  const [error, errorSet] = useState("");
+  const [tested, testedSet] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
+  const active = useRef<Run>(undefined);
+
+  function stop(message = "") {
+    clearTimeout(active.current?.timer);
+    active.current = undefined;
+    frameSet("");
+    errorSet(message);
+  }
+
+  function load(run: Run) {
+    run.id = "";
+    run.session = crypto.randomUUID();
+    run.html = previewDocument(run.source, {
+      enabled: true,
+      entries: run.entries,
+      session: run.session,
+    });
+    frameSet(run.html);
+    run.timer = setTimeout(() => stop("Testovací náhled se nenačetl."), 4500);
+  }
+
+  function step(run: Run) {
+    const target = frame.current?.contentWindow;
+    if (!target || run.id) return;
+    clearTimeout(run.timer);
+    run.id = crypto.randomUUID();
+    const test = run.steps[run.index];
+    target.postMessage(
+      {
+        ...test,
+        kind: "preview-check",
+        checkRuntime: true,
+        session: run.session,
+        id: run.id,
+      },
+      "*",
+    );
+    run.timer = setTimeout(
+      () => stop("Náhled nedokončil krok „" + test.name + "“."),
+      4500,
+    );
+  }
+
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      const run = active.current;
+      if (
+        !run ||
+        event.origin !== "null" ||
+        event.source !== frame.current?.contentWindow
+      )
+        return;
+      const data = event.data;
+      if (run.session !== data?.session) return;
+      if (data.kind === "preview-data") {
+        const entries = previewEntries(data.entries);
+        if (entries) run.entries = entries;
+        return;
+      }
+      if (
+        data.kind !== "preview-check" ||
+        !run.id ||
+        run.id !== data.id ||
+        typeof data.ok !== "boolean" ||
+        typeof data.actual !== "string" ||
+        data.actual.length > 200
+      )
+        return;
+      clearTimeout(run.timer);
+      const current = run.steps[run.index];
+      resultsSet((list) => [
+        ...list,
+        {
+          name: current.name,
+          expected: current.visible ? "viditelný" : current.expected,
+          actual: data.actual,
+          ok: data.ok,
+          path:
+            typeof data.path === "string" ? data.path.slice(0, 230) : undefined,
+        },
+      ]);
+      run.id = "";
+      run.index++;
+      if (!data.ok || run.index === run.steps.length) {
+        testedSet(run.source);
+        stop();
+      } else if (run.steps[run.index].restart) load(run);
+      else step(run);
+    }
+
+    window.addEventListener("message", receive);
+    return () => {
+      window.removeEventListener("message", receive);
+      clearTimeout(active.current?.timer);
+    };
+  }, []);
+
+  const running = !!frameSource;
+  return (
+    <details className="issues">
+      <summary>Testy aplikace · {tests.length}</summary>
+      <p>
+        Kontroly běží od začátku v izolované kopii náhledu s prázdnými daty. Po
+        selhání se sada zastaví.
+      </p>
+      <ol>
+        {tests.map((entry, index) => (
+          <li key={index}>
+            {entry.name} · {entry.selector}
+            {save && (
+              <button
+                disabled={running}
+                onClick={() => save(tests.filter((_, n) => n !== index))}
+              >
+                Odebrat test
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="bar">
+        {save && (
+          <>
+            {(
+              [
+                ["name", "Název testu"],
+                ["selector", "Selektor kontroly"],
+                ["expected", "Očekávaná hodnota testu"],
+                ["click", "Kliknout na selektor"],
+                ["fill", "Vyplnit selektor"],
+                ["value", "Testovací vstup"],
+              ] as const
+            ).map(([field, label]) => (
+              <label key={field}>
+                {label}{" "}
+                <input
+                  maxLength={
+                    field === "name"
+                      ? 80
+                      : field === "expected" || field === "value"
+                        ? 200
+                        : 160
+                  }
+                  value={form[field]}
+                  onChange={(e) =>
+                    formSet({ ...form, [field]: e.target.value })
+                  }
+                />
+              </label>
+            ))}
+            <label>
+              <input
+                type="checkbox"
+                checked={form.visible}
+                onChange={(e) =>
+                  formSet({ ...form, visible: e.target.checked })
+                }
+              />{" "}
+              Ověřit viditelnost
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={form.restart}
+                onChange={(e) =>
+                  formSet({ ...form, restart: e.target.checked })
+                }
+              />{" "}
+              Před krokem obnovit náhled
+            </label>
+            <button
+              disabled={running || tests.length >= 20}
+              onClick={() => {
+                const checked = previewCheck.safeParse(form);
+                if (!checked.success)
+                  return errorSet("Vyplň název a platný selektor kontroly.");
+                save([...tests, checked.data]);
+                formSet(initial);
+                errorSet("");
+              }}
+            >
+              Uložit test
+            </button>
+          </>
+        )}
+        <button
+          disabled={!source || !tests.length || running}
+          onClick={() => {
+            if (!source || active.current) return;
+            const run = {
+              source,
+              steps: [...tests],
+              session: "",
+              html: "",
+              index: 0,
+              id: "",
+              entries: [],
+            };
+            resultsSet([]);
+            errorSet("");
+            active.current = run;
+            load(run);
+          }}
+        >
+          Spustit sadu testů
+        </button>
+        {running && (
+          <button onClick={() => stop("Testy pozastaveny.")}>
+            Zastavit testy
+          </button>
+        )}
+      </div>
+      {error && <p role="status">{error}</p>}
+      {tested && tested !== source && (
+        <p>Výsledky patří ke starší verzi kódu. Zopakuj sadu.</p>
+      )}
+      {results.map((result, index) => (
+        <p key={index}>
+          {result.ok ? "Prošlo" : "Selhalo"} · {result.name} · očekáváno „
+          {result.expected}“ · skutečnost „{result.actual}“
+          {!result.ok && repair && tested === source && (
+            <button onClick={() => repair(result)}>
+              Připravit opravu testu
+            </button>
+          )}
+        </p>
+      ))}
+      {running && (
+        <iframe
+          title="Izolovaný testovací náhled"
+          ref={frame}
+          aria-hidden
+          tabIndex={-1}
+          sandbox="allow-scripts"
+          srcDoc={frameSource}
+          style={{
+            position: "fixed",
+            left: -10000,
+            width: 1000,
+            height: 700,
+            pointerEvents: "none",
+          }}
+          onLoad={(e) => {
+            if (
+              active.current &&
+              e.currentTarget.srcdoc === active.current.html
+            )
+              step(active.current);
+          }}
+        />
+      )}
+    </details>
+  );
+}
+
+export function ProposalChecks({
+  files,
+  tests,
+}: {
+  files: Record<string, string>;
+  tests: PreviewCheck[];
+}) {
+  const [active, activate] = useState(false);
+  const [built, setBuilt] = useState<{
+    files: Record<string, string>;
+    source?: string;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    const entry = scriptEntry(files);
+    void (
+      entry ? compilePreview(files, entry) : Promise.resolve(undefined)
+    ).then(
+      (output) => {
+        if (current) setBuilt({ files, source: preview(files, output) });
+      },
+      (error) => {
+        if (current)
+          setBuilt({
+            files,
+            error: String(error.message || error).slice(0, 300),
+          });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [files, active]);
+
+  if (!active)
+    return (
+      <button onClick={() => activate(true)}>Ověřit návrh v náhledu</button>
+    );
+  if (built?.files !== files)
+    return <p role="status">Připravuji testovací náhled…</p>;
+  if (built.error)
+    return <p role="status">Sestavení návrhu selhalo. {built.error}</p>;
+  return <PreviewTests source={built.source} tests={tests} />;
+}

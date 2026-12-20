@@ -1,5 +1,6 @@
 import { studio, contextEntries } from "./studio";
 import { z } from "zod";
+import { previewTests } from "./preview-test";
 export const uid = () => crypto.randomUUID() as string;
 export const kinds = ["Dokumenty", "Tabulky", "Grafy", "Aplikace"] as const;
 export const kind = z.enum(kinds);
@@ -27,6 +28,7 @@ const content = z.object({
   theme: z.enum(["34306E", "123F3B", "252634"]).optional(),
   text: z.string(),
   files,
+  previewTests: previewTests.optional(),
   sheets: z
     .record(
       z.string().regex(/^[\p{L}\d _-]{1,31}$/u),

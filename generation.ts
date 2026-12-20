@@ -6,6 +6,7 @@ export function parseProposal(
   items: Item[],
   selected: string[],
   strict = false,
+  staged = false,
 ): Op | undefined {
   const trimmed = text.trim().replace(/^\uFEFF/, "");
   const source =
@@ -132,7 +133,7 @@ export function parseProposal(
       "Pro každou náhradu připoj odpovídající zdrojový soubor.",
     );
   }
-  propose(op, items);
+  if (!staged) propose(op, items);
   return op;
 }
 export function finishError(reason: string) {
@@ -153,6 +154,7 @@ export function finishError(reason: string) {
 export function outputOptions(
   model: { context_length?: number; max?: number; params?: string[] },
   characters: number,
+  targeted = false,
 ) {
   const params = model.params || [];
   const room =
@@ -164,7 +166,11 @@ export function outputOptions(
       ? { max_tokens: limit }
       : {}),
     ...(params.includes("reasoning")
-      ? { reasoning: { effort: "low", exclude: true } }
+      ? {
+          reasoning: targeted && !params.includes("reasoning_effort")
+            ? { enabled: false, exclude: true }
+            : { effort: "low", exclude: true },
+        }
       : {}),
   };
 }

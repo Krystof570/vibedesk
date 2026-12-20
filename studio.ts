@@ -1,5 +1,6 @@
 import { benchmarkResult } from "./benchmark-result";
 import { executionSettings } from "./agent-settings";
+import { largeProject, projectPlan } from "./project-plan";
 import { z } from "zod";
 import type { Project, Item } from "./core";
 export const modes = [
@@ -83,33 +84,49 @@ export const contextEntries = z.array(
     }
   }, "Poškozená příloha kontextu"),
 );
-const task = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  priority: z.number(),
-  depends: z.string(),
-  status: z.enum([
-    "Čeká",
-    "Plánování",
-    "Probíhá",
-    "Pozastaveno",
-    "Čeká na potvrzení",
-    "Čeká na dostupnost poskytovatele",
-    "Selhalo",
-    "Dokončeno",
-    "Zrušeno",
-  ]),
-  steps: z.array(z.string()),
-  step: z.number().int().nonnegative(),
-  repairs: z.number().int().nonnegative().default(0),
-  history: z.array(z.string()),
-  model: z.string(),
-  chat: z.string(),
-  checkpoint: z.string(),
-  target: z.string().optional(),
-  context: contextEntries,
-});
+const task = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    priority: z.number(),
+    depends: z.string(),
+    status: z.enum([
+      "Čeká",
+      "Plánování",
+      "Probíhá",
+      "Pozastaveno",
+      "Čeká na potvrzení",
+      "Čeká na dostupnost poskytovatele",
+      "Selhalo",
+      "Dokončeno",
+      "Zrušeno",
+    ]),
+    steps: z.array(z.string()),
+    step: z.number().int().nonnegative(),
+    repairs: z.number().int().nonnegative().default(0),
+    history: z.array(z.string()),
+    model: z.string(),
+    chat: z.string(),
+    checkpoint: z.string(),
+    target: z.string().optional(),
+    engine: z.literal(true).optional(),
+    plan: projectPlan.optional(),
+    context: contextEntries,
+  })
+  .refine((job) => {
+    if (!job.engine) return !job.plan;
+    if (!job.plan) return job.step === 0 && !job.steps.length;
+    const { batches, filesReady, files } = job.plan;
+    const ready = Object.keys(filesReady).length;
+    return (
+      job.steps.length === batches.length &&
+      job.steps.every((step, index) => step === batches[index].join(", ")) &&
+      job.step <= batches.length &&
+      (ready === batches.slice(0, job.step).flat().length ||
+        (job.step === batches.length - 1 && ready === files.length))
+    );
+  }, "Rozpracovaný krok neodpovídá plánu");
 const usage = z.object({
   time: z.number(),
   provider: z.string(),
@@ -124,6 +141,9 @@ const usage = z.object({
   http: z.number().int().optional(),
   input: z.number().optional(),
   output: z.number().optional(),
+  reasoning: z.number().optional(),
+  finish: z.string().optional(),
+  stage: z.enum(["architecture", "files"]).optional(),
   cost: z.number().optional(),
   estimate: z.number().optional(),
   remaining: z.string().optional(),
@@ -177,18 +197,23 @@ export function rank(
     provider?: string;
     mode?: string;
     strict?: boolean;
+    stage?: Usage["stage"];
     unavailable?: (model: Model) => boolean;
   } = {},
 ) {
   const { route, usage } = p.studio;
   const mode = options.mode ?? p.studio.mode;
   const provider = options.provider ?? p.studio.provider;
+  const complex = !!options.stage || largeProject(text);
+  // Size hints come from versioned catalog IDs, not context or brand claims.
+  const parameters = (m: Model) =>
+    Number(m.id.match(/(?:^|[-/])(\d+(?:\.\d+)?)b(?=[-:]|$)/i)?.[1]) || 0;
   const recent = new Map<string, Usage[]>();
   for (let index = usage.length - 1; index >= 0; index--) {
     const record = usage[index];
     if (
       record.provider !== provider ||
-      record.mode !== mode ||
+      (options.stage ? record.stage !== options.stage : record.mode !== mode) ||
       record.outcome === "stopped"
     )
       continue;
@@ -212,7 +237,9 @@ export function rank(
       records.reduce(
         (n, r) =>
           n +
-          (r.ok ? 2 : -4) -
+          (r.outcome === "validated" ? 5 : r.ok ? 2 : -5) -
+          (r.finish === "length" ? 5 : 0) -
+          (r.output && r.reasoning ? (r.reasoning / r.output) * 4 : 0) -
           Math.min(3, r.ms / (style === "Fast" ? 6000 : 60000)),
         0,
       ) / Math.max(1, records.length);
@@ -220,10 +247,14 @@ export function rank(
       quality +
       (m.free ? 10 : 0) -
       Number(m.pricing?.prompt || 0) * 1e6 +
-      Math.min(2, (m.max || 0) / 8000) +
+      (complex
+        ? Math.min(3, (m.max || 0) / 12000)
+        : Math.min(2, (m.max || 0) / 8000)) +
+      (complex && parameters(m) >= 20 ? 2 : 0) +
+      (complex && m.params?.includes("reasoning_effort") ? 1 : 0) +
       Math.min(2, m.context_length / 100000) +
       (options.strict && m.params?.includes("structured_outputs") ? 5 : 0) +
-      (mode === "PLAN" && m.params?.includes("reasoning") ? 2 : 0) +
+      (mode === "PLAN" && !complex && m.params?.includes("reasoning") ? 2 : 0) +
       (style === "Coding" && /cod|dev/i.test(m.id) ? 4 : 0) +
       (["Coding", "Documents", "Data Analysis"].includes(style) &&
       m.params?.includes("structured_outputs")
@@ -239,6 +270,13 @@ export function rank(
         m.id !== exclude &&
         !options.unavailable?.(m) &&
         (m.free || paid) &&
+        (!complex ||
+          ((parameters(m) === 0 || parameters(m) >= 7) &&
+            m.id !== "openrouter/free")) &&
+        (!options.stage ||
+          (m.free &&
+            (!m.max || m.max >= 2048) &&
+            (provider === "Ollama" || m.params?.includes("max_tokens")))) &&
         (!m.context_length || m.context_length > tokens + 500) &&
         (style !== "Vision" || m.vision),
     )
@@ -262,6 +300,7 @@ export function enqueue(p: Project, text: string, context: string[] = []) {
     chat: p.active,
     checkpoint: "",
     context: [...context],
+    ...(largeProject(text) ? { engine: true as const } : {}),
   };
   p.studio.tasks.push(t);
   return t;

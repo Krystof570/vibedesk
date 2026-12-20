@@ -38,17 +38,31 @@ function setData(key,value){
  if(next.size>limits.entries||new TextEncoder().encode(JSON.stringify([...next])).length>limits.bytes)throw new DOMException("Limit úložiště náhledu","QuotaExceededError");
  memory=next;emitData()
 }
-const reportCheck=(id,ok,actual)=>parent.postMessage({kind:"preview-check",session,id,ok,actual:String(actual).slice(0,200)},'*');
+let runtimeIssue="",runtimePath="";
+const reportCheck=(id,ok,actual,path)=>parent.postMessage({kind:"preview-check",session,id,ok,actual:String(actual).slice(0,200),path},'*');
 addEventListener('message',e=>{
  const t=e.data;
  if(e.source!==parent||t?.kind!=="preview-check"||t.session!==session)return;
  try {
-  if(t.click){const el=document.querySelector(t.click);if(!(el instanceof HTMLElement)){reportCheck(t.id,false,"Prvek pro kliknutí chybí.");return}el.click()}
+  if(t.fill){
+   const el=document.querySelector(t.fill);
+   if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLSelectElement)||el.disabled||el.type==="file"||el.type==="password"){
+    reportCheck(t.id,false,"Upravitelné testovací pole chybí.");return
+   }
+   const prototype=el instanceof HTMLInputElement?HTMLInputElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLSelectElement.prototype;
+   Object.getOwnPropertyDescriptor(prototype,"value").set.call(el,t.value);
+   el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))
+  }
+  if(t.click){const el=document.querySelector(t.click);if(!(el instanceof HTMLElement)||el.matches(":disabled")){reportCheck(t.id,false,"Prvek pro kliknutí chybí nebo je zakázaný.");return}el.click()}
   setTimeout(()=>{
-   const el=document.querySelector(t.selector);
-   if(!el){reportCheck(t.id,false,"Kontrolovaný prvek chybí.");return}
-   const value=("value" in el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)?el.value:el.textContent)||"";
-   reportCheck(t.id,String(value).trim()===t.expected,String(value).trim())
+   try{
+    if(t.checkRuntime&&runtimeIssue){reportCheck(t.id,false,runtimeIssue,runtimePath);return}
+    const el=document.querySelector(t.selector);
+    if(!el){reportCheck(t.id,false,"Kontrolovaný prvek chybí.");return}
+    if(t.visible){const visible=el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});reportCheck(t.id,visible,visible?"viditelný":"skrytý");return}
+    const value=("value" in el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)?el.value:el.textContent)||"";
+    reportCheck(t.id,String(value).trim()===t.expected,String(value).trim())
+   }catch{reportCheck(t.id,false,"Neplatný selektor nebo kontrola.")}
   },150)
  } catch { reportCheck(t.id,false,"Neplatný selektor nebo kontrola.") }
 });
@@ -83,9 +97,10 @@ console.log=emitDesk;console.warn=console.error=(...a)=>emitDesk('Chyba:',...a);
 onerror=(message,source,line,column)=>{
  const marker="vibedesk-inline:/";
  const path=typeof source==="string"&&source.startsWith(marker)?source.slice(marker.length):"";
- parent.postMessage({log:("Chyba: "+message+" · řádek "+line+":"+column).slice(0,800),path},'*')
+ runtimeIssue=("Chyba: "+message+" · řádek "+line+":"+column).slice(0,800);runtimePath=path;
+ parent.postMessage({log:runtimeIssue,path},'*')
 };
-onunhandledrejection=e=>emitDesk('Chyba Promise:',e.reason);addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();requestExport(a)},true)})();</script>` +
+onunhandledrejection=e=>{runtimeIssue=('Chyba Promise: '+String(e.reason)).slice(0,800);runtimePath='';emitDesk(runtimeIssue)};addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();requestExport(a)},true)})();</script>` +
     body
   );
 }

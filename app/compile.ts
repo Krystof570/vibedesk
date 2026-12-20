@@ -41,6 +41,15 @@ let compiler: Promise<typeof import("esbuild-wasm")> | undefined;
 let reactRuntime: Promise<string> | undefined;
 
 export function scriptEntry(files: Record<string, string>) {
+  const html = files["index.html"] || "";
+  const modules = [...html.matchAll(/<script\b[^>]*>/gi)].filter(([tag]) =>
+    /\btype\s*=\s*["']?module(?:["'\s>])/i.test(tag),
+  );
+  for (const [tag] of modules) {
+    const source = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const path = source && resolveRelative(source, "index.html");
+    if (path && /\.[cm]?js$/i.test(path) && Object.hasOwn(files, path)) return path;
+  }
   return [
     "main.tsx",
     "index.tsx",
