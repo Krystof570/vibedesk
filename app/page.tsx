@@ -66,7 +66,7 @@ import {
   listenForNotice,
 } from "../client";
 import { read } from "../formats";
-import { Doc, Sheet, Plot, Code, graph, Diff, MD } from "./editors";
+import { Doc, Sheet, Plot, Code, graph, Diff, MD, Activity } from "./editors";
 import { ConnectGithub, GithubSave } from "./github-save";
 import { githubCommand, sensitive } from "../core";
 import { Studio, pages, demo } from "./studio";
@@ -455,6 +455,7 @@ function Desk({
   const redo = useRef(new Map<string, Content[]>());
   const [strictEdit, setStrictEdit] = useState(false);
   const [phase, setPhase] = useState("");
+  const [since, setSince] = useState(0);
   const pendingDebug = useRef("");
   const execution = useRef<
     | {
@@ -642,9 +643,18 @@ function Desk({
         .then(B)
         .catch(() => Z("Katalog modelů je nedostupný."));
   }, [modal, provider]);
+  // Follow the stream only while the reader is near the bottom; otherwise
+  // leave the scroll position alone and offer a button to jump down.
+  const pinned = useRef(true);
+  const [away, setAway] = useState(false);
   useEffect(() => {
+    pinned.current = true;
+    setAway(false);
     end.current?.scrollIntoView();
-  }, [stream, c.messages.length]);
+  }, [c.messages.length, c.id]);
+  useEffect(() => {
+    if (pinned.current) end.current?.scrollIntoView();
+  }, [stream]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === "Tab" && modal) {
@@ -1126,6 +1136,7 @@ function Desk({
     const elapsed = () =>
       ((performance.now() - started) / 1000).toFixed(3) + " s";
     setPhase("Připojování k modelu");
+    setSince(Date.now());
     H(true);
     Z("");
     if (!c.messages.length) c.name = text.slice(0, 44);
@@ -2364,7 +2375,20 @@ function Desk({
                 onClick={() => (k === "GitHub" ? open(k) : show(k))}
               >
                 <Icon />
-                {k}
+                <span>{k}</span>
+                {(() => {
+                  const n =
+                    k === "Projekty"
+                      ? s.projects.length
+                      : (kinds as readonly string[]).includes(k)
+                        ? p.items.filter((x) => x.kind === k).length
+                        : 0;
+                  return n ? (
+                    <span className="count" aria-label={n + " položek"}>
+                      {n}
+                    </span>
+                  ) : null;
+                })()}
               </button>
             );
           })}
@@ -2495,7 +2519,15 @@ function Desk({
                 </div>
               </>
             ) : (
-              <div className="feed scroll">
+              <div
+                className="feed scroll"
+                onScroll={(e) => {
+                  const f = e.currentTarget,
+                    gap = f.scrollHeight - f.scrollTop - f.clientHeight;
+                  pinned.current = gap < 120;
+                  setAway(gap > 300);
+                }}
+              >
                 <div className="inner">
                   {c.messages.map((m, i) => (
                     <section className={m.role} key={i}>
@@ -2729,8 +2761,22 @@ function Desk({
                       )}
                     </section>
                   ))}
-
+                  {generating && (
+                    <Activity since={since} model={s.model} stream={stream} />
+                  )}
                   <div ref={end} />
+                  {away && (
+                    <button
+                      className="jump"
+                      onClick={() => {
+                        pinned.current = true;
+                        end.current?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                    >
+                      <ChevronDown />
+                      Přejít na konec
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -2995,6 +3041,7 @@ function Desk({
             {Editor && a ? (
               <Editor
                 a={a}
+                dark={s.dark}
                 add={add}
                 inspect={(prompt, paths, mode, runOnce) => {
                   if (busy) return;
