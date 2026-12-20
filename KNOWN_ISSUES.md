@@ -1,5 +1,14 @@
 # Otevřené problémy
 
+## Aktuální stav v 2.0.0-rc.1
+
+- Denní bezplatná kvóta OpenRouteru zablokovala živý Nemotron. Tvorba ordinace a firemní aplikace, hodnocení Vision a párové porovnání modelové kvality proto čekají na ověření.
+- Kontrola DOM podporuje kontrast pro měřitelné jednobarevné texty. Zhodnocení typografie, fotografií a dalších složitějších vizuálních vlastností využívá uživatelem přiložené screenshoty a povoleného Vision poskytovatele. Automatické pořizování snímků a následný redesign nejsou součástí tohoto kandidáta.
+- Lokální spuštění prošlo na Linuxu. Živá instalace na Windows, inference LM Studio a externí GitHub zápis z aplikace zůstávají neověřené.
+- Dřívější chybu kliknutí po undo se po opravě nepodařilo vyvolat v 25 cílených opakováních. Podrobnosti jsou v reportu.
+
+[Report 2.0](VIBEDESK_2.0_REPORT.md)
+
 ## Aktuální stav v 1.7.0-rc.1
 
 - Při jednom průchodu opakovaných testů se bezprostřední kliknutí po undo neplatného JavaScriptu v živém náhledu neprojevilo. Dokument i stav projektu zůstaly dostupné. Stejný scénář následně prošel 25 samostatnými pokusy se záznamem při selhání. Přesná příčina zůstává otevřená.

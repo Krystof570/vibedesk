@@ -1,3 +1,7 @@
+# VibeDesk 2.0 · Advanced Intelligence & Autonomous Workspace
+
+`2.0.0-rc.1` běží na soukromém portu 3000 z commitu `bd13bd5`. Režimy Instant, Thinking a Deep Work používají původní rozpočtovanou frontu. Konverzační kontext uchovává přesné starší požadavky. Náhled podporuje místní stránky, kontrolu DOM a schvalované porovnání skutečných snímků. Čistá instalace, lint, typecheck a build prošly. Vitest 64/64, Playwright 59/59, oprava kliknutí po undo 25/25 a audit produkčních závislostí bez nálezu. Živý katalog OpenRouteru je dostupný. Nemotron narazil na denní kvótu HTTP 429. Živé benchmarky webu a firemní aplikace, modelové posouzení snímků a instalace na Windows čekají na ověření. [Report 2.0](VIBEDESK_2.0_REPORT.md)
+
 # VibeDesk 1.7 · Unified Professional Edition
 
 Kandidát `1.7.0-rc.1` sjednocuje Claude UI s Agent Studio a editací projektů z 1.6. Revizně chráněný návrh podporuje přidání, přesun a odstranění souborů, aktualizaci statických importů a kontrolu po všech krocích. Výsledky a otevřené body jsou v [reportu 1.7](VIBEDESK_1.7_REPORT.md).

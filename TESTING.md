@@ -1,5 +1,13 @@
 # Ověření
 
+## VibeDesk 2.0 · Advanced Intelligence
+
+- Release `2.0.0-rc.1` prošel čistou instalací závislostí, lintem, typecheckem a produkčním buildem. `npm run test` 64/64 a `npm run test:e2e` 59/59. `npm audit --omit=dev` ohlásilo 0 zranitelností.
+- `advanced-workspace.spec.ts` pokrývá rozpočet Deep Work, paměť po 30 výměnách, cílenou konverzační změnu a místní undo, vícestránkový náhled, výslovně schválené odeslání dvou snímků v jednom požadavku a pokračování s jiným povoleným poskytovatelem. Modelové odpovědi jsou simulované a akce a testy v prohlížeči skutečné.
+- Opakování náhledu `npm run test:e2e -- professional.spec.ts -g 'invalid inline' --repeat-each=25 --workers=2` prošlo 25/25. Samostatná kontrola 60sekundového simulovaného streamu přes reload prošla s celkovým časem 64,5 s.
+- `node checks/context-comparison.mjs http://127.0.0.1:3000 http://127.0.0.1:3068` porovnává v Chromium lokální sestavení verze 1.7 a 2.0 se stejnými 30 simulovanými odpověďmi. Nahraď adresy podle skutečných portů obou sestavení. Skript nepoužívá živou inferenci.
+- Živý OpenRouter ověřil katalog a chybovou odpověď při vyčerpání denní bezplatné kvóty. Pokrytí živého generování a dostupných poskytovatelů je v release reportu. [Report 2.0](VIBEDESK_2.0_REPORT.md)
+
 ## VibeDesk 1.4
 
 Úplný přehled výsledků a scénářů je v [VIBEDESK_1.4_REPORT.md](VIBEDESK_1.4_REPORT.md).

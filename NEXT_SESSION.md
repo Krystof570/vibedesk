@@ -1,3 +1,7 @@
+# Navázání na 2.0
+
+Navazuj na `release/v2.0-advanced-intelligence`. Preview běží z kódu `bd13bd5`. Po obnově denní kvóty nebo připojení ověřeného místního modelu proveď nejdřív živý benchmark ordinace podle zadání a deseti úprav. Zaznamenej snímky před a po, funkční kontroly, model, spotřebu a cenu ze skutečných odpovědí. Potom zopakuj párový živý benchmark 1.7 a 2.0 a ověř Vision, firemní aplikaci a instalaci na Windows. Regresní sada prošla v celém rozsahu. [Report 2.0](VIBEDESK_2.0_REPORT.md) · [Zadání ordinace](docs/v2.0/CLINIC_BENCHMARK_CS.md)
+
 # Navázání na 1.7
 
 Pokračuj z `release/v1.7-unified-professional`. Nejdřív projdi [report 1.7](VIBEDESK_1.7_REPORT.md). Ověř reset denní kvóty OpenRouteru a zopakuj živé generování s fiktivními daty ve FREE ONLY. Ve Windows 10 nebo 11 projdi existující [checklist instalace](DEPLOYMENT_GUIDE.md).

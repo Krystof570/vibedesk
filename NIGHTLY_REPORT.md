@@ -1,3 +1,7 @@
+# VibeDesk 2.0 · kontrola kandidáta
+
+Produkční build `2.0.0-rc.1` z `bd13bd5` běží v soukromém Preview. Jednotkové testy 64/64, prohlížečové testy 59/59 a opakovaná regrese náhledu po undo 25/25. Simulovaný dlouhý stream prošel přes reload po 64,5 s. Produkční API ověřilo přihlášení, ochranu původu a blokaci placeného modelu. Skutečné živé generování zastavil limit OpenRouteru HTTP 429. [Report 2.0](VIBEDESK_2.0_REPORT.md)
+
 # VibeDesk 1.7 · kontrola kandidáta
 
 Sjednocení UI, návrhy vícesouborových změn, izolované přetestování a stav ověření jsou v [reportu 1.7](VIBEDESK_1.7_REPORT.md).
