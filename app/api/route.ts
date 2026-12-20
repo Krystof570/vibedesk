@@ -270,7 +270,7 @@ export async function POST(req: NextRequest) {
                   ),
                 }
               : {}),
-            ...((stage === "architecture" || stage === "edit-plan") && m.params.includes("response_format")
+            ...((stage === "architecture" || stage === "edit-plan" || stage === "edit-files") && m.params.includes("response_format")
               ? { response_format: { type: "json_object" } }
               : b.strictEdit === true &&
                 m.params?.includes("structured_outputs")

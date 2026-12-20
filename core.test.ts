@@ -1334,3 +1334,29 @@ test("a 36-file project restores its saved prefix and validates the remaining sc
     restored.plan!.filesReady = save(restored.plan!, index);
   expect(Object.keys(propose(releaseProposal(restored.plan!), []).data.files)).toHaveLength(36);
 });
+
+test("agent edit steps request JSON when the free model advertises response format", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 200000);
+  const cookie = await login();
+  let requests = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/models"))
+      return Response.json({ data: [{
+        id: "free-json",
+        pricing: { prompt: 0, completion: 0 },
+        supported_parameters: ["max_tokens", "response_format"],
+      }] });
+    const body = JSON.parse(String(init.body));
+    requests++;
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
+    expect(body.max_tokens).toBe(900);
+    return new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+  });
+  const result = await call({ action: "chat", model: "free-json", stage: "edit-files", mode: "AGENT",
+    paid: false, outputLimit: 900, messages: [{ role: "user", content: "Fiktivní změna" }],
+  }, cookie);
+  expect(result.ok).toBe(true);
+  await result.text();
+  expect(requests).toBe(1);
+});
