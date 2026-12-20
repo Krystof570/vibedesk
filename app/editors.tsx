@@ -1130,7 +1130,16 @@ export function Code({ a, edit, attach, inspect, dark }: Props) {
     [width, W] = useState("100%"),
     [restart, R] = useState(0),
     frame = useRef<HTMLIFrameElement>(null),
-    [q, Q] = useState("");
+    [q, Q] = useState(""),
+    [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setBig(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [big]);
   // Opening the sandbox must not first render an empty or stale document.
   // Debounce only live typing in split view.
   const entry = scriptEntry(files);
@@ -1457,6 +1466,12 @@ export function Code({ a, edit, attach, inspect, dark }: Props) {
               <option value="375px">Mobil</option>
             </select>
             <button
+              title="Zobrazit živý náhled přes celé okno (zavřete tlačítkem nebo klávesou Esc mimo náhled)"
+              onClick={() => setBig(true)}
+            >
+              Maximalizovat náhled
+            </button>
+            <button
               onClick={() => {
                 R(restart + 1);
                 L([]);
@@ -1526,13 +1541,32 @@ export function Code({ a, edit, attach, inspect, dark }: Props) {
                 Sestavení selhalo. Podrobnosti jsou v panelu Problémy.
               </p>
             ) : currentSource ? (
-              <Sandbox
-                key={restart}
-                frame={frame}
-                width={width}
-                source={currentSource}
-                visual={visual}
-              />
+              <div className={big ? "previewBig" : "previewSlot"}>
+                {big && (
+                  <div className="bar">
+                    <strong>Živý náhled</strong>
+                    <select
+                      aria-label="Šířka náhledu (maximalizováno)"
+                      value={width}
+                      onChange={(e) => W(e.target.value)}
+                    >
+                      <option value="100%">Počítač</option>
+                      <option value="768px">Tablet</option>
+                      <option value="375px">Mobil</option>
+                    </select>
+                    <button onClick={() => setBig(false)}>
+                      Zavřít maximalizaci
+                    </button>
+                  </div>
+                )}
+                <Sandbox
+                  key={restart}
+                  frame={frame}
+                  width={width}
+                  source={currentSource}
+                  visual={visual}
+                />
+              </div>
             ) : (
               <p role="status">Sestavuji náhled…</p>
             )}
