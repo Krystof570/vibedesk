@@ -1055,7 +1055,16 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
     [restart, R] = useState(0),
     frame = useRef<HTMLIFrameElement>(null),
     [q, Q] = useState(""),
-    [opened, setOpened] = useState<string[]>([]);
+    [opened, setOpened] = useState<string[]>([]),
+    [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setBig(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [big]);
   function openFile(name: string) {
     setOpened((previous) =>
       [...new Set([name, file, ...previous])].filter(Boolean).slice(0, 10),
@@ -1662,6 +1671,13 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
               <option value="375px">Mobil</option>
             </select>
             <button
+              aria-pressed={big}
+              title="Zobrazit živý náhled přes celé okno (zavřete tlačítkem nebo klávesou Esc mimo náhled)"
+              onClick={() => setBig(true)}
+            >
+              Maximalizovat náhled
+            </button>
+            <button
               onClick={() => {
                 R(restart + 1);
                 L([]);
@@ -1769,25 +1785,44 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
                   : "Sestavení selhalo. Podrobnosti jsou v panelu Problémy."}
               </p>
             )}
-            {frameDocument ? (
-              <Sandbox
-                key={frameDocument.session}
-                frame={frame}
-                width={width}
-                source={frameDocument.html}
-                visual={visual}
-                layout={JSON.stringify([
-                  debug,
-                  syntaxError,
-                  bundle?.error,
-                  Boolean(picked),
-                  Boolean(dataError),
-                ])}
-              />
-            ) : (
-              !bundle?.error &&
-              !syntaxError && <p role="status">Sestavuji náhled…</p>
-            )}
+            <div className={big ? "previewBig" : "previewSlot"}>
+              {big && (
+                <div className="bar">
+                  <strong>Živý náhled</strong>
+                  <select
+                    aria-label="Šířka živého náhledu (maximalizováno)"
+                    value={width}
+                    onChange={(e) => W(e.target.value)}
+                  >
+                    <option value="100%">Počítač</option>
+                    <option value="768px">Tablet</option>
+                    <option value="375px">Mobil</option>
+                  </select>
+                  <button onClick={() => setBig(false)}>
+                    Zavřít maximalizaci
+                  </button>
+                </div>
+              )}
+              {frameDocument ? (
+                <Sandbox
+                  key={frameDocument.session}
+                  frame={frame}
+                  width={width}
+                  source={frameDocument.html}
+                  visual={visual}
+                  layout={JSON.stringify([
+                    debug,
+                    syntaxError,
+                    bundle?.error,
+                    Boolean(picked),
+                    Boolean(dataError),
+                  ])}
+                />
+              ) : (
+                !bundle?.error &&
+                !syntaxError && <p role="status">Sestavuji náhled…</p>
+              )}
+            </div>
             {frameDocument && (
               <div className="bar">
                 <button onClick={inspectLayout}>Zkontrolovat rozložení</button>

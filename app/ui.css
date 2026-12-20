@@ -639,3 +639,27 @@ aside h4 {
     display: none !important;
   }
 }
+
+/* ───────── Maximalizovaný živý náhled ───────── */
+.previewSlot {
+  display: contents;
+}
+.previewBig {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg);
+}
+.previewBig > .frameStage {
+  flex: 1;
+  min-height: 0;
+}
+.previewBig > .frameStage > iframe {
+  height: 100%;
+  margin: 0 auto;
+  display: block;
+}
