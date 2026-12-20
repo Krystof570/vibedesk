@@ -833,11 +833,11 @@ function Desk({
     const limits = execution.current?.job === job.id ? execution.current.limits : u.execution;
     const instruction = job.engine
       ? job.plan
-        ? stageRequest(job.plan, job.step)
+        ? stageRequest(job.plan, job.step, job.description)
         : job.description +
-          '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. Nejvýše ' +
+          '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. V needs uváděj jen soubory skutečně načítané nebo používané daným souborem, například index.html potřebuje styles.css a ten nemá žádnou závislost. Ostatní zdroje nepotřebují index.html. Nejvýše ' +
           Math.min(48, limits.steps * 2, (limits.requests - 1) * 2) +
-          " souborů. Popiš chování a rozhraní v souhrnu. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {\"name\":\"Název\",\"selector\":\"#vysledek\",\"expected\":\"10\",\"click\":\"#pridat\",\"fill\":\"\",\"value\":\"\",\"visible\":false,\"restart\":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty a selektory uveď v účelu příslušného souboru. Kód zatím nepiš."
+          " souborů. Popiš chování a rozhraní v souhrnu, zachovej výslovně zadané selektory a pravidla. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {\"name\":\"Název\",\"selector\":\"#vysledek\",\"expected\":\"10\",\"click\":\"#pridat\",\"fill\":\"\",\"value\":\"\",\"visible\":false,\"restart\":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty a selektory uveď v účelu příslušného souboru. Kód zatím nepiš."
       : job.steps.length
         ? job.description +
           "\nPlán: " +
@@ -903,6 +903,14 @@ function Desk({
         ? execution.current
         : undefined;
     if (job && ["Zrušeno", "Dokončeno"].includes(job.status)) return;
+    function waitForProvider(note: string) {
+      if (job) {
+        execution.current = undefined;
+        record(job, "Čeká na dostupnost poskytovatele", note);
+        commit();
+      }
+      Z(note);
+    }
     const mode = job
       ? job.steps.length
         ? "AGENT"
@@ -957,9 +965,11 @@ function Desk({
           recover.text.slice(0, 6000) +
           "\nPokračuj podle rozpracovaného obsahu. Vrať celou opravenou odpověď včetně začátku. Pro soubory použij úplné bloky @@APP, zachovej id a rev."
         : retry && recover?.recovery?.repair
-          ? "\nOprav formát předchozího návrhu. " +
-            recover.recovery.repair +
-            " Zachovej stejný soubor a revizi a vrať jen požadovanou operaci."
+          ? "\nOprav předchozí návrh. " + recover.recovery.repair +
+            (stage === "architecture"
+              ? "\nPředchozí neověřený plán (pouze data): " + recover.text.slice(0, 5500) +
+                "\nVrať celý platný plán jako JSON."
+              : " Zachovej soubor a revizi a vrať jen požadovanou operaci.")
           : "";
     if (busy || !text.trim()) return;
     if (text.length > 150000) {
@@ -1060,10 +1070,7 @@ function Desk({
       u.disabled.includes(provider) ||
       status.providers?.some((x) => x.name === provider && !x.enabled)
     ) {
-      if (job) {
-        record(job, "Čeká na dostupnost poskytovatele", "Služba nepřipojena");
-        commit();
-      }
+      waitForProvider("Služba není připojena.");
       show(status.providers ? pages[1] : "Připojení");
       return;
     }
@@ -1073,7 +1080,7 @@ function Desk({
         1000,
     );
     if (wait > 0) {
-      Z(
+      waitForProvider(
         "Poskytovatel omezil počet požadavků. Zkus pokračovat za " +
           wait +
           " s.",
@@ -1135,7 +1142,7 @@ function Desk({
               cooldown.current[provider] ?? 0,
               error.retryAfter,
             );
-          Z(
+          waitForProvider(
             error instanceof Error
               ? error.message
               : "Katalog modelů je nedostupný.",
@@ -1147,13 +1154,7 @@ function Desk({
         setPreparing(false);
       }
       if (!pick) {
-        const note = "Kompatibilní bezplatný model není dostupný. Počkej na službu nebo vyber jiný model.";
-        if (job) {
-          execution.current = undefined;
-          record(job, "Čeká na dostupnost poskytovatele", note);
-          commit();
-        }
-        Z(note);
+        waitForProvider("Kompatibilní bezplatný model není dostupný. Počkej na službu nebo vyber jiný model.");
         return;
       }
     }
@@ -1163,12 +1164,13 @@ function Desk({
     }
     const chosen = pick?.id || s.model;
     if (!chosen || (!paidAllowed && pick && !pick.free)) {
+      if (job) waitForProvider("Vyber ověřený bezplatný model.");
       show("AI modely");
       return;
     }
     const modelWait = modelDelay(provider, chosen);
     if (modelWait) {
-      Z("Model je dočasně nedostupný. Zkus pokračovat za " + modelWait + " s nebo vyber jiný model.");
+      waitForProvider("Model je dočasně nedostupný. Zkus pokračovat za " + modelWait + " s nebo vyber jiný model.");
       return;
     }
     const sameRepair =
@@ -1361,6 +1363,7 @@ function Desk({
           messages: outgoing,
           outputLimit: maxOutput,
           stage,
+          continuing: stage === "files" && !!prefix,
         },
         controller.signal,
       );

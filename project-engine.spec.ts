@@ -30,7 +30,7 @@ const fixture = {
     'document.querySelector("#plus").onclick = () => document.querySelector("#total").textContent = "10";',
   "style.css": "output {color: navy}",
   "index.html":
-    '<link rel="stylesheet" href="style.css"><button id="plus">Přidat</button><output id="total">0</output><script src="app.js"></script>',
+    '<head><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head><body><button id="plus">Přidat</button><output id="total">0</output></body>',
 };
 function sse(text: string, finish = "stop") {
   return {
@@ -70,6 +70,18 @@ test("stages survive a partial stream and reload; completed files are not regene
           JSON.stringify({
             name: "Project Studio",
             summary: "Rozpočet s tlačítkem a výsledkem.",
+            checks: [
+              {
+                name: "Kliknutím se přičte deset",
+                selector: "#total",
+                expected: "10",
+                click: "#plus",
+                fill: "",
+                value: "",
+                visible: false,
+                restart: false,
+              },
+            ],
             files: [
               {
                 path: "index.html",
@@ -124,6 +136,19 @@ test("stages survive a partial stream and reload; completed files are not regene
   await click(page, "Zkontrolovat změnu");
   const dialog = page.getByRole("dialog", { name: "Návrh změny" });
   await expect(dialog).toContainText("app.js");
+  await expect(dialog).toContainText("style.css");
+  await click(page, "Ověřit návrh v náhledu");
+  await click(page, "Testy aplikace · 1");
+  await click(page, "Spustit sadu testů");
+  await expect(
+    dialog.getByText(/Prošlo · Kliknutím se přičte deset/),
+  ).toBeVisible();
+  await click(page, "Odmítnout");
+  await page
+    .getByRole("button", { name: /Agent Studio/ })
+    .first()
+    .click();
+  await click(page, "Pokračovat v úkolu");
   await expect(dialog).toContainText("style.css");
   await click(page, "Přijmout");
   await click(page, "Náhled");

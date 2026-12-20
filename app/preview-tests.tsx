@@ -149,7 +149,7 @@ export function PreviewTests({
 
   const running = !!frameSource;
   return (
-    <details className="issues">
+    <details className="functionalChecks">
       <summary>Testy aplikace · {tests.length}</summary>
       <p>
         Kontroly běží od začátku v izolované kopii náhledu s prázdnými daty. Po

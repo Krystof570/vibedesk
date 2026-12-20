@@ -113,17 +113,6 @@ export function preview(
     Object.keys(files).find((k) => k.endsWith(".html")) ||
     "";
   const base = entry.slice(0, entry.lastIndexOf("/") + 1);
-  if (compiled) {
-    // The output belongs only to the opaque preview frame.
-    const style = compiled.css.replace(/<\/style/gi, "<\\/style");
-    const js = compiled.js.replace(/<\/script/gi, "<\\/script");
-    const template =
-      files[entry]?.replace(/<script\b[^>]*>[^]*?<\/script>/gi, "") ||
-      '<main id="root"></main>';
-    return (
-      "<style>" + style + "</style>" + template + "<script>" + js + "</script>"
-    );
-  }
   let page =
     files[entry] ||
     "<p>Náhled vyžaduje HTML. Backend a kompilace nejsou podporovány.</p>";
@@ -159,17 +148,37 @@ export function preview(
     if (path === base + "style.css") styleUsed = true;
     return styles(files[path]);
   });
+  if (!styleUsed && Object.hasOwn(files, base + "style.css"))
+    page = styles(files[base + "style.css"]) + page;
+  if (compiled) {
+    // The output belongs only to the opaque preview frame.
+    const style = compiled.css.replace(/<\/style/gi, "<\\/style");
+    const js = compiled.js.replace(/<\/script/gi, "<\\/script");
+    const template = files[entry]
+      ? page.replace(/<script\b[^>]*>[^]*?<\/script>/gi, "")
+      : '<main id="root"></main>';
+    return (
+      "<style>" + style + "</style>" + template + "<script>" + js + "</script>"
+    );
+  }
+  const deferred: string[] = [];
   page = page.replace(/<script\b[^>]*>\s*<\/script>/gi, (node) => {
     const path = asset(node, "src");
     if (!path || !path.endsWith(".js") || !Object.hasOwn(files, path))
       return node;
     if (path === base + "script.js") scriptUsed = true;
-    return script(path);
+    const source = script(path);
+    if (!/\sdefer(?:[\s=>]|$)/i.test(node)) return source;
+    deferred.push(source);
+    return "";
   });
-  if (!styleUsed && Object.hasOwn(files, base + "style.css"))
-    page = styles(files[base + "style.css"]) + page;
   if (!scriptUsed && Object.hasOwn(files, base + "script.js"))
-    page += script(base + "script.js");
+    deferred.push(script(base + "script.js"));
+  if (deferred.length) {
+    const close = /<\/body\s*>/i.exec(page);
+    const at = close?.index ?? page.length;
+    page = page.slice(0, at) + deferred.join("\n") + page.slice(at);
+  }
   return page;
 }
 

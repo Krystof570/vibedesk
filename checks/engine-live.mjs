@@ -1,0 +1,428 @@
+import { chromium, expect } from "@playwright/test";
+import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { unzipSync, strFromU8 } from "fflate";
+import assert from "node:assert/strict";
+
+const site = new URL(process.env.ENGINE_SITE || "http://127.0.0.1:3068").origin;
+if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(site))
+  throw Error("Benchmark vyžaduje místní server.");
+const scenarios = {
+  A: {
+    model: "nvidia/nemotron-3.5-super-vl:free",
+    prompt:
+      "Vytvoř komplexní českou aplikaci Project Studio, nejméně šest souborů. Dashboard, více projektů, Kanban se stavy, úkoly s prioritou a termínem, vyhledávání a filtrování, statistiky, editace a mazání, responzivita, přepínač motivu, lokální ukládání. Při prvním otevření použij jeden fiktivní projekt bez úkolů. Pro opakovatelný test použij ID title (vstup názvu úkolu), add (tlačítko k přidání) a tasks (viditelný seznam/kanban). Aplikace se spustí z index.html. Rozumně krátké funkce.",
+  },
+  B: {
+    model: "z-ai/glm-5.3:free",
+    prompt:
+      "Vytvoř komplexní českou aplikaci Business Workspace nejméně ze čtyř souborů. Evidence fiktivních zákazníků, zakázky, stav a změny stavu, součet ceny, statistiky, filtr a funkční export CSV. Lokální ukládání. Na začátku jeden fiktivní zákazník, žádné zakázky. Pro test musí být ID title (název), qty (počet, výchozí 2), price (jednotková cena, výchozí 50), add (přidá zakázku), orders (viditelný seznam), total (obsahuje celkovou cenu) a export (export CSV). Při plánování použij čtyři soubory: styles.css a orders.js bez závislostí, app.js používá orders.js a index.html načítá styles.css, orders.js a app.js v tomto pořadí.",
+  },
+  C: {
+    model: "nvidia/nemotron-3.5-super-vl:free",
+    prompt:
+      "Vytvoř fiktivní českou technickou dokumentaci Project Studio jako dokument Markdown prostřednictvím jedné operace create. Nejméně šest pojmenovaných kapitol, přehled architektury, bezpečnost, testování, Windows, zálohování, dvě Markdown tabulky, nejméně 75 neprázdných řádků. Vlož právě jednou samostatnou testovací větu: Limit záloh je 7 dní. Vrať čistý JSON.",
+  },
+};
+
+const select = process.argv.slice(2);
+if (select.length !== 1 || !Object.hasOwn(scenarios, select[0]))
+  throw Error("Zvol A, B nebo C.");
+const id = select[0],
+  scenario = scenarios[id];
+const model = process.env.ENGINE_MODEL || scenario.model;
+const login = await fetch(site + "/api", {
+  method: "POST",
+  headers: { Origin: site, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    action: "login",
+    password: process.env.DESK_PASSWORD,
+  }),
+});
+assert.equal(login.status, 200);
+const session = login.headers.get("set-cookie").split(";")[0].split("=")[1];
+const browser = await chromium.launch({ executablePath: "/usr/bin/chromium" });
+const context = await browser.newContext();
+await context.addCookies([
+  {
+    name: "desk",
+    value: session,
+    url: site,
+    httpOnly: true,
+    sameSite: "Strict",
+  },
+]);
+const page = await context.newPage();
+page.setDefaultTimeout(18000);
+const attempts = [];
+let passed = 0,
+  failed = 0,
+  files = 0,
+  lines = 0;
+const started = Date.now();
+page.on("request", (req) => {
+  if (!req.url().endsWith("/api") || req.method() !== "POST") return;
+  const data = req.postDataJSON();
+  if (data.action !== "chat") return;
+  assert.equal(data.paid, false);
+  attempts.push({
+    request: req,
+    time: Date.now(),
+    stage: data.stage,
+    model: data.model,
+  });
+});
+page.on("requestfinished", async (req) => {
+  const entry = attempts.find((e) => e.request === req);
+  if (!entry) return;
+  try {
+    const response = await req.response();
+    entry.status = response.status();
+    entry.ms = Date.now() - entry.time;
+    const text = await response.text();
+    const packets = text
+      .split("\n")
+      .filter((line) => line.startsWith("data: {"))
+      .map((line) => JSON.parse(line.slice(6)));
+    const usage = packets.findLast((event) => event.usage)?.usage;
+    entry.input = usage?.prompt_tokens;
+    entry.output = usage?.completion_tokens;
+    entry.reasoning = usage?.completion_tokens_details?.reasoning_tokens;
+    entry.cost = usage?.cost;
+    entry.finish = packets
+      .flatMap((e) => e.choices ?? [])
+      .findLast((c) => c.finish_reason)?.finish_reason;
+    entry.upstreamError = packets.find((event) => event.error)?.error?.status;
+    entry.reportedModel = packets.findLast((e) => e.model)?.model;
+    console.log(
+      JSON.stringify({
+        id,
+        stage: entry.stage || "edit",
+        model: entry.reportedModel || entry.model,
+        ...Object.fromEntries(
+          [
+            "status",
+            "ms",
+            "input",
+            "output",
+            "reasoning",
+            "cost",
+            "finish",
+            "upstreamError",
+          ].map((key) => [key, entry[key]]),
+        ),
+      }),
+    );
+  } catch {
+    console.log(JSON.stringify({ id, transfer: "interrupted" }));
+  }
+});
+const click = (p, label) =>
+  p.getByText(label, { exact: true }).filter({ visible: true }).first().click();
+const approval = async (label, action) => {
+  const dialog = page.getByRole("dialog", { name: label, exact: true });
+  await page.addLocatorHandler(dialog, async () => {
+    await dialog.getByRole("button", { name: action, exact: true }).click();
+  });
+};
+const send = async (text) => {
+  await page.locator(".box textarea").fill(text);
+  await page.getByTitle("Odeslat", { exact: true }).click();
+};
+const proposal = async () => {
+  const ready = page.getByText("Zkontrolovat změnu", { exact: true });
+  const blocker = page
+    .locator(".assistant .result strong")
+    .filter({ hasText: /^Nedokončená odpověď$/ });
+  for (;;) {
+    await ready.or(blocker).last().waitFor({ timeout: 620000 });
+    if (await ready.count()) break;
+    await new Promise((resolve) => setTimeout(resolve, 1250));
+    if (await ready.count()) break;
+    if (await blocker.count()) {
+      const row = page.locator(".assistant").last();
+      const reason = await row
+        .locator(".result [role=alert]")
+        .first()
+        .textContent({ timeout: 500 })
+        .catch(() => null);
+      throw Error(
+        reason ||
+          (await row.innerText())
+            .split("\n")
+            .filter((line) =>
+              /chyba|HTTP|limit|návrh|výstup|kontrol|výhradně|plán|vytvoř|nedoraz|přerušen/i.test(
+                line,
+              ),
+            )
+            .join(" ")
+            .slice(0, 400),
+      );
+    }
+  }
+  await click(page, "Zkontrolovat změnu");
+  await click(page, "Přijmout");
+};
+async function check(name, run) {
+  try {
+    await run();
+    passed++;
+    console.log(JSON.stringify({ id, test: name, ok: true }));
+  } catch (error) {
+    failed++;
+    console.log(
+      JSON.stringify({
+        id,
+        test: name,
+        ok: false,
+        error: String(error.message).split("\n")[0].slice(0, 210),
+      }),
+    );
+  }
+}
+
+try {
+  await approval("Odeslat zadání k AI", "Odeslat k AI");
+  await approval("Spustit automatické kroky", "Spustit");
+  await approval("Obnovit zálohu", "Obnovit");
+  await page.goto(site);
+  await page.locator(".model").click();
+  await page.getByPlaceholder("Hledat model").fill(model);
+  await page.getByRole("dialog").locator(".row button.grow").first().click();
+  if (id !== "C") {
+    await page
+      .getByRole("button", { name: /Agent Studio/ })
+      .first()
+      .click();
+    await click(page, "Pravidla běhu");
+    await page.getByLabel("Automaticky pokračovat").check();
+    await page.getByLabel("Rozpočet tokenů (odhad)").fill("95000");
+    await page.getByLabel("Nejvýše požadavků").fill("12");
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Pracovní režim").selectOption("AGENT");
+  }
+  await send(scenario.prompt);
+  await proposal();
+  const generationMs = Date.now() - started;
+  console.log(JSON.stringify({ id, generationMs }));
+  if (id !== "C") {
+    const zip = page.waitForEvent("download");
+    await click(page, "ZIP");
+    const bytes = await readFile(await (await zip).path());
+    if (process.env.ENGINE_ZIP)
+      await writeFile(process.env.ENGINE_ZIP, bytes, { mode: 0o600 });
+    const exported = unzipSync(new Uint8Array(bytes));
+    const sources = Object.entries(exported).filter(([path]) =>
+      /\.(?:html|css|js|md|txt)$/.test(path),
+    );
+    files = sources.length;
+    lines = sources.reduce(
+      (sum, [, data]) => sum + strFromU8(data).split("\n").length,
+      0,
+    );
+    await click(page, "Náhled");
+    const frame = page.frameLocator('iframe[title="Živý náhled"]');
+    await check("souborový projekt", () =>
+      assert(files >= (id === "A" ? 6 : 4)),
+    );
+    await check("vytvoření testovací položky", async () => {
+      await page
+        .getByRole("checkbox", { name: "Ukládat data náhledu" })
+        .check();
+      await frame.locator("#title").fill("Fiktivní ověřovací položka");
+      if (id === "B") {
+        await frame.locator("#qty").fill("2");
+        await frame.locator("#price").fill("50");
+        const customer = frame.locator("select[required]").first();
+        if ((await customer.count()) && !(await customer.inputValue())) {
+          const options = await customer
+            .locator("option")
+            .evaluateAll((choices) =>
+              choices.map((choice) => choice.value).filter(Boolean),
+            );
+          if (options[0]) await customer.selectOption(options[0]);
+        }
+      }
+      await frame.locator("#add").click();
+      await expect(
+        frame.locator(id === "A" ? "#tasks" : "#orders"),
+      ).toContainText("Fiktivní ověřovací položka");
+    });
+    await check("obnovení dat", async () => {
+      await click(page, "Restart");
+      await expect(
+        frame.locator(id === "A" ? "#tasks" : "#orders"),
+      ).toContainText("Fiktivní ověřovací položka");
+    });
+    if (id === "B") {
+      await check("součet", () =>
+        expect(frame.locator("#total")).toContainText("100"),
+      );
+      await check("obsah exportovaného CSV", async () => {
+        await frame.locator("#export").click();
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          click(page, "Stáhnout CSV z náhledu"),
+        ]);
+        const csv = await readFile(await download.path(), "utf8");
+        assert(csv.includes("Fiktivní ověřovací položka"));
+      });
+    }
+  } else {
+    const original = await page.locator(".paper").first().inputValue();
+    files = 1;
+    lines = original.split("\n").length;
+    await check("struktura a tabulky", () => {
+      assert(original.split("\n").filter((line) => line.trim()).length >= 75);
+      assert((original.match(/^#+ /gm) || []).length >= 6);
+      assert((original.match(/^\|.*---/gm) || []).length >= 2);
+    });
+    await check("cílená úprava", async () => {
+      await click(page, "Do kontextu");
+      await click(page, "Zpět do chatu");
+      await send(
+        "Změň text „Limit záloh je 7 dní.“ na „Limit záloh je 14 dní.“.",
+      );
+      await proposal();
+      assert.equal(
+        await page.locator(".paper").first().inputValue(),
+        original.replace("Limit záloh je 7 dní.", "Limit záloh je 14 dní."),
+      );
+    });
+    await check("obsah DOCX", async () => {
+      const file = page.waitForEvent("download");
+      await click(page, "DOCX");
+      const content = unzipSync(
+        new Uint8Array(await readFile(await (await file).path())),
+      );
+      assert(
+        strFromU8(content["word/document.xml"]).includes(
+          "Limit záloh je 14 dní.",
+        ),
+      );
+    });
+    await check("záloha a obnova v novém prohlížečovém kontextu", async () => {
+      await click(page, "Nastavení");
+      const file = page.waitForEvent("download");
+      await click(page, "Stáhnout zálohu");
+      const bytes = await readFile(await (await file).path());
+      const clean = await browser.newContext();
+      await clean.addCookies([
+        {
+          name: "desk",
+          value: session,
+          url: site,
+          httpOnly: true,
+          sameSite: "Strict",
+        },
+      ]);
+      const restore = await clean.newPage();
+      await restore.goto(site);
+      await click(restore, "Nastavení");
+      await restore.locator('input[type="file"]').setInputFiles({
+        name: "VibeDesk.json",
+        mimeType: "application/json",
+        buffer: bytes,
+      });
+      const dialog = restore.getByRole("dialog", { name: "Obnovit zálohu" });
+      await dialog
+        .getByRole("button", { name: "Obnovit", exact: true })
+        .click();
+      await expect(restore.locator(".paper").first()).toHaveValue(
+        /Limit záloh je 14 dní/,
+      );
+      await clean.close();
+    });
+  }
+} catch (error) {
+  console.log(
+    JSON.stringify({ id, error: String(error.message).slice(0, 450) }),
+  );
+  process.exitCode = 1;
+} finally {
+  await page
+    .locator("footer")
+    .filter({ hasText: "Uloženo lokálně" })
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
+  const summary = await page
+    .evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const req = indexedDB.open("VibeDesk");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const read = db
+              .transaction("desk", "readonly")
+              .objectStore("desk")
+              .get(1);
+            read.onsuccess = () => {
+              const root = read.result?.data;
+              const project = root?.projects.find(
+                ({ id }) => id === root.current,
+              );
+              const plan = project?.studio.tasks.at(-1)?.plan;
+              resolve({
+                usage: project?.studio.usage ?? [],
+                staged: plan ? Object.keys(plan.filesReady) : [],
+                planned: plan?.files.length ?? 0,
+              });
+              db.close();
+            };
+            read.onerror = () => reject(read.error);
+          };
+        }),
+    )
+    .catch(() => ({ usage: [], staged: [], planned: 0 }));
+  const usage = summary.usage;
+  const sum = (key) =>
+    usage.length && usage.every((entry) => entry[key] != null)
+      ? usage.reduce((n, entry) => n + entry[key], 0)
+      : null;
+  console.log(
+    JSON.stringify({
+      id,
+      totalMs: Date.now() - started,
+      files,
+      lines,
+      requests: attempts.length,
+      input: sum("input"),
+      output: sum("output"),
+      reasoning: sum("reasoning"),
+      cost: sum("cost"),
+      passed,
+      failed,
+      staged: summary.staged,
+      planned: summary.planned,
+      usage: usage.map(
+        ({
+          model,
+          actualModel,
+          stage,
+          outcome,
+          ms,
+          input,
+          output,
+          reasoning,
+          finish,
+          cost,
+          http,
+        }) => ({
+          model,
+          actualModel,
+          stage,
+          outcome,
+          ms,
+          input,
+          output,
+          reasoning,
+          finish,
+          cost,
+          http,
+        }),
+      ),
+    }),
+  );
+  await browser.close();
+}

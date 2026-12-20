@@ -1259,7 +1259,8 @@ aside > button {
     display: none;
   }
 }
-.issues {
+.issues,
+.functionalChecks {
   border-left: 3px solid var(--violet);
   padding: 10px;
   background: var(--bg);
@@ -1268,7 +1269,8 @@ aside > button {
   overflow: auto;
   flex-shrink: 0;
 }
-.issues button {
+.issues button,
+.functionalChecks button {
   display: inline-flex;
   color: var(--violet);
 }

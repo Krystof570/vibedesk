@@ -23,27 +23,40 @@ const manifest = z.object({
 const optionalChecks = z.array(previewCheck).max(6);
 type Manifest = z.infer<typeof manifest>;
 
-function order(plan: Manifest) {
+function order(plan: Manifest): { sorted: Manifest["files"]; issue?: string } {
   const remaining = new Map(plan.files.map((file) => [file.path, file]));
   if (
     new Set(plan.files.map(({ path }) => path.toLowerCase())).size !==
-      plan.files.length ||
-    !remaining.has("index.html") ||
-    plan.files.some(({ needs }) =>
-      needs.some((dependency) => !remaining.has(dependency)),
-    )
+    plan.files.length
   )
-    return [];
+    return { sorted: [], issue: "Plán obsahuje duplicitní cesty." };
+  if (!remaining.has("index.html"))
+    return { sorted: [], issue: "V plánu chybí vstupní soubor index.html." };
+  for (const { path, needs } of plan.files) {
+    const missing = needs.find((dependency) => !remaining.has(dependency));
+    if (missing)
+      return {
+        sorted: [],
+        issue: "Chybějící závislost: " + path + " používá " + missing + ".",
+      };
+  }
   const sorted: Manifest["files"] = [];
   while (remaining.size) {
     const next = [...remaining.values()].find(({ needs }) =>
       needs.every((dependency) => !remaining.has(dependency)),
     );
-    if (!next) return [];
+    if (!next)
+      return {
+        sorted: [],
+        issue:
+          "Plán obsahuje cyklus nebo závisí na cyklu v těchto cestách: " +
+          [...remaining.keys()].slice(0, 8).join(", ") +
+          ".",
+      };
     sorted.push(next);
     remaining.delete(next.path);
   }
-  return sorted;
+  return { sorted };
 }
 
 export const projectPlan = manifest
@@ -53,7 +66,7 @@ export const projectPlan = manifest
     filesReady: z.record(path, z.string().min(1).max(100000)),
   })
   .refine((plan) => {
-    const sorted = order(plan);
+    const { sorted } = order(plan);
     const paths = plan.batches.flat();
     const ready = Object.keys(plan.filesReady);
     const boundary =
@@ -75,9 +88,7 @@ export function largeProject(text: string) {
   return (
     /vytvoř|postav|vybuduj|create|build/i.test(text) &&
     /aplikac|dashboard|kanban|správc|workspace|app\b/i.test(text) &&
-    (/komplex|vícesoubor|více soubor|rozsáhl|[4-9] soubor|\d{2} soubor/i.test(
-      text,
-    ) ||
+    (/komplex|rozsáhl|[4-9] soubor|\d{2} soubor/i.test(text) ||
       (text.length >= 180 && /dashboard|kanban|statistik|zakázk/i.test(text)))
   );
 }
@@ -90,14 +101,11 @@ export function readProjectPlan(text: string, steps: number): ProjectPlan {
     const payload = JSON.parse(source);
     const plan = manifest.parse(payload);
     const checks = optionalChecks.safeParse(payload.checks);
-    const sorted = order(plan);
+    const { sorted, issue } = order(plan);
+    if (issue) throw Error(issue);
     const batches: string[][] = [];
     for (let index = 0; index < sorted.length; index += 2)
       batches.push(sorted.slice(index, index + 2).map((file) => file.path));
-    if (!batches.length)
-      throw Error(
-        "Plán má duplicitní soubor, chybějící závislost nebo cyklus.",
-      );
     if (batches.length > steps)
       throw Error("Plán překračuje limit kroků v Agent Studio.");
     return projectPlan.parse({
@@ -115,7 +123,11 @@ export function readProjectPlan(text: string, steps: number): ProjectPlan {
   }
 }
 
-export function stageRequest(plan: ProjectPlan, step: number) {
+export function stageRequest(
+  plan: ProjectPlan,
+  step: number,
+  requirement: string,
+) {
   const paths = plan.batches[step];
   const files = plan.files.filter(({ path }) => paths.includes(path));
   const dependencies = [...new Set(files.flatMap(({ needs }) => needs))].filter(
@@ -136,6 +148,8 @@ export function stageRequest(plan: ProjectPlan, step: number) {
     ". " +
     "Technický souhrn projektu: " +
     plan.summary +
+    "\nPůvodní funkční požadavky (zachovej přesná rozhraní ve své dávce): " +
+    requirement.slice(0, 2400) +
     "\nSoubory tohoto kroku a jejich rozhraní: " +
     JSON.stringify(files) +
     "\nMapa projektu (data): " +
