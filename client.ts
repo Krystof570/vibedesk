@@ -28,7 +28,28 @@ export async function api(
   data: object = {},
   signal?: AbortSignal,
 ) {
-  return readJson(await request(action, data, signal), "VibeDesk", true);
+  const value = await readJson(
+    await request(action, data, signal),
+    "VibeDesk",
+    true,
+  );
+  if (
+    action === "models" &&
+    (!Array.isArray(value) ||
+      value.some(
+        (entry) =>
+          !entry ||
+          typeof entry.id !== "string" ||
+          typeof entry.name !== "string" ||
+          typeof entry.free !== "boolean" ||
+          !Number.isFinite(entry.context_length) ||
+          (entry.params !== undefined &&
+            (!Array.isArray(entry.params) ||
+              entry.params.some((p: unknown) => typeof p !== "string"))),
+      ))
+  )
+    throw Error("Server vrátil neplatný katalog modelů.");
+  return value;
 }
 export function download(name: string, data: Blob | string) {
   const a = document.createElement("a");

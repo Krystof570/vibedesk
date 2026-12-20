@@ -1360,3 +1360,38 @@ test("agent edit steps request JSON when the free model advertises response form
   await result.text();
   expect(requests).toBe(1);
 });
+
+test("OpenRouter daily free quota keeps only the valid reset and a safe message in HTTP and SSE", async () => {
+  const now = 1800000000000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { providerFailure, streamProviderFailure } =
+    await import("./app/api/provider-failure");
+  const incoming = {
+    code: 429,
+    message:
+      "Rate limit exceeded: free-models-per-day. Private upstream detail.",
+    metadata: { headers: { "X-RateLimit-Reset": String(now + 3_600_000) } },
+  };
+  const makeResponse = () =>
+    Response.json({ error: incoming }, { status: 429 });
+  const result = await providerFailure(makeResponse(), "OpenRouter");
+  expect(result.message).toContain("Denní kvóta bezplatných modelů");
+  expect(result.message).not.toContain("Private upstream detail");
+  expect(result.retryAfter).toBe(3_600_000);
+  expect(
+    streamProviderFailure(makeResponse(), incoming, "OpenRouter"),
+  ).toMatchObject({
+    status: 429,
+    retryAfter: "3600",
+  });
+  const other = await providerFailure(makeResponse(), "Groq");
+  expect(other.message).not.toContain("Denní kvóta");
+  expect(other.retryAfter).toBe(0);
+  const invalid = {
+    ...incoming,
+    metadata: { headers: { "X-RateLimit-Reset": String(now + 200_000_000) } },
+  };
+  expect(
+    streamProviderFailure(makeResponse(), invalid, "OpenRouter").retryAfter,
+  ).toBeUndefined();
+});

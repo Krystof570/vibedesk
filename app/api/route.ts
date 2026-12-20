@@ -368,7 +368,7 @@ export async function POST(req: NextRequest) {
         }),
       ]).finally(() => clearTimeout(timer));
       if (early && !early.ok) return early;
-      return relay(pending, controller, signal, seconds);
+      return relay(pending, controller, signal, seconds, service.name);
     }
     if (!auth) return fail("Přihlas se do VibeDesku.", 401);
     if (b.action === "providerTest") {

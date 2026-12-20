@@ -6,6 +6,7 @@ export function relay(
   controller: AbortController,
   signal: AbortSignal,
   seconds = 270,
+  provider = "",
 ) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -51,7 +52,9 @@ export function relay(
         if (remaining) send({ remaining });
         for await (const event of events(response.body)) {
           if (event.error) {
-            send({ error: streamProviderFailure(response, event.error) });
+            send({
+              error: streamProviderFailure(response, event.error, provider),
+            });
             return;
           }
           const choice = event.choices?.[0];

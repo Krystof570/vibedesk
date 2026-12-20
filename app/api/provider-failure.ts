@@ -12,6 +12,7 @@ type ProviderError = {
   code?: unknown;
   status?: unknown;
   type?: unknown;
+  message?: unknown;
   retryAfter?: unknown;
   retry_after?: unknown;
   metadata?: { raw?: unknown; headers?: unknown; retry_after?: unknown };
@@ -25,6 +26,40 @@ export function providerStatus(status: number, error?: ProviderError) {
     (/"DEGRADED"/i.test(detail) && /function cannot be invoked/i.test(detail))
     ? 503
     : status;
+}
+
+const freeDailyQuota =
+  "Denní kvóta bezplatných modelů OpenRouteru je vyčerpaná. Pokračuj po jejím obnovení.";
+
+function isFreeDailyQuota(
+  status: number,
+  provider: string,
+  error?: ProviderError,
+) {
+  return (
+    status === 429 &&
+    provider === "OpenRouter" &&
+    typeof error?.message === "string" &&
+    /^Rate limit exceeded:\s*free-models-per-day\b/i.test(error.message)
+  );
+}
+
+function quotaResetDelay(headers: Headers, error?: ProviderError) {
+  const values = error?.metadata?.headers;
+  const embedded =
+    values && typeof values === "object"
+      ? Object.entries(values).find(
+          ([name]) => name.toLowerCase() === "x-ratelimit-reset",
+        )?.[1]
+      : undefined;
+  for (const value of [headers.get("x-ratelimit-reset"), embedded]) {
+    const raw = typeof value === "number" ? String(value) : value;
+    if (typeof raw !== "string" || !/^\d{10}(?:\d{3})?$/.test(raw)) continue;
+    const time = Number(raw) * (raw.length === 10 ? 1000 : 1);
+    const remaining = time - Date.now();
+    if (remaining > 0 && remaining <= 86400000) return remaining;
+  }
+  return 0;
 }
 
 function providerRetryDelay(headers: Headers, error?: ProviderError) {
@@ -55,6 +90,7 @@ function providerRetryDelay(headers: Headers, error?: ProviderError) {
 export function streamProviderFailure(
   response: Response,
   error: ProviderError,
+  provider = "",
 ) {
   const code = [error.code, error.status]
     .map((value) =>
@@ -67,12 +103,17 @@ export function streamProviderFailure(
     (value) => value === "rate_limit_exceeded" || value === "rate_limit_error",
   );
   const status = providerStatus(code ?? (limited ? 429 : 502), error);
-  const wait = providerRetryDelay(response.headers, error);
+  const daily = isFreeDailyQuota(status, provider, error);
+  const wait = Math.max(
+    providerRetryDelay(response.headers, error),
+    daily ? quotaResetDelay(response.headers, error) : 0,
+  );
   return {
     status,
     ...(wait ? { retryAfter: String(Math.ceil(wait / 1000)) } : {}),
-    message:
-      status === 503
+    message: daily
+      ? freeDailyQuota
+      : status === 503
         ? unavailableModel
         : status === 429
           ? "Poskytovatel omezil počet požadavků (429). Pokračuj později."
@@ -100,23 +141,28 @@ export async function providerFailure(response: Response, provider: string) {
     void response.body?.cancel().catch(() => {});
   }
 
-  const reason =
-    (
-      {
-        400: "Model odmítl požadavek. Zkus menší kontext nebo jiný model.",
-        401: "Poskytovatel odmítl API klíč.",
-        402: "Účet nebo model nemá potřebný kredit.",
-        403: "Poskytovatel zamítl přístup k modelu.",
-        404: "Model už není dostupný na této trase.",
-        429: "Poskytovatel omezil počet požadavků.",
-        503: unavailableModel,
-        504: "Poskytovatel neodpověděl včas.",
-      } as Record<number, string>
-    )[status] || "Požadavek u poskytovatele selhal.";
+  const daily = isFreeDailyQuota(status, provider, upstreamError);
+  const reason = daily
+    ? freeDailyQuota
+    : (
+        {
+          400: "Model odmítl požadavek. Zkus menší kontext nebo jiný model.",
+          401: "Poskytovatel odmítl API klíč.",
+          402: "Účet nebo model nemá potřebný kredit.",
+          403: "Poskytovatel zamítl přístup k modelu.",
+          404: "Model už není dostupný na této trase.",
+          429: "Poskytovatel omezil počet požadavků.",
+          503: unavailableModel,
+          504: "Poskytovatel neodpověděl včas.",
+        } as Record<number, string>
+      )[status] || "Požadavek u poskytovatele selhal.";
 
   return new ResponseError(
     provider + " " + status + " • " + reason,
     status,
-    providerRetryDelay(response.headers, upstreamError),
+    Math.max(
+      providerRetryDelay(response.headers, upstreamError),
+      daily ? quotaResetDelay(response.headers, upstreamError) : 0,
+    ),
   );
 }
