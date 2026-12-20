@@ -86,19 +86,135 @@ export function MD({ text }: { text: string }) {
     </div>
   );
 }
-export function Diff({ before, after }: { before: string; after: string }) {
+// Live overview of a running generation. Everything shown comes from real
+// state (the phase itself is already in the message card): the time since the request started, the selected
+// model and the @@FILE blocks already present in the stream.
+export function Activity({
+  since,
+  model,
+  stream,
+}: {
+  since: number;
+  model: string;
+  stream: string;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const files = Array.from(stream.matchAll(/^@@FILE (.+)$/gm), (m) => ({
+    path: m[1],
+    done: stream.slice(m.index).includes("\n@@END"),
+  }));
+  const seconds = since ? Math.max(0, Math.round((now - since) / 1000)) : 0;
   return (
-    <pre>
-      {diffLines(before, after, { timeout: 300 })?.map((d, i) => (
-        <span key={i} className={d.added ? "add" : d.removed ? "del" : ""}>
-          {d.value}
+    <div className="activity" aria-label="Právě probíhá">
+      <div className="top">
+        <span className="pulse" aria-hidden="true" />
+        <strong>Právě probíhá</strong>
+        <span className="meta">
+          <span>{seconds} s</span>
+          {model && <span>{model}</span>}
+          {stream && <span>{stream.length.toLocaleString("cs")} znaků</span>}
         </span>
-      )) ?? "Příliš velká změna"}
-    </pre>
+      </div>
+      {files.length > 0 && (
+        <ul>
+          {files.map((f) => (
+            <li key={f.path} className={f.done ? "done" : ""}>
+              {f.done ? "✓" : "…"} {f.path}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+// Unchanged stretches longer than this many lines (beyond the three lines of
+// context kept next to every change) are folded into a closed <details>.
+const FOLD_MIN = 5;
+export function Diff({ before, after }: { before: string; after: string }) {
+  const model = useMemo(() => {
+    const parts = diffLines(before, after, { timeout: 300 });
+    if (!parts) return undefined;
+    // Added and unchanged rows carry the new line number, removed rows the old one.
+    const rows: { kind: "add" | "del" | "ctx"; n: number; text: string }[] = [];
+    let oldLine = 1,
+      newLine = 1;
+    for (const part of parts) {
+      const lines = part.value.split("\n");
+      if (lines.at(-1) === "") lines.pop();
+      for (const text of lines) {
+        if (part.added) rows.push({ kind: "add", n: newLine++, text });
+        else if (part.removed) rows.push({ kind: "del", n: oldLine++, text });
+        else {
+          rows.push({ kind: "ctx", n: newLine++, text });
+          oldLine++;
+        }
+      }
+    }
+    return rows;
+  }, [before, after]);
+  if (!model) return <pre>Příliš velká změna</pre>;
+  const added = model.filter((r) => r.kind === "add").length,
+    removed = model.filter((r) => r.kind === "del").length;
+  const line = (r: (typeof model)[number], key: string) => (
+    <span
+      key={key}
+      className={"ln" + (r.kind === "ctx" ? "" : " " + r.kind)}
+      data-n={r.n}
+      data-m={r.kind === "add" ? "+" : r.kind === "del" ? "−" : " "}
+    >
+      {r.text + "\n"}
+    </span>
+  );
+  const nodes: React.ReactNode[] = [];
+  for (let i = 0; i < model.length;) {
+    if (model[i].kind !== "ctx") {
+      nodes.push(line(model[i], "r" + i));
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < model.length && model[j].kind === "ctx") j++;
+    const head = i === 0 ? 0 : 3,
+      tail = j === model.length ? 0 : 3,
+      hidden = j - i - head - tail;
+    if (hidden >= FOLD_MIN) {
+      for (let k = i; k < i + head; k++) nodes.push(line(model[k], "r" + k));
+      nodes.push(
+        <details className="fold" key={"f" + i}>
+          <summary>{hidden} nezměněných řádků</summary>
+          {model
+            .slice(i + head, j - tail)
+            .map((r, k) => line(r, "h" + i + "-" + k))}
+        </details>,
+      );
+      for (let k = j - tail; k < j; k++) nodes.push(line(model[k], "r" + k));
+    } else for (let k = i; k < j; k++) nodes.push(line(model[k], "r" + k));
+    i = j;
+  }
+  return (
+    <>
+      <div className="diffStat" aria-label="Souhrn změn">
+        {added || removed ? (
+          <>
+            <b className="plus">+{added}</b>
+            <b className="minus">−{removed}</b>
+            <span>řádků</span>
+          </>
+        ) : (
+          <span>Beze změn</span>
+        )}
+      </div>
+      <pre className="diff">{nodes}</pre>
+    </>
   );
 }
 export type Props = {
   a: Item;
+  dark?: boolean;
   edit: (v: Partial<Content>, bulk?: boolean) => void;
   add: (a: Item) => void;
   items: Item[];
@@ -166,6 +282,7 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
         </button>
         {!focusMode && (
           <>
+            <span className="sep" aria-hidden="true" />
             <button disabled={rich} onClick={() => slide(!slides)}>
               {slides ? "Dokument" : "Snímky"}
             </button>
@@ -233,6 +350,7 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
             )}
             {!view && !rich && !slides && (
               <>
+                <span className="sep" aria-hidden="true" />
                 <details>
                   <summary>Obsah</summary>
                   {[...s.matchAll(/^#+ .+/gm)].map((m, i) => (
@@ -272,24 +390,31 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
                 </button>
               </>
             )}
-            {!view &&
-              !rich &&
-              !slides &&
-              Object.entries({
-                H1: ["# ", ""],
-                H2: ["## ", ""],
-                B: ["**", "**"],
-                I: ["*", "*"],
-                "•": ["- ", ""],
-                Odkaz: ["[", "](https://)"],
-                Tabulka: ["\n| A | B |\n|---|---|\n| ", " |  |\n"],
-              }).map(([k, [l, r]]) => (
-                <button key={k} onClick={() => insert(l, r)}>
-                  {k}
-                </button>
-              ))}
             {!view && !rich && !slides && (
               <>
+                <span className="sep" aria-hidden="true" />
+                {Object.entries({
+                  H1: ["# ", "", "Nadpis 1. úrovně"],
+                  H2: ["## ", "", "Nadpis 2. úrovně"],
+                  B: ["**", "**", "Tučně"],
+                  I: ["*", "*", "Kurzíva"],
+                  "•": ["- ", "", "Odrážka"],
+                  Odkaz: ["[", "](https://)", "Vložit odkaz"],
+                  Tabulka: [
+                    "\n| A | B |\n|---|---|\n| ",
+                    " |  |\n",
+                    "Vložit tabulku",
+                  ],
+                }).map(([k, [l, r, hint]]) => (
+                  <button key={k} title={hint} onClick={() => insert(l, r)}>
+                    {k}
+                  </button>
+                ))}
+              </>
+            )}
+            {!view && !rich && !slides && (
+              <>
+                <span className="sep" aria-hidden="true" />
                 <button
                   onClick={() => {
                     const q = prompt("Hledat");
@@ -321,19 +446,29 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
                 </button>
               </>
             )}
+            <span className="sep" aria-hidden="true" />
             <button disabled={rich || slides} onClick={() => V(!view)}>
               {view ? "Upravit" : "Náhled"}
             </button>
+            <span className="sep" aria-hidden="true" />
             {["md", "txt", "docx"].map((e) => (
               <button
                 disabled={rich}
                 key={e}
+                title={
+                  {
+                    md: "Stáhnout jako Markdown (.md)",
+                    txt: "Stáhnout jako prostý text (.txt)",
+                    docx: "Stáhnout jako dokument Word (.docx)",
+                  }[e]
+                }
                 onClick={() => attempt(() => save(a, e))}
               >
                 {e.toUpperCase()}
               </button>
             ))}
             <button
+              title="Uložit jako PDF (tisk)"
               disabled={rich || slides}
               onClick={() => {
                 V(true);
@@ -965,7 +1100,7 @@ const emitDesk=(...a)=>parent.postMessage({log:a.map(String).join(' ').slice(0,8
   }
   return header + page;
 }
-export function Code({ a, edit, attach, inspect }: Props) {
+export function Code({ a, edit, attach, inspect, dark }: Props) {
   const [visual, picking] = useState(false),
     [picked, choose] = useState(""),
     [debug, debugSet] = useState(false);
@@ -1281,6 +1416,7 @@ export function Code({ a, edit, attach, inspect }: Props) {
             <CM
               key={file}
               value={files[file]}
+              theme={dark ? "dark" : "light"}
               extensions={[
                 file?.endsWith("html")
                   ? html()
@@ -1311,7 +1447,11 @@ export function Code({ a, edit, attach, inspect }: Props) {
       {mode !== "Kód" && (
         <>
           <div className="bar">
-            <select value={width} onChange={(e) => W(e.target.value)}>
+            <select
+              aria-label="Šířka náhledu"
+              value={width}
+              onChange={(e) => W(e.target.value)}
+            >
               <option value="100%">Počítač</option>
               <option value="768px">Tablet</option>
               <option value="375px">Mobil</option>
