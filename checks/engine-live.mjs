@@ -38,6 +38,21 @@ const scenarios = {
   },
 };
 
+const unified = process.env.ENGINE_UNIFIED === "1";
+if (unified) {
+  scenarios.A.prompt = [
+    "Vytvoř česky Firemní Studio bez knihoven a síťových požadavků. Použij přesně index.html, styles.css, main.js, store.js, customers.js, orders.js, tasks.js, kanban.js, dashboard.js, filters.js a exports.js. Každý modul musí mít konkrétní odpovědnost a skutečné využití.",
+    "index.html používá styles.css a jediný script type=module main.js. main.js až po načtení DOM zapojí moduly, načte stav, navigaci a motiv. Počet záznamů a součty jsou odvozené od stavu.",
+    "store.js exportuje getData() a saveData(data). V localStorage pod klíčem firemni-studio-v17 drž customers: {name}[], orders: {title,amount}[], tasks: {title,status}[], expenses: {title,amount}[] a theme. Začni s jedním fiktivním výdajem 75 Kč a jinak prázdnými daty.",
+    "Formulář zákazníků má #customer-name, #customer-add a výpis #customer-list. Formulář zakázek má #order-title, #order-amount a #order-add. Zakázky se zobrazují v #order-list. Vyhledávají se přes #search a filtr minimální ceny #minimum. #export stáhne aktuální zakázky jako CSV.",
+    "Formulář úkolů má #title a #add. #task-list zobrazuje názvy úkolů. První #advance posune odpovídající úkol z nových do dokončených. Kanban kontejner #done ukazuje dokončené úkoly. Po kliknutí se formulář ani výsledek neschová.",
+    "Dashboard ukazuje #income, #expenses a #net. Výnosy jsou součet zakázek. #theme je přepínač tmavého režimu; při aktivaci nastav document.documentElement.dataset.theme = 'dark' a CSS tento atribut použije.",
+    "Použij tlačítka data-section=dashboard/customers/orders/tasks, stejnojmenné sekce s unikátními ID a výchozí sekci tasks. Přepínej atribut hidden a respektuj ho v CSS. Navigace zůstane dostupná při šířce 375 px.",
+    "Funkční test č. 1 klikne na #add po naplnění #title a zkontroluje #task-list. Uživatel přepíná sekce; po restartu zůstávají záznamy i motiv.",
+    "V plánu uveď přesná rozhraní všech modulů, argumenty a vlastníky HTML ID. Při generování dodržuj názvy, exporty, rozhraní a místo vykreslení. Neopakuj už implementovaný modul a nevytvářej náhradní prvky s duplicitním ID.",
+  ].join("\n");
+}
+
 const select = process.argv.slice(2);
 if (select.length !== 1 || !Object.hasOwn(scenarios, select[0]))
   throw Error("Zvol A, B nebo C.");
@@ -267,16 +282,105 @@ try {
       }
       await frame.locator("#add").click();
       await expect(
-        frame.locator(id === "A" ? "#tasks" : "#orders"),
+        frame.locator(
+          id === "A" ? (unified ? "#task-list" : "#tasks") : "#orders",
+        ),
       ).toContainText("Fiktivní ověřovací položka");
     });
     await check("obnovení dat", async () => {
       await click(page, "Restart");
       await openTasks();
       await expect(
-        frame.locator(id === "A" ? "#tasks" : "#orders"),
+        frame.locator(
+          id === "A" ? (unified ? "#task-list" : "#tasks") : "#orders",
+        ),
       ).toContainText("Fiktivní ověřovací položka");
     });
+    if (unified && id === "A") {
+      const open = (key) =>
+        frame.locator('[data-section="' + key + '"]').click();
+      await check("Kanban přesune úkol", async () => {
+        await open("tasks");
+        await frame.locator("#advance").first().click();
+        await expect(frame.locator("#done")).toContainText(
+          "Fiktivní ověřovací položka",
+        );
+      });
+      await check("evidence zákazníků", async () => {
+        await open("customers");
+        await frame.locator("#customer-name").fill("Fiktivní zákazník");
+        await frame.locator("#customer-add").click();
+        await expect(frame.locator("#customer-list")).toContainText(
+          "Fiktivní zákazník",
+        );
+      });
+      await check("zakázky, vyhledávání a filtr", async () => {
+        await open("orders");
+        await frame.locator("#order-title").fill("Fiktivní zakázka");
+        await frame.locator("#order-amount").fill("200");
+        await frame.locator("#order-add").click();
+        await expect(frame.locator("#order-list")).toContainText(
+          "Fiktivní zakázka",
+        );
+        await frame.locator("#search").fill("neexistující");
+        await expect(frame.locator("#order-list")).not.toContainText(
+          "Fiktivní zakázka",
+        );
+        await frame.locator("#search").fill("");
+        await frame.locator("#minimum").fill("300");
+        await expect(frame.locator("#order-list")).not.toContainText(
+          "Fiktivní zakázka",
+        );
+        await frame.locator("#minimum").fill("0");
+        await expect(frame.locator("#order-list")).toContainText(
+          "Fiktivní zakázka",
+        );
+      });
+      await check("obsah exportovaného CSV", async () => {
+        await open("orders");
+        await frame.locator("#export").click();
+        const [file] = await Promise.all([
+          page.waitForEvent("download", { timeout: 5000 }),
+          click(page, "Stáhnout CSV z náhledu"),
+        ]);
+        assert.match(
+          await readFile(await file.path(), "utf8"),
+          /Fiktivní zakázka/,
+        );
+      });
+      await check(
+        "dashboard skutečně počítá příjmy, výdaje a zůstatek",
+        async () => {
+          await open("dashboard");
+          for (const [selector, value] of [
+            ["#income", "200"],
+            ["#expenses", "75"],
+            ["#net", "125"],
+          ])
+            await expect(frame.locator(selector)).toContainText(value);
+        },
+      );
+      await check(
+        "tmavý motiv přežije restart a mobil umožňuje navigaci",
+        async () => {
+          await frame.locator("#theme").click();
+          await expect(frame.locator("html")).toHaveAttribute(
+            "data-theme",
+            "dark",
+          );
+          await click(page, "Restart");
+          await expect(frame.locator("html")).toHaveAttribute(
+            "data-theme",
+            "dark",
+          );
+          await page.setViewportSize({ width: 390, height: 844 });
+          await open("customers");
+          await expect(frame.locator("#customer-list")).toContainText(
+            "Fiktivní zákazník",
+          );
+        },
+      );
+    }
     if (id === "B") {
       await check("součet", () =>
         expect(frame.locator("#total")).toContainText("100"),

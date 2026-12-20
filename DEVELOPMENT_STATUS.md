@@ -1,3 +1,7 @@
+# VibeDesk 1.7 · Unified Professional Edition
+
+Kandidát `1.7.0-rc.1` sjednocuje Claude UI s Agent Studio a editací projektů z 1.6. Revizně chráněný návrh podporuje přidání, přesun a odstranění souborů, aktualizaci statických importů a kontrolu po všech krocích. Výsledky a otevřené body jsou v [reportu 1.7](VIBEDESK_1.7_REPORT.md).
+
 # VibeDesk 1.6 · Intelligent Workspace
 
 Pracovní větev `release/v1.6-intelligent-workspace` navazuje na `aca9f76` z verze 1.5. V [reportu 1.6](VIBEDESK_1.6_REPORT.md) jsou přesné výsledky, rozdíly mezi místními a živými testy a doporučený postup.

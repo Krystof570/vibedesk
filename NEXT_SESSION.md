@@ -1,3 +1,7 @@
+# Navázání na 1.7
+
+Pokračuj z `release/v1.7-unified-professional`. Nejdřív projdi [report 1.7](VIBEDESK_1.7_REPORT.md). Ověř reset denní kvóty OpenRouteru a zopakuj živé generování s fiktivními daty ve FREE ONLY. Ve Windows 10 nebo 11 projdi existující [checklist instalace](DEPLOYMENT_GUIDE.md).
+
 # Navázání na 1.6
 
 Pokračuj z `release/v1.6-intelligent-workspace`. Projdi [report 1.6](VIBEDESK_1.6_REPORT.md). Na stejném vícesouborovém projektu opakuj ověřené funkční scénáře. U generovaných aplikací hlídej pojmenované exporty, inicializaci a vazbu HTML prvků na JavaScript. Před finálním vydáním projdi skutečnou instalaci ve Windows a GitHub zápis jen na explicitně schváleném testovacím repozitáři.

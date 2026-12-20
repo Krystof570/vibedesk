@@ -1,3 +1,7 @@
+# VibeDesk 1.7 · kontrola kandidáta
+
+Sjednocení UI, návrhy vícesouborových změn, izolované přetestování a stav ověření jsou v [reportu 1.7](VIBEDESK_1.7_REPORT.md).
+
 # VibeDesk 1.6 · kontrola kandidáta
 
 Stav větve `release/v1.6-intelligent-workspace`, živé průchody, místní benchmark indexu a výsledky regresí uvádí [report](VIBEDESK_1.6_REPORT.md).

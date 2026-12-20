@@ -1,12 +1,16 @@
-# Trvalý provoz VibeDesku 1.3
+# Trvalý provoz VibeDesku 1.7
 
 ## Windows bez hostingu
 
-1. Přihlas se na GitHubu, otevři větev `release/v1.4-professional` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj Node.js 24 LTS včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`. [Node.js](https://nodejs.org/)
+1. Přihlas se na GitHubu, otevři větev `release/v1.7-unified-professional` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj Node.js 24 LTS včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`. [Node.js](https://nodejs.org/)
 2. Dvakrát klikni na **Spustit-VibeDesk.cmd**. První spuštění potřebuje internet pro instalaci uzamčených závislostí a sestavení. Po hlášení `Ready` otevři `http://127.0.0.1:3000/`. S Windows konzolí pracuj jako běžný uživatel. Pro ukončení stiskni Ctrl+C v okně spouštěče.
 3. Dokumenty a editory fungují ihned. Pro AI otevři vytvořený `.env.local` v Poznámkovém bloku. Nastav vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků a `OPENROUTER_API_KEY`. `DESK_ORIGIN` ponech prázdný. Ulož, restartuj VibeDesk a přihlas se. FREE ONLY je výchozí. Složka zůstává připravená na další spuštění.
 4. Při obsazeném portu nejdřív zkus otevřít původní adresu, protože tam může běžet stejný VibeDesk. Jestli port používá jiný program, uvolni ho. Pokud potřebuješ jiný port, otevři Příkazový řádek ve složce VibeDesku, spusť `set VIBEDESK_PORT=3001` a pak `Spustit-VibeDesk.cmd`. Každá kombinace adresy, portu a profilu má vlastní projekty. K přechodu použij zálohu.
 5. Bez internetu pracují místní editory s již nainstalovanými závislostmi a běžícím serverem. AI, GitHub, Vercel a vyhledávání potřebují připojení. Lokální Ollama může pracovat po stažení modelu bez internetu. V Edge nebo Chrome lze podle nabídky prohlížeče otevřít instalaci stránky jako aplikace. Manifest má samostatné okno. Pro otevření stránky potřebuješ běžící VibeDesk, protože aplikace nemá offline cache.
+
+### Zástupce na ploše
+
+V Průzkumníku klikni pravým tlačítkem na `Spustit-VibeDesk.cmd`. Ve Windows 11 vyber **Zobrazit další možnosti**. Pak zvol **Odeslat → Plocha (vytvořit zástupce)**. Zástupce můžeš přejmenovat na **VibeDesk**. Po přesunu aplikace do jiné složky vytvoř zástupce znovu.
 
 ### Oprava instalace
 
