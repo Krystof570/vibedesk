@@ -149,9 +149,9 @@ export function Diff({ before, after }: { before: string; after: string }) {
           const hidden = lines.length - head - tail;
           if (kind !== "ctx" || hidden < 5)
             return (
-              <div key={i} className={kind}>
+              <span key={i} className={kind}>
                 {render(lines)}
-              </div>
+              </span>
             );
           return (
             <div key={i}>

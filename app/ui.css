@@ -531,6 +531,9 @@ aside h4 {
   overflow-wrap: anywhere;
   tab-size: 2;
 }
+.diff > span {
+  display: block;
+}
 .diff .ln {
   display: block;
   padding: 0 10px 0 6.4em;
