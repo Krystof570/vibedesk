@@ -239,6 +239,11 @@ try {
   await approval("Spustit automatické kroky", "Spustit");
   await approval("Obnovit zálohu", "Obnovit");
   await page.goto(site);
+  if (process.env.ENGINE_RESUME) {
+    await click(page, "Nastavení");
+    await page.locator('input[type="file"]').setInputFiles(process.env.ENGINE_RESUME);
+    await expect(page.getByRole("dialog", { name: "Nastavení", exact: true })).toHaveCount(0);
+  }
   if (process.env.ENGINE_PROVIDER && process.env.ENGINE_PROVIDER !== "OpenRouter") {
     await click(page, "Nástroje Pro");
     await click(page, "Poskytovatelé AI");
@@ -266,7 +271,11 @@ try {
     await page.getByLabel("Pracovní režim").selectOption("AGENT");
     if (id === "D") await page.getByLabel("Režim inteligence").selectOption("Deep Work");
   }
-  await send(scenario.prompt);
+  if (process.env.ENGINE_RESUME) {
+    await page.getByRole("button", { name: /Agent Studio/ }).first().click();
+    await click(page, "Pokračovat v úkolu");
+    await expect(page.getByRole("dialog", { name: "Spustit automatické kroky" })).toHaveCount(0);
+  } else await send(scenario.prompt);
   await proposal();
   const generationMs = Date.now() - started;
   console.log(JSON.stringify({ id, generationMs }));

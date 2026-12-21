@@ -271,6 +271,9 @@ export function contractProblems(
 ) {
   const index = buildIndex(files);
   const issues: { path: string; detail: string }[] = [];
+  const projectElements = complete
+    ? [...index.entries.values()].flatMap((entry) => entry.elements)
+    : undefined;
   for (const file of plan.files) {
     if (!file.contract) continue;
     const entry = index.entries.get(file.path);
@@ -302,9 +305,12 @@ export function contractProblems(
             ")",
         });
     }
-    for (const { id, tag } of file.contract.dom ?? []) {
+    // A JS module may declare DOM it consumes. Validate that requirement once
+    // the pages exist. An HTML file's own declared elements remain file-scoped.
+    const elements = /\.html$/i.test(file.path) ? entry.elements : projectElements;
+    for (const { id, tag } of elements ? file.contract.dom ?? [] : []) {
       if (
-        !entry.elements.some(
+        !elements!.some(
           (element) => element.id === id && (!tag || element.tag === tag),
         )
       )
@@ -314,14 +320,11 @@ export function contractProblems(
         });
     }
   }
-  if (complete && plan.navigation?.length) {
-    const elements = [...index.entries.values()].flatMap(
-      (entry) => entry.elements,
-    );
+  if (projectElements && plan.navigation?.length) {
     for (const { trigger, section } of plan.navigation) {
       if (
-        !elements.some((element) => element.id === trigger) ||
-        !elements.some((element) => element.id === section)
+        !projectElements.some((element) => element.id === trigger) ||
+        !projectElements.some((element) => element.id === section)
       )
         issues.push({
           path: "index.html",

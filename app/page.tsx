@@ -983,6 +983,34 @@ function Desk({
       execution.current?.job === job.id
         ? execution.current.limits
         : u.execution;
+    if (!automatic && job.plan && prior?.recovery?.repair && prior.text.trimEnd().endsWith("@@DONE")) {
+      const saved = (() => {
+        try {
+          const filesReady = stageFiles(prior.text, job.plan!, job.step);
+          const complete = job.step === job.plan!.batches.length - 1;
+          const op = complete ? releaseProposal({ ...job.plan!, filesReady }) : undefined;
+          if (op) propose(op, p.items);
+          return { filesReady, op };
+        } catch { return undefined; }
+      })();
+      if (saved) {
+        job.plan.filesReady = saved.filesReady;
+        prior.recovery = undefined;
+        prior.info = (prior.info || "") + " • Uložený výstup znovu ověřen místně";
+        if (saved.op) {
+          prior.op = saved.op;
+          record(job, "Čeká na potvrzení", "Znovu ověřený návrh čeká na kontrolu");
+          I(c.messages.indexOf(prior));
+          show("Návrh změny");
+        } else {
+          const run = execution.current?.job === job.id ? execution.current : undefined;
+          advanceJob(job, "Uložená dávka znovu ověřena bez požadavku AI", !!run);
+          if (run) run.pending = job.status === "Čeká";
+        }
+        commit();
+        return;
+      }
+    }
     if (job.edit) {
       const change = localFileChange(job.edit, job.step);
       if (change) {

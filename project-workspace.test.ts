@@ -20,7 +20,7 @@ import {
   readEditPlan,
   stageEdit,
 } from "./project-edit";
-import { readProjectPlan, stageRequest } from "./project-plan";
+import { contractProblems, readProjectPlan, stageRequest } from "./project-plan";
 import { contextualChange, focusedContext } from "./agent";
 
 test("short Czech follow-ups focus an English-named pricing page with bounded context", () => {
@@ -50,6 +50,20 @@ test("HTML navigation loops do not become build cycles and real modules keep exp
   expect(plan.files.find((file) => file.path === "kontakt.html")?.needs).toEqual(["form.js"]);
   expect(stageRequest(plan, 0, [])).toContain("deklaruj exportované funkce pomocí export");
   expect(stageRequest(plan, 0, [])).toContain("script type=module");
+});
+
+test("a DOM consumer in JavaScript is checked against the completed pages", () => {
+  const plan = readProjectPlan(JSON.stringify({ name: "Web", summary: "Formulář",
+    files: [
+      { path: "scripts.js", purpose: "Validace formuláře", needs: [], contract: { dom: [{ id: "contact", tag: "form" }] } },
+      { path: "index.html", purpose: "Kontakt", needs: ["scripts.js"] },
+    ],
+  }), 4);
+  const files = { "scripts.js": 'document.getElementById("contact");' };
+  expect(contractProblems(plan, files, false)).toEqual([]);
+  expect(contractProblems(plan, { ...files, "index.html": '<form id="contact"></form>' }, true)).toEqual([]);
+  expect(contractProblems(plan, { ...files, "index.html": '<main>Bez formuláře</main>' }, true))
+    .toContainEqual({ path: "scripts.js", detail: "Chybí smluvený prvek #contact (form)" });
 });
 
 test("indexes symbols, imports, references and 10,000+ lines, reparsing a single modified file", () => {
