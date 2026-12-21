@@ -1221,13 +1221,15 @@ function Desk({
             Math.min(2400, Math.floor(u.historyBudget / 4)),
           )
         : [];
+    const newPage = !largeProject(text) &&
+      /^(?:prosím\s+)?(?:přidej|vytvoř|doplň)\s[\s\S]{0,180}(?:samostatn[oué]+\s+stránk|nov[ouéý]+\s+(?:stránk|soubor))/iu.test(text.trim());
     const editing =
       !job &&
       !recover &&
       !draftRepair &&
       !image &&
       ["EDIT", "DEBUG", "AGENT"].includes(mode) &&
-      contextualChange(text);
+      (contextualChange(text) || newPage);
     const target =
       editing && !context.length && !linked.length
         ? conversationTarget(p.items, p.panel, c.messages, text)
@@ -1278,9 +1280,7 @@ function Desk({
           targets.join(" ")
         : "";
     const instructions = [
-      targetedEdit
-        ? "Proveď pouze vyžádanou cílenou změnu. Vrať jednu samostatnou místní operaci jako JSON. Pro náhradu úryvků použij replace nebo replaceBatch. Pokud změnu z podkladů nelze připravit, polož jednu krátkou upřesňující otázku."
-        : profile === "Instant" ? "" : intelligenceGuidance[profile],
+      targetedEdit || profile === "Instant" ? "" : intelligenceGuidance[profile],
       visualCheck ? visualReviewInstruction : "",
       image && paired
         ? "Porovnání přiložených screenshotů. První je vlevo, druhý vpravo. Uváděj pouze vizuálně doložitelné rozdíly."
@@ -1302,6 +1302,9 @@ function Desk({
         : "",
       draftRepair ? undefined : assistant?.instructions,
       ...selected,
+      targetedEdit
+        ? "Proveď pouze vyžádanou cílenou změnu. Vrať jednu samostatnou místní operaci jako JSON. Pro náhradu úryvků použij replace nebo replaceBatch. Pokud změnu z podkladů nelze připravit, polož jednu krátkou upřesňující otázku."
+        : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -1441,7 +1444,6 @@ function Desk({
       largeProject(task);
     const deepEdit =
       !visualPatch &&
-      profile === "Deep Work" &&
       editing &&
       !strict &&
       askedContext.some((entry) =>
@@ -1450,7 +1452,8 @@ function Desk({
             item.kind === "Aplikace" && item.id === JSON.parse(entry).id,
         ),
       ) &&
-      (text.length > 140 || /\n|a (?:přidej|uprav|změň|doplň)/i.test(text));
+      (newPage || (profile === "Deep Work" &&
+        (text.length > 140 || /\n|a (?:přidej|uprav|změň|doplň)/i.test(text))));
     if (
       !job &&
       !recover &&

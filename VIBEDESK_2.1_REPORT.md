@@ -50,6 +50,8 @@ Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `5919a9eb
 
 Nemotron skutečně vytvořil 14 zdrojových souborů a 1 590 řádků. VibeDesk po opravě validace přijal první dva uložené soubory bez opakovaného generování a před poslední dávkou obnovil 12 souborů. Poslední dávka nejprve použila nedostupné externí obrázky. Po upřesnění izolace model sám vytvořil galerii s místními výplněmi a aplikace znovu využila všech 12 hotových souborů. Výsledek vznikl přes rozhraní VibeDesku s nulovými vykázanými náklady. [Stažení vygenerovaného ZIP](docs/v2.1/studio-pramen/prvni-verze.zip) · [Desktop](docs/v2.1/studio-pramen/desktop.png) · [Mobilní kontakt](docs/v2.1/studio-pramen/mobil-kontakt.png)
 
+Dokončený běh s obnovami měl 14 zaznamenaných požadavků na plánování a soubory, 29 658 vstupních a 29 549 výstupních tokenů, 0 USD. Dřívější oddělené pokusy uvádí kapitola o živých benchmarkách.
+
 | Kritérium | Ověření kandidáta |
 | --- | --- |
 | Struktura a titulky | 12 různých HTML stránek, všechny s titulkem. |
@@ -60,3 +62,11 @@ Nemotron skutečně vytvořil 14 zdrojových souborů a 1 590 řádků. VibeDesk
 | Design a galerie | Desktop i mobil byly vizuálně zkontrolovány. Hierarchie a rozvržení jsou jednodušší než u referenčního Dentivisu. Části používají odlišné struktury menu a galerii tvoří výplně. Profesionální cílová úroveň nebyla dosažena. |
 
 Nezávislou kontrolu uloženého ZIP lze zopakovat příkazem `node --env-file=.env.local checks/clinic-audit.mjs docs/v2.1/studio-pramen/prvni-verze.zip` proti místnímu VibeDesku na portu z `ENGINE_SITE`.
+
+### Navazující změny
+
+První zadání „Udělej hlavní stránku elegantnější“ původně vrátilo pouze analýzu. Po zkrácení historie a vynechání již vygenerovaných mezivýsledků vrátil stejný model revizně chráněný návrh za 11,6 s místo 253,4 s. Vstup klesl z 8 839 na 4 823 tokenů a výstup z 11 099 na 668 tokenů. Návrh upravil `styles.css` a `index.html`. Nové selektory se na úvodní stránce nepoužily a oba zachycené snímky mají stejná obrazová data. Vizuální kritérium proto neprošlo.
+
+Druhý přijatý návrh zachoval soubory a změnil barevnost samostatného ceníku. Barevnost celého webu nedokončil. Anglické texty a zobrazení potvrzení formuláře v této verzi opět neprošly funkčním auditem. Samostatnou opravu formuláře s Nemotron 3.5 Lightning zastavil časový limit 270 s. [ZIP po dvou přijatých návrzích](docs/v2.1/studio-pramen/po-dvou-upravach.zip) · [Snímek po úpravách](docs/v2.1/studio-pramen/po-dvou-upravach.png)
+
+Pracovní projekt umožňuje navázat s rozhovorem a revizemi. Načti jej funkcí **Projekty → Importovat projekt**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)

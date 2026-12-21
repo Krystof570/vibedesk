@@ -377,6 +377,7 @@ try {
     let before = original;
     let beforeUndo = original;
     for (const [index, edit] of edits.entries()) {
+      if (index + 1 < (Number(process.env.ENGINE_EDIT_START) || 1)) continue;
       beforeUndo = before;
       await send(edit);
       await proposal();

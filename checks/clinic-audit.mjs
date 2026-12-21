@@ -56,6 +56,12 @@ try {
   await page.getByRole("checkbox", { name: "Ukládat data náhledu" }).check();
   const iframe = page.locator('iframe[title="Živý náhled"]');
   const frame = iframe.contentFrame();
+  if (process.env.ENGINE_AUDIT_SHOT) {
+    await page.getByRole("button", { name: "Maximalizovat náhled", exact: true }).click();
+    await expect(iframe).toHaveAttribute("aria-busy", "false");
+    await iframe.screenshot({ path: process.env.ENGINE_AUDIT_SHOT });
+    await page.getByRole("button", { name: "Zavřít maximalizaci", exact: true }).click();
+  }
   const run = async (label, check) => {
     try { await check(); console.log(JSON.stringify({ label, ok: true })); return true; }
     catch (error) { console.log(JSON.stringify({ label, ok: false, error: error.message.split("\n")[0] })); return false; }
