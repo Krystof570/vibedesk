@@ -81,8 +81,12 @@ export function relevantContext(
 }
 
 export function contextualChange(text: string) {
+  const command = text.trim().replace(
+    /^(?:prosím\s+)?(?:v|ve|do|na)\s+[^\r\n.!?]{0,80}?(?:`?[\p{L}\p{N}_./-]+\.(?:html?|css|[cm]?js|tsx?|jsx|md|json|txt)`?)\s+/iu,
+    "",
+  );
   return /^(?:prosím\s+)?(?:uprav|změň|oprav|vylepši|udělej|přepracuj|doplň|přidej|promítni|aktualizuj|přelož|zkrať|vrať)(?:\s|$)/i.test(
-    text.trim(),
+    command,
   );
 }
 

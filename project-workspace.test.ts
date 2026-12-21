@@ -39,6 +39,13 @@ test("short Czech follow-ups focus an English-named pricing page with bounded co
   expect(context.some(({ path }) => path === "gallery.html")).toBe(false);
 });
 
+test("Czech edit requests may identify the file before the instruction", () => {
+  expect(contextualChange("Do tbody v cenik.html promítni již přidanou službu.")).toBe(true);
+  expect(contextualChange("V souboru `src/menu.tsx` prosím uprav tlačítko.")).toBe(true);
+  expect(contextualChange("V cenik.html najdi cenu a vysvětli ji.")).toBe(false);
+  expect(contextualChange("V cenik.html. Tady je příklad: doplň cenu.")).toBe(false);
+});
+
 test("HTML navigation loops do not become build cycles and real modules keep explicit exports", () => {
   const plan = readProjectPlan(JSON.stringify({ name: "Web", summary: "Dvě stránky",
     files: [
