@@ -37,6 +37,7 @@ ENGINE_SITE=http://127.0.0.1:3072 ENGINE_BACKUP=./test-results/clinic.json node 
 Pro uložení skutečného výsledku lze zadat `ENGINE_SCREENSHOTS` a `ENGINE_ZIP` do soukromé složky. Podklady pro všech deset navazujících změn a kontrolní kritéria jsou v [zadání Studio Pramen](docs/v2.0/CLINIC_BENCHMARK_CS.md).
 
 Při pokračování v testu nastav `ENGINE_RESUME` na uložený `ENGINE_BACKUP` a zvol nový výstupní soubor pro zálohu. Skript obnoví pouze nový samostatný testovací profil.
+Pomocí `ENGINE_EDIT_ONLY=1`, `ENGINE_EDIT_START` a `ENGINE_EDIT_END` lze zopakovat jen vybrané úpravy. `ENGINE_SKIP_UNDO=1` ponechá poslední přijatý návrh. Souhrn odděluje spotřebu aktuálního běhu od historie obnovené ze zálohy.
 
 ## Nasazení a regresní ověření
 
@@ -71,4 +72,16 @@ Druhý přijatý návrh zachoval soubory a změnil barevnost samostatného cení
 
 Třetí zadání o přidání samostatné služby nejprve vrátilo jen otázku bez návrhu. Po zapojení revizně chráněného plánu skutečný Nemotron změnil `sluzby.html` a vytvořil `sluzba-4.html`. Zbylých 13 souborů zůstalo beze změny. Navigace na Služby, Ceník a Kontakt, mobilní rozměr a odmítnutí prázdného formuláře se po této změně znovu ověřily. [ZIP po třetí přijaté změně](docs/v2.1/studio-pramen/po-trech-upravach.zip)
 
-Pracovní projekt umožňuje navázat s rozhovorem a revizemi. Načti jej funkcí **Projekty → Importovat projekt**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)
+| Krok | Výsledek živé zkoušky |
+| --- | --- |
+| 4 · Ceník | První návrh selhal na kontrole zdroje, další odpověď byla jen textová. Po upřesnění vznikl přesně jeden nový řádek v `cenik.html`. Chromium ověřilo preventivní konzultaci za 800 Kč. Zbývajících 14 souborů se nezměnilo. |
+| 5 · Anglická verze služby a ceníku | Návrh neobsahoval odpovídající zdroj pro každou náhradu. VibeDesk zachoval stávající soubory. |
+| 6 · Fiktivní členka týmu | Změnil se pouze `tym.html`. V prohlížeči prošlo přepnutí nové karty Moniky Rákosové z české role na anglickou a zpět. |
+| 7 · Ovládání mobilního menu | Návrh změnil pouze `scripts.js`. Úplná obsluha klávesnicí zůstala neověřená. Změnu následně odvolal krok 10. |
+| 8 · Kontaktní formulář | VibeDesk odmítl neplatnou nebo nedokončenou operaci. Prázdný formulář odmítá odeslání, platný stále nezobrazuje potvrzení. |
+| 9 · Galerie | Úryvek zdroje neodpovídal uloženému souboru. VibeDesk změnu neaplikoval. |
+| 10 · Obnova | Pokyn „Vrať poslední změnu“ obnovil stav před krokem 7. Kontrola porovnala všechny soubory se stavem před úpravou a potvrdila shodu. Obnova nepotřebovala volání modelu. |
+
+Pokračování s kroky 4 až 10 a následné cílené opakování kroku 4 využily sedm požadavků na bezplatný Nemotron 3.5 Super VL. Model vykázal celkem 33 304 vstupních a 8 631 výstupních tokenů a 0 USD. Druhé samostatné prohlížečové ověření potvrdilo novou položku ceníku, překlad nové karty, klávesovou aktivaci mobilního menu a izolaci náhledu. Překlad hlavní navigace a kontaktu a potvrzení formuláře znovu selhaly. ZIP po benchmarku obsahuje 15 souborů a 1 784 řádků. [Výsledný ZIP](docs/v2.1/studio-pramen/po-benchmarku.zip)
+
+Pracovní projekt uchovává rozhovor a revize. Načti jej funkcí **Projekty → Importovat projekt**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)

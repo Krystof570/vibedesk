@@ -66,6 +66,26 @@ try {
     try { await check(); console.log(JSON.stringify({ label, ok: true })); return true; }
     catch (error) { console.log(JSON.stringify({ label, ok: false, error: error.message.split("\n")[0] })); return false; }
   };
+  if (process.env.ENGINE_CLINIC_FOLLOWUPS === "1") {
+    const chooser = page.getByLabel("Stránka náhledu");
+    const priceWorks = await run("ceník zobrazuje preventivní konzultaci za 800 Kč", async () => {
+      await chooser.selectOption("cenik.html");
+      const row = frame.getByRole("row").filter({ hasText: "Preventivní konzultace" });
+      await expect(row.getByRole("cell", { name: "800 Kč", exact: true })).toBeVisible();
+    });
+    const teamWorks = await run("nová karta týmu se překládá z češtiny do angličtiny", async () => {
+      await chooser.selectOption("tym.html");
+      const role = frame.locator('[data-lang-cs="Fyzioterapeutka"][data-lang-en="Physiotherapist"]');
+      await expect(frame.getByRole("heading", { name: "Monika Rákosová" })).toBeVisible();
+      await expect(role).toHaveText("Fyzioterapeutka");
+      await frame.locator("#lang-toggle").click();
+      await expect(role).toHaveText("Physiotherapist");
+      await frame.locator("#lang-toggle").click();
+      await expect(role).toHaveText("Fyzioterapeutka");
+    });
+    if (!priceWorks || !teamWorks) process.exitCode = 1;
+    await chooser.selectOption("index.html");
+  }
   await run("anglická navigace na úvodní stránce", async () => {
     const link = frame.getByRole("link", { name: "Služby", exact: true }).first();
     await expect(link).toBeVisible();

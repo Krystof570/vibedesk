@@ -312,11 +312,14 @@ try {
       await click(page, "ZIP");
       const data = await readFile(await (await event).path());
       if (process.env.ENGINE_ZIP) await writeFile(process.env.ENGINE_ZIP, data, { mode: 0o600 });
-      return Object.fromEntries(Object.entries(unzipSync(data)).map(([path, value]) => [path, strFromU8(value)]));
+      const contents = Object.fromEntries(
+        Object.entries(unzipSync(data)).map(([path, value]) => [path, strFromU8(value)]),
+      );
+      files = Object.keys(contents).length;
+      lines = Object.values(contents).reduce((sum, code) => sum + code.split("\n").length, 0);
+      return contents;
     }
     const original = await sources();
-    files = Object.keys(original).length;
-    lines = Object.values(original).reduce((sum, code) => sum + code.split("\n").length, 0);
     await click(page, "Náhled");
     const frame = page.frameLocator('iframe[title="Živý náhled"]');
     const shots = process.env.ENGINE_SCREENSHOTS;
@@ -368,7 +371,7 @@ try {
       "Udělej hlavní stránku elegantnější.",
       "Změň barevnou identitu na přírodní tóny a zachovej kontrast.",
       "Přidej novou službu preventivní konzultace jako samostatnou stránku.",
-      "Do tbody v cenik.html promítni již přidanou preventivní konzultaci s fiktivní cenou 800 Kč. Přidej jeden řádek a zachovej zbytek ceníku i všechny ostatní stránky.",
+      "Uprav tbody v cenik.html. Přidej do ceníku už vytvořenou preventivní konzultaci s fiktivní cenou 800 Kč. Zachovej ostatní řádky, styly i všechny další stránky.",
       "Aktualizuj anglickou verzi nové služby a ceníku.",
       "Přidej fiktivní členku týmu Moniku Rákosovou do obou jazykových verzí.",
       "Vylepši mobilní navigaci, aby šla celá obsloužit klávesnicí.",
@@ -379,6 +382,7 @@ try {
     let beforeUndo;
     for (const [index, edit] of edits.entries()) {
       if (index + 1 < (Number(process.env.ENGINE_EDIT_START) || 1)) continue;
+      if (index + 1 > (Number(process.env.ENGINE_EDIT_END) || edits.length)) break;
       try {
         await send(edit);
         await proposal();
@@ -401,7 +405,7 @@ try {
       before = after;
       if ([2, 5, 8].includes(index)) await verify("uprava-" + (index + 1), after);
     }
-    if (beforeUndo) {
+    if (beforeUndo && process.env.ENGINE_SKIP_UNDO !== "1") {
       await send("Vrať poslední změnu.");
       await expect(page.getByText(/Obnovena předchozí verze položky/).last()).toBeVisible();
       const restored = await sources();
@@ -678,10 +682,13 @@ try {
     )
     .catch(() => ({ usage: [], staged: [], planned: 0 }));
   const usage = summary.usage;
-  const sum = (key) =>
-    usage.length && usage.every((entry) => entry[key] != null)
-      ? usage.reduce((n, entry) => n + entry[key], 0)
-      : null;
+  const totals = (entries) =>
+    Object.fromEntries(["input", "output", "reasoning", "cost"].map((key) => [
+      key,
+      entries.length && entries.every((entry) => entry[key] != null)
+        ? entries.reduce((sum, entry) => sum + entry[key], 0)
+        : null,
+    ]));
   console.log(
     JSON.stringify({
       id,
@@ -689,10 +696,8 @@ try {
       files,
       lines,
       requests: attempts.length,
-      input: sum("input"),
-      output: sum("output"),
-      reasoning: sum("reasoning"),
-      cost: sum("cost"),
+      currentRun: totals(attempts),
+      savedHistory: totals(usage),
       passed,
       failed,
       staged: summary.staged,

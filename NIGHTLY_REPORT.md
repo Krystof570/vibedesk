@@ -1,6 +1,6 @@
 # VibeDesk 2.1 · integrační ověření
 
-Dva rodiče merge `df71fa8` zachovávají práci VibeDesku 2.1 i Claude `1bd9bdf`. Produkční kandidát využívá schémata plánu a skutečné browser kontroly. Výsledky skutečných modelů, odlišných od regresních simulací, jsou v reportu. [Report 2.1](VIBEDESK_2.1_REPORT.md)
+Dva rodiče merge `df71fa8` zachovávají práci VibeDesku 2.1 i Claude `1bd9bdf`. Studio Pramen prošlo deseti následnými zadáními. V prohlížeči se ověřila nová položka ceníku, překlad nové karty týmu a obnova zdrojů po změně. Překlad hlavní navigace a potvrzení kontaktního formuláře zůstávají nedokončené. [Report 2.1](VIBEDESK_2.1_REPORT.md)
 
 # VibeDesk 2.0 · kontrola kandidáta
 
