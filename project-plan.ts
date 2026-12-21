@@ -59,6 +59,9 @@ const manifest = z.object({
     .optional(),
 });
 const optionalChecks = z.array(previewCheck).max(6);
+export const projectPlanResponseSchema = z.toJSONSchema(manifest.extend({
+  checks: optionalChecks.optional(),
+}));
 type Manifest = z.infer<typeof manifest>;
 
 function order(plan: Manifest): { sorted: Manifest["files"]; issue?: string } {
@@ -160,8 +163,16 @@ export function readProjectPlan(text: string, steps: number): ProjectPlan {
       filesReady: {},
     });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      const location = error.issues[0]?.path.map(String).join(".");
+      throw new ProposalError(
+        "Model nevrátil platný plán projektu" +
+          (location ? " · neplatná hodnota v poli " + location : "") +
+          ". Připravené soubory zůstaly uložené.",
+      );
+    }
     throw new ProposalError(
-      error instanceof SyntaxError || error instanceof z.ZodError
+      error instanceof SyntaxError
         ? "Model nevrátil platný plán projektu. Připravené soubory zůstaly uložené."
         : (error as Error).message,
     );

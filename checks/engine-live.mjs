@@ -165,17 +165,34 @@ const send = async (text) => {
   await page.getByTitle("Odeslat", { exact: true }).click();
   await expect(page.locator("section.assistant").nth(previous)).toBeVisible({ timeout: 45000 });
 };
+async function workspace() {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("VibeDesk");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const read = db.transaction("desk", "readonly").objectStore("desk").get(1);
+      read.onsuccess = () => { resolve(read.result?.data); db.close(); };
+      read.onerror = () => { reject(read.error); db.close(); };
+    };
+  }));
+}
 const proposal = async () => {
   const ready = page.getByText("Zkontrolovat změnu", { exact: true });
   const blocker = page
     .locator(".assistant .result strong")
     .filter({ hasText: /^Nedokončená odpověď$/ });
+  const deadline = Date.now() + 780000;
   for (;;) {
+    if (Date.now() >= deadline) throw Error("Návrh nebyl dokončen do limitu benchmarku.");
     await ready.or(blocker).last().waitFor({ timeout: 620000 });
     if (await ready.count()) break;
     await new Promise((resolve) => setTimeout(resolve, 1250));
     if (await ready.count()) break;
     if (await blocker.count()) {
+      const state = await workspace().catch(() => undefined);
+      const task = state?.projects.find(({ id }) => id === state.current)?.studio.tasks.at(-1);
+      if (task && ["Čeká", "Probíhá", "Plánování"].includes(task.status)) continue;
       const row = page.locator(".assistant").last();
       const reason = await row
         .locator(".result [role=alert]")
@@ -580,6 +597,10 @@ try {
     .filter({ hasText: "Uloženo lokálně" })
     .waitFor({ timeout: 5000 })
     .catch(() => {});
+  if (process.env.ENGINE_BACKUP) {
+    const state = await workspace().catch(() => undefined);
+    if (state) await writeFile(process.env.ENGINE_BACKUP, JSON.stringify(state, null, 2), { mode: 0o600 });
+  }
   const summary = await page
     .evaluate(
       () =>

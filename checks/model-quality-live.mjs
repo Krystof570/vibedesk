@@ -42,7 +42,7 @@ try {
   await click("Nástroje Pro");
   await click("Testy modelů");
   await click("Načíst modely zdarma");
-  await page.getByLabel("Model", { exact: true }).selectOption(model);
+  await page.locator(".studio select").first().selectOption(model);
   for (const task of tasks) {
     await page.getByLabel("Úloha").selectOption(task);
     const rows = page.locator(".studio article");

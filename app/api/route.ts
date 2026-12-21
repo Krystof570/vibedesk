@@ -3,6 +3,7 @@ import release from "../../package.json";
 import { providerFailure } from "./provider-failure";
 import { research, deployment } from "../../services";
 import { outputOptions } from "../../generation";
+import { projectPlanResponseSchema } from "../../project-plan";
 import { intelligence } from "../../agent-settings";
 import { readJson, media, ResponseError } from "../../transport";
 import { relay } from "./relay";
@@ -279,7 +280,11 @@ export async function POST(req: NextRequest) {
             ...((service.name === "Gemini" || service.local) && !outputLimit
               ? { max_tokens: options.max_tokens }
               : {}),
-            ...((stage === "architecture" || stage === "edit-plan" || stage === "edit-files") && m.params.includes("response_format")
+            ...(stage === "architecture" && m.params.includes("structured_outputs")
+              ? { response_format: { type: "json_schema", json_schema: {
+                name: "project_plan", strict: false, schema: projectPlanResponseSchema,
+              } } }
+              : (stage === "architecture" || stage === "edit-plan" || stage === "edit-files") && m.params.includes("response_format")
               ? { response_format: { type: "json_object" } }
               : b.strictEdit === true &&
                 m.params?.includes("structured_outputs")
