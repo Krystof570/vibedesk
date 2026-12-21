@@ -104,7 +104,63 @@ export function problems(files: Record<string, string>) {
       }
     }
   }
+  issues.push(...siteContracts(files));
   return [...issues, ...missingExports(index)].slice(0, 50);
+}
+// Cross-file mistakes seen in generated multi-page sites: a script that looks
+// for data attributes no page declares, and a `hidden` attribute that CSS
+// enforces but no script ever removes.
+function siteContracts(files: Record<string, string>) {
+  const found: { path: string; detail: string }[] = [];
+  const pages = Object.entries(files).filter(([path]) =>
+    /\.html?$/i.test(path),
+  );
+  const scripts = Object.entries(files).filter(([path]) =>
+    /\.(m?js|jsx|ts|tsx)$/.test(path),
+  );
+  if (!pages.length || !scripts.length) return found;
+  const markup = pages.map(([, text]) => text).join("\n");
+  const declared = (name: string) =>
+    new RegExp("\\s" + name + "(?=[\\s=>/])", "i").test(markup);
+  for (const [path, text] of scripts) {
+    const wanted = new Set<string>();
+    for (const m of text.matchAll(/\[(data-[a-z][\w-]*)[\]=~|^$*]/gi))
+      wanted.add(m[1].toLowerCase());
+    for (const m of text.matchAll(
+      /(?:getAttribute|hasAttribute)\(\s*["'](data-[a-z][\w-]*)["']\s*\)/gi,
+    ))
+      wanted.add(m[1].toLowerCase());
+    for (const m of text.matchAll(/\.dataset\.([a-z]\w*)/gi))
+      wanted.add(
+        "data-" + m[1].replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()),
+      );
+    for (const name of wanted)
+      if (!declared(name))
+        found.push({
+          path,
+          detail:
+            "Skript očekává atribut " + name + ", který žádná stránka nemá",
+        });
+  }
+  const hiddenUsed = pages.some(([, text]) =>
+    /<[a-z][^>]*\shidden(?=[\s=>/])/i.test(
+      text.replace(/<!--[\s\S]*?-->/g, ""),
+    ),
+  );
+  const forced = Object.entries(files).some(
+    ([path, text]) =>
+      path.endsWith(".css") && /\[hidden\][^{]*\{[^}]*!important/i.test(text),
+  );
+  const touched = scripts.some(([, text]) =>
+    /\.hidden\b|["']hidden["']/.test(text),
+  );
+  if (hiddenUsed && forced && !touched)
+    found.push({
+      path: pages[0][0],
+      detail:
+        "Prvek má atribut hidden, který styl vynucuje a žádný skript ho neodebírá",
+    });
+  return found;
 }
 export async function pretty(path: string, text: string) {
   const { format } = await import("prettier/standalone");

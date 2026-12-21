@@ -20,19 +20,29 @@ import {
   readEditPlan,
   stageEdit,
 } from "./project-edit";
-import { contractProblems, readProjectPlan, stageRequest } from "./project-plan";
+import {
+  contractProblems,
+  readProjectPlan,
+  stageRequest,
+} from "./project-plan";
 import { contextualChange, focusedContext } from "./agent";
 
 test("short Czech follow-ups focus an English-named pricing page with bounded context", () => {
   const project = create("Aplikace", "Studio Pramen");
   project.data.files = {
-    "index.html": "<h1>Studio Pramen</h1><a href='pricing.html'>Ceník</a>" + "<!-- dlouhý úvod -->".repeat(500),
-    "pricing.html": "<h1>Price list</h1><article id='price'>2200 Kč</article>" + "<!-- dlouhý ceník -->".repeat(500),
+    "index.html":
+      "<h1>Studio Pramen</h1><a href='pricing.html'>Ceník</a>" +
+      "<!-- dlouhý úvod -->".repeat(500),
+    "pricing.html":
+      "<h1>Price list</h1><article id='price'>2200 Kč</article>" +
+      "<!-- dlouhý ceník -->".repeat(500),
     "gallery.html": "<h1>Galerie</h1>" + "<!-- fotky -->".repeat(500),
   };
   const prompt = "Promítni novou službu do ceníku.";
   expect(contextualChange(prompt)).toBe(true);
-  const context = focusedContext(project, prompt).map((value) => JSON.parse(value));
+  const context = focusedContext(project, prompt).map((value) =>
+    JSON.parse(value),
+  );
   expect(context[0].path).toBe("pricing.html");
   expect(context[0].text).toContain("2200 Kč");
   expect(context.every(({ text }) => text.length <= 2400)).toBe(true);
@@ -40,30 +50,80 @@ test("short Czech follow-ups focus an English-named pricing page with bounded co
 });
 
 test("HTML navigation loops do not become build cycles and real modules keep explicit exports", () => {
-  const plan = readProjectPlan(JSON.stringify({ name: "Web", summary: "Dvě stránky",
-    files: [
-      { path: "index.html", purpose: "Úvod", needs: ["kontakt.html", "form.js"] },
-      { path: "kontakt.html", purpose: "Kontakt", needs: ["index.html", "form.js"] },
-      { path: "form.js", purpose: "Ověření vstupu", needs: [], contract: { exports: [{ name: "validate", args: ["value"], returns: "boolean" }] } },
-    ],
-  }), 4);
-  expect(plan.files.find((file) => file.path === "kontakt.html")?.needs).toEqual(["form.js"]);
-  expect(stageRequest(plan, 0, [])).toContain("deklaruj exportované funkce pomocí export");
+  const plan = readProjectPlan(
+    JSON.stringify({
+      name: "Web",
+      summary: "Dvě stránky",
+      files: [
+        {
+          path: "index.html",
+          purpose: "Úvod",
+          needs: ["kontakt.html", "form.js"],
+        },
+        {
+          path: "kontakt.html",
+          purpose: "Kontakt",
+          needs: ["index.html", "form.js"],
+        },
+        {
+          path: "form.js",
+          purpose: "Ověření vstupu",
+          needs: [],
+          contract: {
+            exports: [
+              { name: "validate", args: ["value"], returns: "boolean" },
+            ],
+          },
+        },
+      ],
+    }),
+    4,
+  );
+  expect(
+    plan.files.find((file) => file.path === "kontakt.html")?.needs,
+  ).toEqual(["form.js"]);
+  expect(stageRequest(plan, 0, [])).toContain(
+    "deklaruj exportované funkce pomocí export",
+  );
   expect(stageRequest(plan, 0, [])).toContain("script type=module");
 });
 
 test("a DOM consumer in JavaScript is checked against the completed pages", () => {
-  const plan = readProjectPlan(JSON.stringify({ name: "Web", summary: "Formulář",
-    files: [
-      { path: "scripts.js", purpose: "Validace formuláře", needs: [], contract: { dom: [{ id: "contact", tag: "form" }] } },
-      { path: "index.html", purpose: "Kontakt", needs: ["scripts.js"] },
-    ],
-  }), 4);
+  const plan = readProjectPlan(
+    JSON.stringify({
+      name: "Web",
+      summary: "Formulář",
+      files: [
+        {
+          path: "scripts.js",
+          purpose: "Validace formuláře",
+          needs: [],
+          contract: { dom: [{ id: "contact", tag: "form" }] },
+        },
+        { path: "index.html", purpose: "Kontakt", needs: ["scripts.js"] },
+      ],
+    }),
+    4,
+  );
   const files = { "scripts.js": 'document.getElementById("contact");' };
   expect(contractProblems(plan, files, false)).toEqual([]);
-  expect(contractProblems(plan, { ...files, "index.html": '<form id="contact"></form>' }, true)).toEqual([]);
-  expect(contractProblems(plan, { ...files, "index.html": '<main>Bez formuláře</main>' }, true))
-    .toContainEqual({ path: "scripts.js", detail: "Chybí smluvený prvek #contact (form)" });
+  expect(
+    contractProblems(
+      plan,
+      { ...files, "index.html": '<form id="contact"></form>' },
+      true,
+    ),
+  ).toEqual([]);
+  expect(
+    contractProblems(
+      plan,
+      { ...files, "index.html": "<main>Bez formuláře</main>" },
+      true,
+    ),
+  ).toContainEqual({
+    path: "scripts.js",
+    detail: "Chybí smluvený prvek #contact (form)",
+  });
 });
 
 test("indexes symbols, imports, references and 10,000+ lines, reparsing a single modified file", () => {
@@ -555,24 +615,54 @@ test("intelligence profiles migrate the project and apply measured routing witho
   const { outputOptions } = await import("./generation");
   const { rank } = await import("./studio");
   const workspace = fresh();
-  const old = { ...workspace, studio: { ...workspace.studio, intelligence: undefined } };
+  const old = {
+    ...workspace,
+    studio: { ...workspace.studio, intelligence: undefined },
+  };
   expect(project.parse(old).studio.intelligence).toBe("Instant");
-  const model = { context_length: 64000, params: ["max_tokens", "reasoning", "reasoning_effort"] };
-  expect(outputOptions(model, 100, false, "Instant", true).max_tokens).toBe(2048);
-  expect(outputOptions(model, 100, false, "Thinking").reasoning).toMatchObject({ effort: "medium" });
-  expect(outputOptions(model, 100, true, "Deep Work").reasoning).toMatchObject({ effort: "low" });
+  const model = {
+    context_length: 64000,
+    params: ["max_tokens", "reasoning", "reasoning_effort"],
+  };
+  expect(outputOptions(model, 100, false, "Instant", true).max_tokens).toBe(
+    2048,
+  );
+  expect(outputOptions(model, 100, false, "Thinking").reasoning).toMatchObject({
+    effort: "medium",
+  });
+  expect(outputOptions(model, 100, true, "Deep Work").reasoning).toMatchObject({
+    effort: "low",
+  });
   const base = { ...model, free: true, pricing: { prompt: 0, completion: 0 } };
   workspace.studio.usage.push(
     ...Array.from({ length: 5 }, () => ({
-      time: Date.now(), mode: "AGENT", stage: "files" as const, model: "stable", provider: "OpenRouter",
-      intent: "programování" as const, ms: 500, ok: true, outcome: "validated" as const,
+      time: Date.now(),
+      mode: "AGENT",
+      stage: "files" as const,
+      model: "stable",
+      provider: "OpenRouter",
+      intent: "programování" as const,
+      ms: 500,
+      ok: true,
+      outcome: "validated" as const,
     })),
   );
-  const ordered = rank([
-    { ...base, id: "marketed-fast-code", name: "Fast Coder" },
-    { ...base, id: "stable", name: "Other" },
-  ], workspace, "Vytvoř aplikaci", 100, false, "", { mode: "AGENT", stage: "files" });
-  expect(ordered.map((entry) => entry.id)).toEqual(["stable", "marketed-fast-code"]);
+  const ordered = rank(
+    [
+      { ...base, id: "marketed-fast-code", name: "Fast Coder" },
+      { ...base, id: "stable", name: "Other" },
+    ],
+    workspace,
+    "Vytvoř aplikaci",
+    100,
+    false,
+    "",
+    { mode: "AGENT", stage: "files" },
+  );
+  expect(ordered.map((entry) => entry.id)).toEqual([
+    "stable",
+    "marketed-fast-code",
+  ]);
   expect(workspace.studio.tasks).toHaveLength(0);
 });
 
@@ -582,16 +672,52 @@ test("local website navigation is resolved and renamed but external links stay o
   const { problems } = await import("./app/diagnostics");
   const files = {
     "index.html": '<a href="pages/contact.html#form">Kontakt</a>',
-    "pages/contact.html": '<a href="../index.html">Úvod</a><form id="form"></form>',
+    "pages/contact.html":
+      '<a href="../index.html">Úvod</a><form id="form"></form>',
   };
   expect(previewLink(files, "index.html", "pages/contact.html#form")).toEqual({
-    path: "pages/contact.html", fragment: "form",
+    path: "pages/contact.html",
+    fragment: "form",
   });
-  expect(previewLink(files, "index.html", "https://example.test/pages/contact.html")).toBeUndefined();
-  expect(previewLink(files, "index.html", "javascript:void(0)")).toBeUndefined();
-  expect(relocateReferences(files, new Map([["pages/contact.html", "about/contact.html"]]))["index.html"]).toContain("./about/contact.html#form");
+  expect(
+    previewLink(files, "index.html", "https://example.test/pages/contact.html"),
+  ).toBeUndefined();
+  expect(
+    previewLink(files, "index.html", "javascript:void(0)"),
+  ).toBeUndefined();
+  expect(
+    relocateReferences(
+      files,
+      new Map([["pages/contact.html", "about/contact.html"]]),
+    )["index.html"],
+  ).toContain("./about/contact.html#form");
   expect(problems({ "index.html": files["index.html"] })).toContainEqual({
-    path: "index.html", detail: "Chybí stránka odkazu pages/contact.html#form",
+    path: "index.html",
+    detail: "Chybí stránka odkazu pages/contact.html#form",
   });
   expect(problems(files)).toEqual([]);
+});
+
+test("diagnostics flag missing data attributes and a hidden attribute no script removes", async () => {
+  const { problems } = await import("./app/diagnostics");
+  const broken = problems({
+    "index.html":
+      '<h1>Ahoj</h1><p id="ok" hidden>Odesláno</p><a data-lang="cs">CS</a>',
+    "styles.css": "[hidden] { display: none !important; }",
+    "scripts.js":
+      'document.querySelectorAll("[data-i18n]").forEach(n => n.dataset.cs);' +
+      'document.getElementById("ok").classList.add("visible");',
+  });
+  const text = JSON.stringify(broken);
+  expect(text).toContain("data-i18n");
+  expect(text).toContain("data-cs");
+  expect(text).toContain("hidden");
+  const fixed = problems({
+    "index.html": '<p id="ok" hidden>Odesláno</p><a data-i18n="x">CS</a>',
+    "styles.css": "[hidden] { display: none !important; }",
+    "scripts.js":
+      'document.querySelectorAll("[data-i18n]");' +
+      'document.getElementById("ok").hidden = false;',
+  });
+  expect(fixed).toEqual([]);
 });
