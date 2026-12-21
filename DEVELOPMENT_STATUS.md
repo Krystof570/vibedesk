@@ -1,3 +1,7 @@
+# VibeDesk 2.1 · Real Intelligence
+
+Běží ověřování kandidáta `2.1.0-rc.1` z integrační větve `release/v2.1-complete-integration`. Propojuje nové ovládání z větve Claude, ověřované cenové podmínky, llama.cpp, úpravy kontextu a testování vizuálních změn. Živý Qwen i OpenRouter byly připojeny k VibeDesku. Stav benchmarků a nasazení je v reportu. [Report 2.1](VIBEDESK_2.1_REPORT.md)
+
 # VibeDesk 2.0 · Advanced Intelligence & Autonomous Workspace
 
 `2.0.0-rc.1` běží na soukromém portu 3000 z commitu `bd13bd5`. Režimy Instant, Thinking a Deep Work používají původní rozpočtovanou frontu. Konverzační kontext uchovává přesné starší požadavky. Náhled podporuje místní stránky, kontrolu DOM a schvalované porovnání skutečných snímků. Čistá instalace, lint, typecheck a build prošly. Vitest 64/64, Playwright 59/59, oprava kliknutí po undo 25/25 a audit produkčních závislostí bez nálezu. Živý katalog OpenRouteru je dostupný. Nemotron narazil na denní kvótu HTTP 429. Živé benchmarky webu a firemní aplikace, modelové posouzení snímků a instalace na Windows čekají na ověření. [Report 2.0](VIBEDESK_2.0_REPORT.md)
