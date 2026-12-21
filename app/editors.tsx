@@ -6,6 +6,7 @@ import {
   Sandbox,
 } from "./preview-frame";
 import { PreviewTests } from "./preview-tests";
+import { capturePreview } from "./preview-capture";
 import { useActionDialog } from "./action-dialog";
 import {
   previewEntries,
@@ -188,6 +189,8 @@ export type Props = {
     runOnce?: boolean,
   ) => void;
   attach: (s: string, path?: string, position?: number) => void;
+  attachPreview?: (file: File, path: string, width: string, revision: number) => void;
+  choosePreview?: (path: string, width: string, revision: number) => void;
   documentAction?: (
     text: string,
     position: number,
@@ -992,7 +995,7 @@ function Tree({
     </div>
   );
 }
-export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
+export function Code({ a, projectId, edit, attach, inspect, attachPreview, choosePreview, dark }: Props) {
   const ask = useActionDialog();
   const scope = projectId ? previewScope(projectId, a.id) : "";
   const [persist, setPersist] = useState(() => {
@@ -1012,6 +1015,8 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
   const checkTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  const capturing = useRef(false);
+  const [captureBusy, setCaptureBusy] = useState(false);
   useEffect(() => () => clearTimeout(checkTimeout.current), []);
 
   const [visual, picking] = useState(false),
@@ -1138,6 +1143,30 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
       },
       "*",
     );
+  }
+  async function takeScreenshot() {
+    const element = frame.current;
+    if (!attachPreview || !element || capturing.current) return;
+    if (element.getAttribute("aria-busy") === "true") {
+      notify("Počkej na načtení náhledu a zkus snímek znovu.");
+      return;
+    }
+    const revision = a.rev;
+    capturing.current = true;
+    setCaptureBusy(true);
+    try {
+      const shot = await capturePreview(element, page + " · revize " + revision);
+      if (frame.current === element && a.rev === revision)
+        attachPreview(shot, page, width, revision);
+      else notify("Náhled se změnil. Pořiď snímek aktuální revize.");
+    } catch (error) {
+      notify(error instanceof DOMException
+        ? "Zachycení karty se nepodařilo. Vyber aktuální kartu VibeDesku nebo přilož snímek přímo."
+        : (error as Error).message);
+    } finally {
+      capturing.current = false;
+      setCaptureBusy(false);
+    }
   }
   useEffect(() => {
     layoutId.current = "";
@@ -1791,6 +1820,17 @@ export function Code({ a, projectId, edit, attach, inspect, dark }: Props) {
             {frameDocument && (
               <div className="bar">
                 <button onClick={inspectLayout}>Zkontrolovat rozložení</button>
+                {attachPreview && (
+                  <button disabled={captureBusy || !!syntaxError || !!bundle?.error}
+                    onClick={() => void takeScreenshot()}>
+                    {captureBusy ? "Čekám na snímek…" : "Zachytit náhled pro AI"}
+                  </button>
+                )}
+                {choosePreview && (
+                  <button disabled={captureBusy} onClick={() => choosePreview(page, width, a.rev)}>
+                    Přiložit snímek náhledu
+                  </button>
+                )}
                 {layoutReport && <p role="status">{layoutReport}</p>}
               </div>
             )}

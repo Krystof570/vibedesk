@@ -725,11 +725,6 @@ test("a document operation anchors repeated text only when the UI selected the p
 
 test("commercial provider catalogs authenticate on their fixed host without assuming a free tariff", async () => {
   const cases = [
-    [
-      "Gemini",
-      "GEMINI_API_KEY",
-      "https://generativelanguage.googleapis.com/v1beta/openai/models",
-    ],
     ["Groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1/models"],
     ["Cerebras", "CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/models"],
     ["NVIDIA", "NVIDIA_API_KEY", "https://integrate.api.nvidia.com/v1/models"],
@@ -754,6 +749,72 @@ test("commercial provider catalogs authenticate on their fixed host without assu
       { id: "sample", free: false, provider: service },
     ]);
   }
+});
+
+test("Gemini verifies the exact key's project and rejects billed, unknown, and unlisted models before generation", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 180000);
+  const cookie = await login();
+  const key = "test-gemini-key";
+  const resource = "projects/123/locations/global/keys/sample";
+  vi.stubEnv("GEMINI_API_KEY", key);
+  vi.stubEnv("GEMINI_KEY_RESOURCE", resource);
+  vi.stubEnv("GEMINI_VERIFICATION_TOKEN", "test-verification-token");
+  let actualKey = "another-key";
+  let billingEnabled = true;
+  let billingAccountName = "billingAccounts/sample";
+  let verificationStatus = 200;
+  let completions = 0;
+  const listed = "gemini-3.8-flash";
+  const unlisted = "gemini-paid-model";
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect(init.redirect).toBe("error");
+    expect(url).not.toContain(key);
+    const requestHeaders = new Headers(init.headers);
+    if (url === "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000") {
+      expect(requestHeaders.get("x-goog-api-key")).toBe(key);
+      expect(requestHeaders.has("authorization")).toBe(false);
+      return Response.json({ models: [listed, unlisted].map((id) => ({
+        name: "models/" + id,
+        inputTokenLimit: 1048576,
+        outputTokenLimit: 65536,
+        supportedGenerationMethods: ["generateContent"],
+      })) });
+    }
+    if (url === "https://apikeys.googleapis.com/v2/" + resource + "/keyString") {
+      expect(requestHeaders.get("authorization")).toBe("Bearer test-verification-token");
+      return Response.json({ keyString: actualKey }, { status: verificationStatus });
+    }
+    if (url === "https://cloudbilling.googleapis.com/v1/projects/123/billingInfo") {
+      expect(requestHeaders.get("authorization")).toBe("Bearer test-verification-token");
+      return Response.json({ projectId: "sample", billingEnabled, billingAccountName });
+    }
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(requestHeaders.get("authorization")).toBe("Bearer " + key);
+    expect(JSON.parse(String(init.body))).toMatchObject({ model: listed, max_tokens: 1200 });
+    completions++;
+    return new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+  });
+  const chat = (model: string) => call({ action: "chat", provider: "Gemini", model,
+    paid: false, outputLimit: 1200, messages: [{ role: "user", content: "Pouze fiktivní zadání" }],
+  }, cookie);
+  expect((await chat(listed)).status).toBe(403);
+  actualKey = key;
+  expect((await chat(listed)).status).toBe(403);
+  billingEnabled = false;
+  expect((await chat(listed)).status).toBe(403);
+  billingAccountName = "";
+  expect((await chat(unlisted)).status).toBe(403);
+  verificationStatus = 401;
+  expect((await chat(listed)).status).toBe(403);
+  expect(completions).toBe(0);
+  verificationStatus = 200;
+  const passed = await chat(listed);
+  expect(passed.status).toBe(200);
+  await passed.text();
+  expect(completions).toBe(1);
+  billingEnabled = true;
+  expect((await chat(listed)).status).toBe(403);
+  expect(completions).toBe(1);
 });
 
 test("metered search needs server opt-in and returns inert public references", async () => {

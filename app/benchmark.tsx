@@ -1,11 +1,27 @@
 import { useActionDialog } from "./action-dialog";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, request } from "../client";
 import { finishError } from "../generation";
 import { events } from "../transport";
 import { assess, benchmarkTasks } from "../benchmark";
 import type { BenchmarkResult } from "../benchmark-result";
 import type { Model } from "../studio";
+import type { PreviewCheck } from "../preview-test";
+import { PreviewTests } from "./preview-tests";
+import { preview } from "./preview-frame";
+
+function visionFixture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 520;
+  canvas.height = 220;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#15305d";
+  for (const [x, y] of [[55, 60], [115, 60], [330, 60], [390, 60], [330, 125], [390, 125]])
+    ctx.fillRect(x, y, 42, 42);
+  return canvas.toDataURL("image/jpeg", 0.9);
+}
 
 export default function Benchmarks({
   provider,
@@ -26,29 +42,43 @@ export default function Benchmarks({
   );
   const [busy, B] = useState(false);
   const [message, M] = useState("");
+  const [runtime, setRuntime] = useState<{
+    result: BenchmarkResult;
+    source: string;
+    tests: PreviewCheck[];
+  }>();
+  const pending = useRef(false);
+  const requiresVision = task.id === "vision";
+  const canRun = !!model && enabled && (requiresVision
+    ? !!models.find((entry) => entry.id === model && entry.vision)
+    : true);
   async function run() {
-    if (
-      !model ||
-      !enabled ||
-      busy ||
-      (await ask({
+    if (!canRun || pending.current || busy) return;
+    pending.current = true;
+    if ((await ask({
         title: "Odeslat testovací data",
-        detail: "Odešlou se vestavěná data vybranému bezplatnému modelu.",
+        detail: "Vybranému bezplatnému modelu se odešlou jen vestavěná testovací data" +
+          (requiresVision ? " včetně testovacího obrázku." : "."),
         accept: "Spustit test",
-      })) === null
-    )
+      })) === null) {
+      pending.current = false;
       return;
+    }
     B(true);
     M("");
+    setRuntime(undefined);
     const start = performance.now();
     const result: BenchmarkResult = {
       task: task.name,
+      taskId: task.id,
       provider,
       model,
       date: new Date().toISOString(),
       ms: 0,
       assessment: "",
     };
+    let responseArrived = false;
+    let runningCheck = false;
     try {
       const response = await request("chat", {
         mode: task.mode,
@@ -56,6 +86,7 @@ export default function Benchmarks({
         model,
         paid: false,
         outputLimit: 1600,
+        ...(requiresVision ? { image: visionFixture() } : {}),
         messages: [{ role: "user", content: task.prompt }],
       });
       if (!response.body) throw Error("Prázdná odpověď.");
@@ -81,21 +112,32 @@ export default function Benchmarks({
       }
       const error = finishError(finish);
       if (error || !text.trim()) throw Error(error || "Chybí text.");
-      result.assessment = assess(task, text);
+      responseArrived = true;
+      const evaluated = assess(task, text);
+      result.assessment = evaluated.outcome === "manual" ? evaluated.text + "\n" + text.slice(0, 1600) : evaluated.text;
+      result.outcome = evaluated.outcome;
+      if (evaluated.runtime) {
+        runningCheck = true;
+        setRuntime({ result, source: preview(evaluated.runtime.files), tests: evaluated.runtime.tests });
+      }
     } catch (error) {
+      result.outcome = responseArrived ? "failed" : "unavailable";
       result.assessment =
         error instanceof Error ? error.message.slice(0, 200) : "Test selhal.";
     } finally {
       result.ms = Math.round(performance.now() - start);
-      save(result);
-      B(false);
+      if (!runningCheck) {
+        save(result);
+        pending.current = false;
+        B(false);
+      }
     }
   }
   return (
+    <>
     <fieldset disabled={busy || !enabled}>
       <p>
-        {provider} · jednotlivé bezplatné testy s vestavěnými daty. U kódu se
-        kontroluje struktura a obsah.
+        {provider} · každý test použije jeden bezplatný požadavek s vestavěnými daty. HTML úlohy ověřují skutečné kliknutí a změnu stavu v izolovaném náhledu.
       </p>
       <button
         onClick={() =>
@@ -117,7 +159,7 @@ export default function Benchmarks({
         <select value={model} onChange={(e) => select(e.target.value)}>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.name}
+                  {m.name} · {results.some((r) => r.provider === provider && r.model === m.id && r.outcome && r.outcome !== "unavailable") ? "testováno" : "živě neověřeno"}
             </option>
           ))}
         </select>
@@ -140,7 +182,8 @@ export default function Benchmarks({
           ))}
         </select>
       </label>
-      <button disabled={!model} onClick={() => void run()}>
+      {requiresVision && !canRun && <p>Vyber bezplatný model s podporou obrázků.</p>}
+      <button disabled={!canRun} onClick={() => void run()}>
         {busy ? "Probíhá test…" : "Spustit jeden test"}
       </button>
       {results.map((r, i) => (
@@ -153,9 +196,25 @@ export default function Benchmarks({
             {r.first ?? "—"} ms · {r.input ?? "—"} / {r.output ?? "—"} tokenů ·{" "}
             {r.cost ?? "—"} USD
           </p>
-          <p>{r.assessment}</p>
+          <p style={{ whiteSpace: "pre-wrap" }}>{r.assessment}</p>
         </article>
       ))}
     </fieldset>
+    {runtime && (
+      <PreviewTests
+        key={runtime.result.date}
+        source={runtime.source}
+        tests={runtime.tests}
+        autoRun
+        onComplete={(ok, error) => {
+          save({ ...runtime.result, outcome: ok ? "passed" : "failed",
+            assessment: ok ? "Funkční kontrola v prohlížeči prošla." : error || "Funkční kontrola v prohlížeči selhala.",
+          });
+          pending.current = false;
+          B(false);
+        }}
+      />
+    )}
+    </>
   );
 }

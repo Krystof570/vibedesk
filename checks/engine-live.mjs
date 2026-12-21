@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { unzipSync, strFromU8 } from "fflate";
 import assert from "node:assert/strict";
@@ -36,6 +37,11 @@ const scenarios = {
     prompt:
       "Vytvoř fiktivní českou technickou dokumentaci Project Studio jako dokument Markdown prostřednictvím jedné operace create. Nejméně šest pojmenovaných kapitol, přehled architektury, bezpečnost, testování, Windows, zálohování, dvě Markdown tabulky, nejméně 75 neprázdných řádků. Vlož právě jednou samostatnou testovací větu: Limit záloh je 7 dní. Vrať čistý JSON.",
   },
+  D: {
+    model: "nvidia/nemotron-3.5-super-vl:free",
+    prompt: (await readFile(new URL("../docs/v2.0/CLINIC_BENCHMARK_CS.md", import.meta.url), "utf8"))
+      .split("\n").find((line) => line.startsWith("> Vytvoř"))?.slice(2),
+  },
 };
 
 const unified = process.env.ENGINE_UNIFIED === "1";
@@ -55,7 +61,7 @@ if (unified) {
 
 const select = process.argv.slice(2);
 if (select.length !== 1 || !Object.hasOwn(scenarios, select[0]))
-  throw Error("Zvol A, B nebo C.");
+  throw Error("Zvol A, B, C nebo D (Studio Pramen).");
 const id = select[0],
   scenario = scenarios[id];
 const model = process.env.ENGINE_MODEL || scenario.model;
@@ -214,7 +220,13 @@ try {
   await approval("Spustit automatické kroky", "Spustit");
   await approval("Obnovit zálohu", "Obnovit");
   await page.goto(site);
-  await page.locator(".model").click();
+  if (process.env.ENGINE_PROVIDER && process.env.ENGINE_PROVIDER !== "OpenRouter") {
+    await click(page, "Nástroje Pro");
+    await click(page, "Poskytovatelé AI");
+    await page.locator("article").filter({
+      has: page.getByRole("heading", { name: process.env.ENGINE_PROVIDER, exact: true }),
+    }).getByRole("button", { name: "Vybrat model" }).click();
+  } else await page.locator(".model").click();
   await page.getByPlaceholder("Hledat model").fill(model);
   await page.getByRole("dialog").locator(".row button.grow").first().click();
   if (id !== "C") {
@@ -226,17 +238,102 @@ try {
     await page.getByLabel("Automaticky pokračovat").check();
     await page
       .getByLabel("Rozpočet tokenů (odhad)")
-      .fill(id === "A" ? "160000" : "95000");
-    if (id === "A") await page.getByLabel("Nejvýše kroků").fill("8");
-    await page.getByLabel("Nejvýše požadavků").fill("12");
+      .fill(id === "A" || id === "D" ? "160000" : "95000");
+    if (id === "A" || id === "D") await page.getByLabel("Nejvýše kroků").fill(id === "D" ? "12" : "8");
+    await page.getByLabel("Nejvýše požadavků").fill(id === "D" ? "16" : "12");
     await page.keyboard.press("Escape");
     await page.getByLabel("Pracovní režim").selectOption("AGENT");
+    if (id === "D") await page.getByLabel("Režim inteligence").selectOption("Deep Work");
   }
   await send(scenario.prompt);
   await proposal();
   const generationMs = Date.now() - started;
   console.log(JSON.stringify({ id, generationMs }));
-  if (id !== "C") {
+  if (id === "D") {
+    async function sources() {
+      const event = page.waitForEvent("download");
+      await click(page, "ZIP");
+      const data = await readFile(await (await event).path());
+      if (process.env.ENGINE_ZIP) await writeFile(process.env.ENGINE_ZIP, data, { mode: 0o600 });
+      return Object.fromEntries(Object.entries(unzipSync(data)).map(([path, value]) => [path, strFromU8(value)]));
+    }
+    const original = await sources();
+    files = Object.keys(original).length;
+    lines = Object.values(original).reduce((sum, code) => sum + code.split("\n").length, 0);
+    await click(page, "Náhled");
+    const frame = page.frameLocator('iframe[title="Živý náhled"]');
+    const shots = process.env.ENGINE_SCREENSHOTS;
+    if (shots) await mkdir(shots, { recursive: true });
+    async function verify(label, contents) {
+      const pages = Object.entries(contents).filter(([path]) => path.endsWith(".html"));
+      await check(label + " · počet, titulky a jazyk stránek", () => {
+        assert(pages.length >= 12);
+        assert(pages.every(([, html]) => /<title>[^<]+<\/title>/i.test(html)));
+        assert(pages.some(([, html]) => /<html\b[^>]*lang=["']?en/i.test(html)));
+        assert(pages.some(([, html]) => /<html\b[^>]*lang=["']?cs/i.test(html)));
+      });
+      const entry = frame.getByRole("heading", { level: 1 }).first();
+      await expect(entry).toBeVisible();
+      if (shots) await page.locator('iframe[title="Živý náhled"]').screenshot({ path: join(shots, label + "-desktop.png") });
+      for (const [test, names] of [["služby", /Služb|Services/i], ["ceník", /Ceník|Pricing/i], ["kontakt", /Kontakt|Contact/i]]) {
+        await check(label + " · navigace „" + test + "“", async () => {
+          const link = frame.getByRole("link", { name: names }).first();
+          const before = await entry.textContent();
+          await link.click({ timeout: 5000 });
+          await expect(entry).not.toHaveText(before ?? "", { timeout: 5000 });
+        });
+      }
+      await check(label + " · neplatný formulář", async () => {
+        const form = frame.locator("form").first();
+        await expect(form).toBeVisible({ timeout: 5000 });
+        assert.equal(await form.evaluate((node) => node.checkValidity()), false);
+        assert(await form.locator('input[type="email"]').count());
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(entry).toBeVisible();
+      await check(label + " · mobil bez přetečení", async () => {
+        assert(await frame.locator("html").evaluate((root) => root.scrollWidth <= root.clientWidth + 2));
+      });
+      if (shots) await page.locator('iframe[title="Živý náhled"]').screenshot({ path: join(shots, label + "-mobil.png") });
+      await page.setViewportSize({ width: 1440, height: 950 });
+    }
+    await verify("zacatek", original);
+    await page.getByLabel("Pracovní režim").selectOption("EDIT");
+    await page.getByLabel("Režim inteligence").selectOption("Thinking");
+    const edits = [
+      "Udělej hlavní stránku elegantnější.",
+      "Změň barevnou identitu na přírodní tóny a zachovej kontrast.",
+      "Přidej novou službu preventivní konzultace jako samostatnou stránku.",
+      "Promítni novou službu i do ceníku.",
+      "Aktualizuj anglickou verzi nové služby a ceníku.",
+      "Přidej fiktivní členku týmu Moniku Rákosovou do obou jazykových verzí.",
+      "Vylepši mobilní navigaci, aby šla celá obsloužit klávesnicí.",
+      "Oprav formulář, aby jasně reagoval na chybějící jméno a neplatný e-mail.",
+      "Přepracuj galerii a zachovej původní licence.",
+    ];
+    let before = original;
+    let beforeUndo = original;
+    for (const [index, edit] of edits.entries()) {
+      beforeUndo = before;
+      await send(edit);
+      await proposal();
+      const after = await sources();
+      const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+        .filter((path) => before[path] !== after[path]);
+      console.log(JSON.stringify({ id, edit: index + 1, prompt: edit, changed }));
+      await check("úprava " + (index + 1) + " · zachované stránky", () => {
+        assert(changed.length > 0);
+        assert(Object.keys(before).every((path) => Object.hasOwn(after, path)));
+      });
+      before = after;
+      if ([2, 5, 8].includes(index)) await verify("uprava-" + (index + 1), after);
+    }
+    await send("Vrať poslední změnu.");
+    await expect(page.getByText(/Obnovena předchozí verze položky/).last()).toBeVisible();
+    const restored = await sources();
+    await check("úprava 10 · návrat poslední změny", () => assert.deepEqual(restored, beforeUndo));
+    await verify("po-navratu", restored);
+  } else if (id !== "C") {
     const zip = page.waitForEvent("download");
     await click(page, "ZIP");
     const bytes = await readFile(await (await zip).path());

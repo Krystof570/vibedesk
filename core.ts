@@ -1,5 +1,6 @@
 import { studio, contextEntries } from "./studio";
 import { z } from "zod";
+import { visualReview } from "./visual-review";
 import { previewTests } from "./preview-test";
 import { relocateReferences } from "./project-index";
 import { changePath, fileChange, safePath } from "./project-files";
@@ -100,6 +101,8 @@ const chat = z.object({
       role: z.enum(["user", "assistant"]),
       text: z.string(),
       info: z.string().optional(),
+      visualReview: visualReview.optional(),
+      visualEdit: z.literal(true).optional(),
       superseded: z.boolean().optional(),
       op: operation.optional(),
       recovery: z

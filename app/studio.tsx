@@ -799,7 +799,7 @@ export function Studio(props: Props) {
               </h3>
               <small>
                 {v.enabled ? "Nakonfigurováno" : "Nenastaveno"} ·{" "}
-                {v.env + (["Ollama", "LMStudio"].includes(v.name) ? "_ENABLED" : "_API_KEY")}
+                {v.env + (["Ollama", "LMStudio", "LlamaCpp"].includes(v.name) ? "_ENABLED" : "_API_KEY")}
               </small>
               <p>{status[v.name] || "Kvóta neznámá"}</p>
               <button
@@ -811,7 +811,8 @@ export function Studio(props: Props) {
                       const m = await api("providerTest", { provider: v.name });
                       S({
                         ...status,
-                        [v.name]: m.models + " modelů · " + m.free + " zdarma",
+                        [v.name]: m.models + " modelů · " + m.free + " zdarma" +
+                          (typeof m.note === "string" ? " · " + m.note : ""),
                       });
                     } catch (e) {
                       S({ ...status, [v.name]: String(e) });

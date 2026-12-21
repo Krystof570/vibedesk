@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
           token,
           process.env.VERCEL_TOKEN,
           process.env.BRAVE_SEARCH_API_KEY,
+          process.env.GEMINI_VERIFICATION_TOKEN,
           ...providers().map((provider) => provider.key),
         ].some((value) => value && value.length >= 12 && text.includes(value))
       );
@@ -207,8 +208,8 @@ export async function POST(req: NextRequest) {
       )
         return fail("Možný tajný údaj v kontextu");
       const last = messages.at(-1)!;
-      if (image && (!router || !m.vision || last.role !== "user"))
-        return fail("Vyber na OpenRouteru model s podporou obrázků.");
+      if (image && ((!router && service.name !== "Gemini") || !m.vision || last.role !== "user"))
+        return fail("Vyber ověřený model OpenRouteru nebo Gemini s podporou obrázků.");
       // Inline only. Never fetch a URL supplied by the workspace.
       const content = image
         ? [
@@ -235,9 +236,8 @@ export async function POST(req: NextRequest) {
         return fail("Zkrať kontext nebo zvol model s větším oknem.");
       }
       if (
-        (stage && (!outputLimit || paid || image ||
-          (router && !m.params.includes("max_tokens")))) ||
-        (outputLimit && (!m.free || (!router && !service.local)))
+        (stage && (!outputLimit || paid || image)) ||
+        (outputLimit && (!m.free || (!service.local && !m.params.includes("max_tokens"))))
       )
         return fail("Agent vyžaduje bezplatný model s omezením výstupu.", 403);
       const localTimeout = Number(process.env.DESK_LOCAL_STREAM_SECONDS || 270);
@@ -265,6 +265,8 @@ export async function POST(req: NextRequest) {
             stream: true,
             ...(router
               ? { stream_options: { include_usage: true }, ...options }
+              : service.name === "LlamaCpp" || service.name === "Gemini"
+                ? { stream_options: { include_usage: true } }
               : {}),
             ...(outputLimit
               ? {
@@ -273,6 +275,9 @@ export async function POST(req: NextRequest) {
                     options.max_tokens ?? outputLimit,
                   ),
                 }
+              : {}),
+            ...((service.name === "Gemini" || service.local) && !outputLimit
+              ? { max_tokens: options.max_tokens }
               : {}),
             ...((stage === "architecture" || stage === "edit-plan" || stage === "edit-files") && m.params.includes("response_format")
               ? { response_format: { type: "json_object" } }
@@ -397,6 +402,9 @@ export async function POST(req: NextRequest) {
       return json({
         models: models.length,
         free: models.filter((x) => x.free).length,
+        ...(service.name === "Gemini" && !models.some((x) => x.free)
+          ? { note: "Chybí ověřený bezplatný model. Zkontroluj fakturaci projektu a platnost GEMINI_VERIFICATION_TOKEN." }
+          : {}),
       });
     }
     if (b.action === "research") return json(await research(b));

@@ -1,6 +1,7 @@
 import { create, propose } from "./core";
 import { parseProposal } from "./generation";
 import { engine } from "./formula";
+import type { PreviewCheck } from "./preview-test";
 
 const doc = { ...create("Dokumenty", "Plán"), id: "benchmark-doc" };
 doc.data.text = "# Záměr\nPraha.\n\n# Rozpočet\n100 Kč.";
@@ -22,14 +23,14 @@ export const benchmarkTasks = [
     name: "HTML",
     mode: "EDIT",
     prompt:
-      "Vrať operaci file pro index.html. Vytvoř tlačítko Pozdrav, které po kliknutí ukáže Ahoj.",
+      "Vrať operaci file pro index.html. Kliknutí na tlačítko #start Pozdrav změní text #output z Čeká na Ahoj.",
   },
   {
     id: "multi",
     name: "Více souborů",
     mode: "EDIT",
     prompt:
-      "Vrať @@APP se soubory index.html a script.js. HTML načte script.js a zobrazí tlačítko Start.",
+      "Vrať @@APP se soubory index.html a script.js. HTML načte script.js. Kliknutí na tlačítko #start změní text #output z Čeká na Hotovo. Interakci proveď v script.js.",
   },
   {
     id: "debug",
@@ -61,11 +62,61 @@ export const benchmarkTasks = [
     prompt:
       "Vysvětli chování této funkce pro prázdné pole i [1,2]. function total(items){ return items.reduce((sum,n)=>sum+n,0); }",
   },
+  {
+    id: "czech",
+    name: "Přesné české zadání",
+    mode: "ASK",
+    prompt: "Balík obsahuje sedm modrých, tři červené a jednu zelenou knihu. Zelenou odlož a polovinu zbývajících daruj. Odpověz jediným českým slovem označujícím počet knih, které zůstanou v balíku.",
+  },
+  {
+    id: "conversation",
+    name: "Česká konverzace",
+    mode: "ASK",
+    prompt: "Klient chce oznámit zpoždění webu. Zeptej se slušně na dvě chybějící informace a navrhni jednu krátkou českou zprávu, která neslibuje neznámý termín.",
+  },
+  {
+    id: "web",
+    name: "Návrh vícestránkového webu",
+    mode: "PLAN",
+    prompt: "Česky navrhni vizuální a informační strukturu fiktivního kulturního domu. Popiš tři stránky, mobilní menu, hierarchii textu, kontrast a ověření navigace. Vynech generické propagační fráze a nevymýšlej skutečné údaje.",
+  },
+  {
+    id: "analysis",
+    name: "Porozumění dokumentu",
+    mode: "ASK",
+    prompt: 'Text: O předání se hlasovalo v září. Rozpočet byl 5 400 Kč, revize stanovila nový rozpočet 4 800 Kč. Pilot započal v srpnu. Vrať pouze JSON se dvěma klíči rozpocet (aktuální částka jako číslo) a pilot (počáteční měsíc v prvním pádu), bez Markdownu.',
+  },
+  {
+    id: "vision",
+    name: "Vizuální rozpoznání",
+    mode: "ASK",
+    prompt: "Na snímku jsou dvě skupiny stejně velkých čtverců. Urči skupinu s větším počtem čtverců. Odpověz jedním slovem vlevo nebo vpravo.",
+  },
 ] as const;
 export type BenchmarkTask = (typeof benchmarkTasks)[number];
-export function assess(task: BenchmarkTask, result: string) {
-  if (task.id === "review")
-    return "Text dorazil. Věcná správnost vyžaduje kontrolu.";
+
+type Assessment = {
+  outcome: "passed" | "failed" | "manual";
+  text: string;
+  runtime?: { files: Record<string, string>; tests: PreviewCheck[] };
+};
+
+const outcome = (valid: boolean): Assessment => ({
+  outcome: valid ? "passed" : "failed",
+  text: valid ? "Předem stanovená kontrola prošla." : "Předem stanovená kontrola selhala.",
+});
+
+export function assess(task: BenchmarkTask, result: string): Assessment {
+  if (["review", "conversation", "web"].includes(task.id))
+    return { outcome: "manual", text: "Výstup vyžaduje lidské posouzení." };
+  if (task.id === "czech" || task.id === "vision") {
+    const expected = task.id === "czech" ? "pět" : "vpravo";
+    return outcome(result.trim().toLocaleLowerCase("cs").replace(/\.$/, "") === expected);
+  }
+  if (task.id === "analysis") {
+    const data = JSON.parse(result.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1"));
+    return outcome(data?.rozpocet === 4800 && data?.pilot === "srpen" && Object.keys(data).length === 2);
+  }
   const contextList =
     task.id === "debug"
       ? [context(app, "script.js")]
@@ -77,21 +128,24 @@ export function assess(task: BenchmarkTask, result: string) {
   const op = parseProposal(result, original, contextList);
   if (!op) throw Error("Chybí strukturovaná operace.");
   const output = propose(op, original).data;
-  const valid =
-    task.id === "html"
-      ? /<button\b/i.test(output.files["index.html"] || "") &&
-        (output.files["index.html"] || "").includes("Ahoj")
-      : task.id === "multi"
-        ? !!output.files["script.js"] &&
-          (output.files["index.html"] || "").includes("script.js")
-        : task.id === "debug"
+  if (task.id === "html" || task.id === "multi") {
+    if (!output.files["index.html"] || (task.id === "multi" && !output.files["script.js"])) return outcome(false);
+    const check = { selector: "#output", fill: "", value: "", visible: false, restart: false };
+    return {
+      outcome: "manual",
+      text: "Čeká na funkční kontrolu v izolovaném náhledu.",
+      runtime: { files: output.files, tests: [
+        { ...check, name: "Výchozí stav", expected: "Čeká", click: "" },
+        { ...check, name: "Změna po kliknutí", expected: task.id === "html" ? "Ahoj" : "Hotovo", click: "#start" },
+      ] },
+    };
+  }
+  const valid = task.id === "debug"
           ? output.files["script.js"] ===
             app.data.files["script.js"].replace("totla", "total")
           : task.id === "document"
             ? output.text === doc.data.text.replace("100", "250")
             : (output.sheets.List1?.[2]?.[0] || "").startsWith("=") &&
               engine(output.sheets.List1)("A3") === 9;
-  return valid
-    ? "Kontrola výsledku prošla."
-    : "Operace je platná, kontrola výsledku selhala.";
+  return outcome(valid);
 }

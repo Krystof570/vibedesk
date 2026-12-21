@@ -11,5 +11,7 @@ export const benchmarkResult = z.object({
   output: z.number().optional(),
   cost: z.number().optional(),
   assessment: z.string(),
+  taskId: z.string().optional(),
+  outcome: z.enum(["passed", "failed", "manual", "unavailable"]).optional(),
 });
 export type BenchmarkResult = z.infer<typeof benchmarkResult>;

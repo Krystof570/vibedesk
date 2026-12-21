@@ -9,6 +9,7 @@ const endpoints = {
   NVIDIA: "https://integrate.api.nvidia.com/v1/",
   Ollama: "http://127.0.0.1:11434/v1/",
   LMStudio: "http://127.0.0.1:1234/v1/",
+  LlamaCpp: "http://127.0.0.1:11435/v1/",
   OpenAI: "https://api.openai.com/v1/",
   Custom: "",
 };
@@ -16,7 +17,7 @@ export function providers() {
   return Object.entries(endpoints).map(([name, url]) => {
     const env = name.toUpperCase(),
       key = process.env[env + "_API_KEY"];
-    const local = name === "Ollama" || name === "LMStudio",
+    const local = name === "Ollama" || name === "LMStudio" || name === "LlamaCpp",
       custom = name === "Custom";
     const base = custom ? process.env.CUSTOM_BASE_URL || "" : url;
     const enabled =
@@ -27,6 +28,93 @@ export function providers() {
   });
 }
 type Provider = ReturnType<typeof providers>[number];
+
+const geminiFreeModels = new Set([
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen",
+]);
+
+const geminiModels = z.object({
+  models: z.array(z.object({
+    name: z.string().regex(/^models\/[\w.-]+$/),
+    displayName: z.string().optional(),
+    inputTokenLimit: z.number().int().positive(),
+    outputTokenLimit: z.number().int().positive(),
+    supportedGenerationMethods: z.array(z.string()),
+  })),
+});
+
+// Cloud Billing must describe the project owning this exact key. Checking a
+// separately configured project ID could authorize a key from a billed project.
+async function geminiBillingDisabled(key: string) {
+  const token = process.env.GEMINI_VERIFICATION_TOKEN;
+  const resource = process.env.GEMINI_KEY_RESOURCE ?? "";
+  const match = /^(projects\/\d+)\/locations\/global\/keys\/[\w-]+$/.exec(resource);
+  if (!token || !match) return false;
+  const options = {
+    redirect: "error",
+    cache: "no-store",
+    headers: { Authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(8000),
+  } as const;
+  try {
+    const binding = z.object({ keyString: z.string() }).parse(await readJson(
+      await fetch("https://apikeys.googleapis.com/v2/" + resource + "/keyString", options),
+      "Ověření projektu Gemini",
+    ));
+    if (binding.keyString !== key) return false;
+    const billing = z.object({
+      projectId: z.string().min(1),
+      billingEnabled: z.boolean(),
+      billingAccountName: z.string().optional(),
+    }).parse(await readJson(await fetch(
+      "https://cloudbilling.googleapis.com/v1/" + match[1] + "/billingInfo",
+      options,
+    ), "Ověření fakturace Gemini"));
+    return billing.billingEnabled === false && !billing.billingAccountName;
+  } catch {
+    // Unknown, expired, missing permission, or malformed is never free.
+    return false;
+  }
+}
+
+async function geminiCatalog(key: string) {
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+    {
+      redirect: "error",
+      headers: { "x-goog-api-key": key },
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    },
+  ).catch(() => undefined);
+  if (!response?.ok) {
+    await response?.body?.cancel().catch(() => {});
+    throw Error("Katalog Gemini je nedostupný. Ověř klíč a přístup modelů v AI Studiu.");
+  }
+  const { models } = geminiModels.parse(await readJson(response, "Katalog Gemini"));
+  const verified = await geminiBillingDisabled(key);
+  return models.filter((model) =>
+    model.supportedGenerationMethods.includes("generateContent"),
+  ).map((model) => {
+    const id = model.name.slice("models/".length);
+    const listed = geminiFreeModels.has(id);
+    const free = listed && verified;
+    return {
+      id,
+      name: model.displayName || id,
+      provider: "Gemini",
+      pricing: free ? { prompt: 0, completion: 0 } : {} as Record<string, number>,
+      context_length: model.inputTokenLimit,
+      max: model.outputTokenLimit,
+      params: listed ? ["max_tokens", "response_format", "structured_outputs"] : [],
+      vision: listed,
+      free,
+    };
+  });
+}
+
 export function headers(p: Provider): Record<string, string> {
   return p.key
     ? { Authorization: "Bearer " + p.key }
@@ -46,10 +134,12 @@ const modelInfo = z.object({
   architecture: z
     .object({ input_modalities: z.array(z.string()).optional() })
     .nullish(),
+  meta: z.object({ n_ctx: z.number().int().positive().optional() }).optional(),
 });
 export async function catalog(p: Provider) {
   const router = p.name === "OpenRouter";
   if (!p.enabled && !router) throw Error("Poskytovatel není připojen.");
+  if (p.name === "Gemini" && p.key) return geminiCatalog(p.key);
   const url = new URL(p.base);
   if (
     !p.local &&
@@ -89,7 +179,7 @@ export async function catalog(p: Provider) {
         name: m.name || m.id,
         provider: p.name,
         pricing: router ? m.pricing || {} : {},
-        context_length: m.context_length || 0,
+        context_length: m.context_length || (p.name === "LlamaCpp" ? m.meta?.n_ctx : 0) || 0,
         max: m.top_provider?.max_completion_tokens || undefined,
         params: m.supported_parameters || [],
         vision: m.architecture?.input_modalities?.includes("image") === true,

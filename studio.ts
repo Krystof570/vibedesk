@@ -310,6 +310,21 @@ export function rank(
       : route;
   function score(m: Model) {
     const records = recent.get(m.id) ?? [];
+    const benchmarkTasks =
+      purpose === "programování" ? ["html", "multi"] :
+      purpose === "oprava" ? ["debug"] :
+      purpose === "přesná úprava" ? ["document", "debug"] :
+      purpose === "obrázek" ? ["vision"] :
+      purpose === "dokument" || purpose === "analýza" ? ["analysis", "document"] :
+      purpose === "data" ? ["sheet"] : ["czech"];
+    const benchmarkSamples = p.studio.benchmarks.filter((entry) =>
+      entry.provider === provider && entry.model === m.id && entry.taskId &&
+      benchmarkTasks.includes(entry.taskId) &&
+      (entry.outcome === "passed" || entry.outcome === "failed"),
+    ).slice(0, 6);
+    const benchmarkScore = benchmarkSamples.reduce((sum, entry) =>
+      sum + (entry.outcome === "passed" ? 5 : -5), 0,
+    ) / (benchmarkSamples.length + 2);
     const quality =
       records.reduce(
         (n, r) =>
@@ -321,7 +336,7 @@ export function rank(
         0,
       ) / (records.length + 2);
     return (
-      quality +
+      quality + benchmarkScore +
       (m.free ? 10 : 0) -
       Number(m.pricing?.prompt || 0) * 1e6 +
       (complex
@@ -352,7 +367,7 @@ export function rank(
         (!options.stage ||
           (m.free &&
             (!m.max || m.max >= 2048) &&
-            (provider === "Ollama" || provider === "LMStudio" || m.params?.includes("max_tokens")))) &&
+            (["Ollama", "LMStudio", "LlamaCpp"].includes(provider) || m.params?.includes("max_tokens")))) &&
         (!m.context_length || m.context_length > tokens + 500) &&
         (style !== "Vision" || m.vision),
     )

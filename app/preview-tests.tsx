@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { previewCheck, type PreviewCheck } from "../preview-test";
 import { previewEntries } from "./preview-data";
 import { preview, previewDocument } from "./preview-frame";
@@ -21,6 +21,7 @@ type Run = {
   index: number;
   id: string;
   entries: [string, string][];
+  passed: boolean;
   timer?: ReturnType<typeof setTimeout>;
 };
 
@@ -41,12 +42,14 @@ export function PreviewTests({
   save,
   repair,
   autoRun,
+  onComplete,
 }: {
   source: string | undefined;
   tests: PreviewCheck[];
   save?: (tests: PreviewCheck[]) => void;
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
+  onComplete?: (ok: boolean, error?: string) => void;
 }) {
   const [form, formSet] = useState(initial);
   const [frameSource, frameSet] = useState("");
@@ -55,12 +58,16 @@ export function PreviewTests({
   const [tested, testedSet] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
   const active = useRef<Run>(undefined);
+  const completed = useRef(onComplete);
+  completed.current = onComplete;
 
   function stop(message = "") {
-    clearTimeout(active.current?.timer);
+    const run = active.current;
+    clearTimeout(run?.timer);
     active.current = undefined;
     frameSet("");
     errorSet(message);
+    if (run) completed.current?.(!message && run.passed && run.index === run.steps.length, message);
   }
 
   function load(run: Run) {
@@ -140,6 +147,7 @@ export function PreviewTests({
       ]);
       run.id = "";
       run.index++;
+      run.passed = run.passed && data.ok;
       if (!data.ok || run.index === run.steps.length) {
         testedSet(run.source);
         stop();
@@ -164,6 +172,7 @@ export function PreviewTests({
       index: 0,
       id: "",
       entries: [],
+      passed: true,
     };
     resultsSet([]);
     errorSet("");
@@ -333,13 +342,19 @@ export function ProposalChecks({
   tests,
   repair,
   autoRun,
+  onComplete,
 }: {
   files: Record<string, string>;
   tests: PreviewCheck[];
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
+  onComplete?: (ok: boolean, error?: string) => void;
 }) {
   const [active, activate] = useState(!!autoRun);
+  const contents = JSON.stringify(files);
+  const sources = useMemo(() => JSON.parse(contents) as Record<string, string>, [contents]);
+  const completed = useRef(onComplete);
+  completed.current = onComplete;
   const [built, setBuilt] = useState<{
     files: Record<string, string>;
     source?: string;
@@ -348,31 +363,34 @@ export function ProposalChecks({
   useEffect(() => {
     if (!active) return;
     let current = true;
-    const entry = scriptEntry(files);
+    const entry = scriptEntry(sources);
     void (
-      entry ? compilePreview(files, entry) : Promise.resolve(undefined)
+      entry ? compilePreview(sources, entry) : Promise.resolve(undefined)
     ).then(
       (output) => {
-        if (current) setBuilt({ files, source: preview(files, output) });
+        if (current) setBuilt({ files: sources, source: preview(sources, output) });
       },
       (error) => {
-        if (current)
+        if (current) {
+          const message = String(error.message || error).slice(0, 300);
           setBuilt({
-            files,
-            error: String(error.message || error).slice(0, 300),
+            files: sources,
+            error: message,
           });
+          completed.current?.(false, message);
+        }
       },
     );
     return () => {
       current = false;
     };
-  }, [files, active]);
+  }, [sources, active]);
 
   if (!active)
     return (
       <button onClick={() => activate(true)}>Ověřit návrh v náhledu</button>
     );
-  if (built?.files !== files)
+  if (built?.files !== sources)
     return <p role="status">Připravuji testovací náhled…</p>;
   if (built.error)
     return <p role="status">Sestavení návrhu selhalo. {built.error}</p>;
@@ -381,6 +399,7 @@ export function ProposalChecks({
       source={built.source}
       repair={repair}
       autoRun={autoRun}
+      onComplete={onComplete}
       tests={
         tests.length
           ? tests

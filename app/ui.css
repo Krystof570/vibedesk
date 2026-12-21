@@ -599,6 +599,7 @@ aside h4 {
   border-radius: var(--r-2);
 }
 .frameStage > iframe {
+  isolation: isolate;
   max-width: 100%;
   background: #fff;
   border: 1px solid var(--line);
