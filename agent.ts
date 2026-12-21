@@ -81,7 +81,7 @@ export function relevantContext(
 }
 
 export function contextualChange(text: string) {
-  return /^(?:prosím\s+)?(?:uprav|změň|oprav|vylepši|udělej|přepracuj|doplň|přidej)(?:\s|$)/i.test(
+  return /^(?:prosím\s+)?(?:uprav|změň|oprav|vylepši|udělej|přepracuj|doplň|přidej|promítni|aktualizuj|přelož|zkrať|vrať)(?:\s|$)/i.test(
     text.trim(),
   );
 }
@@ -110,27 +110,38 @@ export function focusedContext(item: Item, query: string) {
   const index = item.kind === "Aplikace" ? indexedItem(item) : undefined;
   if (index) {
     const text = query.toLowerCase();
+    const aliases = [
+      [/ceník|rozpočet|cenu|cen[uoy]/i, "pricing prices price cenik"],
+      [/služb|konzultac/i, "services service sluzby"],
+      [/člen|týmu|personál/i, "team staff tym"],
+      [/formulář|kontakt/i, "contact form kontakt"],
+      [/galeri|fotografi/i, "gallery galerie photos"],
+      [/anglick|jazyk/i, "english language lang en"],
+      [/navigac|menu/i, "navigation menu nav"],
+    ] as const;
+    const expanded = [query, ...aliases.filter(([pattern]) => pattern.test(text)).map(([, words]) => words)].join(" ");
     const explicit = [...index.entries.keys()].filter((path) =>
       text.includes(path.toLowerCase()),
     );
-    const visual = /hezč|styl|barv|vzhled|typograf|rozložen/i.test(text);
+    const visual = /hezč|styl|barv|vzhled|typograf|rozložen|elegantn|vizuáln/i.test(text);
     const initial = explicit.length
       ? explicit
       : [
-          ...(index.entries.has("index.html") ? ["index.html"] : []),
+          ...(index.entries.has("index.html") && (visual || /úvod|hlavní strán/i.test(text)) ? ["index.html"] : []),
           ...(visual
             ? [...index.entries.keys()]
                 .filter((path) => path.endsWith(".css"))
                 .slice(0, 2)
             : []),
         ];
-    const paths = searchIndex(index, query, initial).slice(0, 4);
+    const paths = searchIndex(index, expanded, initial).slice(0, 4);
     if (!paths.length) {
       const first = index.entries.entries().next().value;
       if (first) paths.push({ path: first[0], item: first[1], score: 0 });
     }
-    return paths.flatMap(({ path, item: source }) => {
-      const text = codeExcerpt(source, query, 2400);
+    return paths.flatMap(({ path, item: source }, index) => {
+      const budget = explicit.includes(path) ? 2400 : index === 0 ? 2400 : 1150;
+      const text = codeExcerpt(source, expanded, budget);
       return text && !sensitive(text)
         ? [
             JSON.stringify({

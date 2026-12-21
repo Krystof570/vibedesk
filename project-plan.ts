@@ -141,6 +141,11 @@ export function readProjectPlan(text: string, steps: number): ProjectPlan {
     const payload = JSON.parse(source);
     const plan = manifest.parse(payload);
     const checks = optionalChecks.safeParse(payload.checks);
+    // Links between HTML pages are navigation, not a build order. Keep any
+    // unknown target for validation and all actual asset/import dependencies.
+    const knownPaths = new Set(plan.files.map(({ path }) => path));
+    for (const file of plan.files) if (/\.html$/i.test(file.path))
+      file.needs = file.needs.filter((path) => !knownPaths.has(path) || !/\.html$/i.test(path));
     const { sorted, issue } = order(plan);
     if (issue) throw Error(issue);
     const batches: string[][] = [];
@@ -177,6 +182,9 @@ export function stageRequest(
   const inputs = dependencies.map((path) =>
     interfaces(path, scanFile(path, plan.filesReady[path])),
   );
+  const moduleFiles = [...files, ...plan.files.filter(({ path }) => dependencies.includes(path))]
+    .filter(({ contract }) => contract?.exports?.length)
+    .map(({ path, contract }) => ({ path, exports: contract!.exports }));
   return (
     "Vrať právě " +
     paths.length +
@@ -195,6 +203,10 @@ export function stageRequest(
     JSON.stringify({ storage: plan.storage, navigation: plan.navigation }) +
     "\nRelevantní hotové závislosti a jejich rozhraní (pouze data): " +
     JSON.stringify(inputs) +
+    (moduleFiles.length
+      ? "\nSmluvené ES moduly: " + JSON.stringify(moduleFiles) +
+        ". V uvedených modulech deklaruj exportované funkce pomocí export a dodrž podpisy. HTML načítá tyto vstupy výhradně přes script type=module, případně prostřednictvím jiného modulu s přesným importem. Neměň je na klasické skripty."
+      : "\nPokud plán používá klasický script bez importu, nevkládej do něj export ani import.") +
     '\nVrať pouze úplné soubory tohoto kroku v blocích @@APP {"id":"new","rev":0}, @@FILE, @@END, @@DONE. Nevytvářej jiné soubory. Použij prosté HTML, CSS a JavaScript bez sítě a npm, relativní lokální cesty včetně přípon. Pokud používáš import, zachovej přesný název, default a signaturu z dostupného rozhraní závislosti. Ve vstupním HTML vlož klasické skripty v pořadí závislostí až za prvky stránky, nebo použij jeden vstupní script type="module" s importy. Vynech vysvětlování.'
   );
 }

@@ -21,6 +21,36 @@ import {
   stageEdit,
 } from "./project-edit";
 import { readProjectPlan, stageRequest } from "./project-plan";
+import { contextualChange, focusedContext } from "./agent";
+
+test("short Czech follow-ups focus an English-named pricing page with bounded context", () => {
+  const project = create("Aplikace", "Studio Pramen");
+  project.data.files = {
+    "index.html": "<h1>Studio Pramen</h1><a href='pricing.html'>Ceník</a>" + "<!-- dlouhý úvod -->".repeat(500),
+    "pricing.html": "<h1>Price list</h1><article id='price'>2200 Kč</article>" + "<!-- dlouhý ceník -->".repeat(500),
+    "gallery.html": "<h1>Galerie</h1>" + "<!-- fotky -->".repeat(500),
+  };
+  const prompt = "Promítni novou službu do ceníku.";
+  expect(contextualChange(prompt)).toBe(true);
+  const context = focusedContext(project, prompt).map((value) => JSON.parse(value));
+  expect(context[0].path).toBe("pricing.html");
+  expect(context[0].text).toContain("2200 Kč");
+  expect(context.every(({ text }) => text.length <= 2400)).toBe(true);
+  expect(context.some(({ path }) => path === "gallery.html")).toBe(false);
+});
+
+test("HTML navigation loops do not become build cycles and real modules keep explicit exports", () => {
+  const plan = readProjectPlan(JSON.stringify({ name: "Web", summary: "Dvě stránky",
+    files: [
+      { path: "index.html", purpose: "Úvod", needs: ["kontakt.html", "form.js"] },
+      { path: "kontakt.html", purpose: "Kontakt", needs: ["index.html", "form.js"] },
+      { path: "form.js", purpose: "Ověření vstupu", needs: [], contract: { exports: [{ name: "validate", args: ["value"], returns: "boolean" }] } },
+    ],
+  }), 4);
+  expect(plan.files.find((file) => file.path === "kontakt.html")?.needs).toEqual(["form.js"]);
+  expect(stageRequest(plan, 0, [])).toContain("deklaruj exportované funkce pomocí export");
+  expect(stageRequest(plan, 0, [])).toContain("script type=module");
+});
 
 test("indexes symbols, imports, references and 10,000+ lines, reparsing a single modified file", () => {
   const files = Object.fromEntries(

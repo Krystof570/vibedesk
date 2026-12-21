@@ -609,6 +609,28 @@ aside h4 {
 .frameLoading {
   border-radius: var(--r-2);
 }
+.previewSlot {
+  display: contents;
+}
+.previewBig {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg);
+}
+.previewBig > .frameStage {
+  flex: 1;
+  min-height: 0;
+}
+.previewBig > .frameStage > iframe {
+  height: 100%;
+  margin: 0 auto;
+  display: block;
+}
 
 /* ───────── 10 · Dotyk, pohyb a tisk ───────── */
 @media (pointer: coarse) {

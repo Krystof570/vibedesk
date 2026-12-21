@@ -55,6 +55,29 @@ test("sandbox", async ({ page: p }) => {
   await expect(f.getByText("Funguje!")).toBeVisible();
   await expect(p.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
 });
+test("preview can be maximized and closed with Escape", async ({ page: p }) => {
+  await p.locator(".quick").getByText("Aplikace", { exact: true }).click();
+  await p.getByText("Náhled", { exact: true }).click();
+  const f = p.frameLocator("iframe");
+  await expect(f.getByText("Vyzkoušet")).toBeVisible();
+  const before = await p.locator("iframe").boundingBox();
+  await p.getByRole("button", { name: "Maximalizovat náhled" }).click();
+  const big = await p.locator("iframe").boundingBox();
+  expect(big!.height).toBeGreaterThan(before!.height);
+  await expect(
+    p.getByRole("button", { name: "Zavřít maximalizaci" }),
+  ).toBeVisible();
+  await f.getByText("Vyzkoušet").click();
+  await expect(f.getByText("Funguje!")).toBeVisible();
+  // Keys typed inside the sandboxed frame never reach the page, so focus the page first.
+  await p.getByText("Živý náhled", { exact: true }).click();
+  await p.keyboard.press("Escape");
+  await expect(
+    p.getByRole("button", { name: "Zavřít maximalizaci" }),
+  ).toHaveCount(0);
+  await expect(f.getByText("Funguje!")).toBeVisible();
+  await expect(p.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
+});
 test("projects, isolation, local backup", async ({ page: p }) => {
   await p.locator(".box textarea").fill("Soukromý koncept");
   await p.getByText("Nastavení", { exact: true }).click();

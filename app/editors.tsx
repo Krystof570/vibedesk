@@ -1017,6 +1017,21 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
   );
   const capturing = useRef(false);
   const [captureBusy, setCaptureBusy] = useState(false);
+  const [big, setBig] = useState(false);
+  const maximize = useRef<HTMLButtonElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!big) return;
+    dismiss.current?.focus();
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        setBig(false);
+        maximize.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [big]);
   useEffect(() => () => clearTimeout(checkTimeout.current), []);
 
   const [visual, picking] = useState(false),
@@ -1690,6 +1705,9 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
               <option value="768px">Tablet</option>
               <option value="375px">Mobil</option>
             </select>
+            <button ref={maximize} disabled={!frameDocument} onClick={() => setBig(true)}>
+              Maximalizovat náhled
+            </button>
             <button
               onClick={() => {
                 R(restart + 1);
@@ -1799,20 +1817,35 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
               </p>
             )}
             {frameDocument ? (
-              <Sandbox
+              <div className={big ? "previewBig" : "previewSlot"}>
+                {big && <div className="bar">
+                  <strong>Živý náhled</strong>
+                  <select aria-label="Šířka náhledu (maximalizováno)" value={width} onChange={(e) => W(e.target.value)}>
+                    <option value="100%">Počítač</option>
+                    <option value="768px">Tablet</option>
+                    <option value="375px">Mobil</option>
+                  </select>
+                  <button ref={dismiss} onClick={() => {
+                    setBig(false);
+                    maximize.current?.focus();
+                  }}>Zavřít maximalizaci</button>
+                </div>}
+                <Sandbox
                 key={frameDocument.session}
                 frame={frame}
                 width={width}
                 source={frameDocument.html}
                 visual={visual}
                 layout={JSON.stringify([
+                  big,
                   debug,
                   syntaxError,
                   bundle?.error,
                   Boolean(picked),
                   Boolean(dataError),
                 ])}
-              />
+                />
+              </div>
             ) : (
               !bundle?.error &&
               !syntaxError && <p role="status">Sestavuji náhled…</p>
