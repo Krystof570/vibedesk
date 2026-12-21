@@ -3,6 +3,18 @@ import { engine } from "./formula";
 import { create, free, propose, safePath, sensitive, backup } from "./core";
 import { NextRequest } from "next/server";
 import { POST } from "./app/api/route";
+import { chatHistory } from "./app/chat-history";
+
+test("the conversation keeps the original request without replaying intermediate agent source", () => {
+  const history = chatHistory([
+    { role: "user", text: "Zachovej mobilní navigaci." },
+    { role: "assistant", job: "draft", text: "@@FILE styles.css\n" + "a{}\n".repeat(4000) },
+    { role: "assistant", job: "draft", text: "@@FILE index.html\n<h1>Test</h1>", target: "site" },
+  ], [], 20, 6000);
+  expect(history.map(({ content }) => content)).toEqual([
+    "Zachovej mobilní navigaci.", "Projektová změna · návrh",
+  ]);
+});
 test("formulas, dependencies and cycles", () => {
   const rows = [
     ["2", "4"],

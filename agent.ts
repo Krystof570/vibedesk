@@ -140,16 +140,19 @@ export function focusedContext(item: Item, query: string) {
       if (first) paths.push({ path: first[0], item: first[1], score: 0 });
     }
     return paths.flatMap(({ path, item: source }, index) => {
-      const budget = explicit.includes(path) ? 2400 : index === 0 ? 2400 : 1150;
-      const text = codeExcerpt(source, expanded, budget);
-      return text && !sensitive(text)
+      const styleSource = visual && path.endsWith(".css");
+      const budget = explicit.includes(path) || index === 0 || styleSource ? 2400 : 1150;
+      const styleQuery = styleSource && /hlavní|úvod|elegantn|hezč/i.test(text)
+        ? "hero header nav " + expanded : expanded;
+      const excerpt = codeExcerpt(source, styleQuery, budget);
+      return excerpt && !sensitive(excerpt)
         ? [
             JSON.stringify({
               id: item.id,
               rev: item.rev,
               name: item.name,
               path,
-              text,
+              text: excerpt,
             }),
           ]
         : [];

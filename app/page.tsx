@@ -1211,7 +1211,6 @@ function Desk({
     const limits = run?.limits ?? u.execution;
     const profile =
       draftRepair?.job.intelligence ?? job?.intelligence ?? u.intelligence;
-    const history = stage ? [] : messages;
     const evidence =
       !stage && u.recallHistory
         ? olderEvidence(
@@ -1251,6 +1250,10 @@ function Desk({
       ...attachments,
       ...(run && !stage ? relevantContext(p.items, text, attachments) : []),
     ];
+    const targetedEdit = !stage && mode === "EDIT" && !!selected.length && (editing || !!visualPatch);
+    const history = stage ? [] : targetedEdit
+      ? chatHistory(c.messages, p.items, Math.min(s.window, 7), Math.min(u.historyBudget, 3500))
+      : messages;
     const task = recover?.recovery?.prompt ?? editContext?.instruction ?? text;
     const memoryUsed =
       u.remember && !["files", "edit-files"].includes(stage ?? "")
@@ -1275,7 +1278,9 @@ function Desk({
           targets.join(" ")
         : "";
     const instructions = [
-      profile === "Instant" ? "" : intelligenceGuidance[profile],
+      targetedEdit
+        ? "Proveď pouze vyžádanou cílenou změnu. Vrať jednu samostatnou místní operaci jako JSON. Pro náhradu úryvků použij replace nebo replaceBatch. Pokud změnu z podkladů nelze připravit, polož jednu krátkou upřesňující otázku."
+        : profile === "Instant" ? "" : intelligenceGuidance[profile],
       visualCheck ? visualReviewInstruction : "",
       image && paired
         ? "Porovnání přiložených screenshotů. První je vlevo, druhý vpravo. Uváděj pouze vizuálně doložitelné rozdíly."
@@ -1911,6 +1916,7 @@ function Desk({
           mode,
           provider,
           strictEdit: strict && selected.length === 1,
+          ...(targetedEdit ? { targetedEdit: true } : {}),
           paid: paidAllowed,
           image: image || undefined,
           messages: outgoing,

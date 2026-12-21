@@ -229,7 +229,7 @@ export async function POST(req: NextRequest) {
         options = outputOptions(
           m,
           JSON.stringify(messages).length + (image ? 4096 : 0),
-          !!stage,
+          !!stage || (b.mode === "EDIT" && b.targetedEdit === true),
           profile,
           b.mode === "ASK",
         );

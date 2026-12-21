@@ -20,6 +20,7 @@ export function chatHistory(
     const message = messages[index];
     if (
       message.recovery ||
+      (message.role === "assistant" && message.job && !message.target && !message.op) ||
       message.info === "GitHub" ||
       sensitive(message.text)
     )

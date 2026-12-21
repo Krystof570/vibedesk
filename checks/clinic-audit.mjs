@@ -1,5 +1,5 @@
 import { chromium, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const site = new URL(process.env.ENGINE_SITE || "http://127.0.0.1:3080").origin;
@@ -25,13 +25,40 @@ try {
   });
   await expect(page.getByRole("dialog", { name: "Kontext" })).toBeVisible();
   await page.keyboard.press("Escape");
+  if (process.env.ENGINE_REPAIR) {
+    await page.locator(".model").click();
+    await page.getByPlaceholder("Hledat model").fill(process.env.ENGINE_MODEL || "nvidia/nemotron-3.5-lightning:free");
+    await page.getByRole("dialog").locator(".row button.grow").first().click();
+    await page.getByLabel("Pracovní režim").selectOption("EDIT");
+    await page.locator(".box textarea").fill(
+      "Oprav potvrzení kontaktního formuláře. Po platném vyplnění a odeslání má být skutečně vidět. Zachovej lokální ukázku bez sítě, ostatní funkce a všechny ostatní stránky.",
+    );
+    page.on("request", (request) => {
+      if (!request.url().endsWith("/api") || request.method() !== "POST") return;
+      const body = request.postDataJSON();
+      if (body.action === "chat") {
+        assert.equal(body.paid, false);
+        console.log(JSON.stringify({ repairModel: body.model, requested: true }));
+      }
+    });
+    await page.getByTitle("Odeslat", { exact: true }).click();
+    const permission = page.getByRole("dialog", { name: "Odeslat zadání k AI" });
+    await permission.getByRole("button", { name: "Odeslat k AI", exact: true }).click();
+    const result = page.locator("section.assistant").last();
+    const proposal = result.getByText("Zkontrolovat změnu", { exact: true });
+    const failure = result.getByText("Nedokončená odpověď", { exact: true });
+    await proposal.or(failure).first().waitFor({ timeout: 290000 });
+    if (await failure.isVisible()) throw Error(await result.getByRole("alert").innerText());
+    await proposal.click();
+    await page.getByRole("dialog", { name: "Návrh změny" }).getByRole("button", { name: "Přijmout", exact: true }).click();
+  }
   await page.getByText("Náhled", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Ukládat data náhledu" }).check();
   const iframe = page.locator('iframe[title="Živý náhled"]');
   const frame = iframe.contentFrame();
   const run = async (label, check) => {
-    try { await check(); console.log(JSON.stringify({ label, ok: true })); }
-    catch (error) { console.log(JSON.stringify({ label, ok: false, error: error.message.split("\n")[0] })); }
+    try { await check(); console.log(JSON.stringify({ label, ok: true })); return true; }
+    catch (error) { console.log(JSON.stringify({ label, ok: false, error: error.message.split("\n")[0] })); return false; }
   };
   await run("anglická navigace na úvodní stránce", async () => {
     const link = frame.getByRole("link", { name: "Služby", exact: true }).first();
@@ -45,7 +72,7 @@ try {
     await expect(frame.locator("html")).toHaveAttribute("lang", "en");
     await expect(frame.getByRole("heading", { level: 1 })).toHaveText(/contact/i);
   });
-  await run("platný formulář zobrazí místní potvrzení", async () => {
+  const formWorks = await run("platný formulář zobrazí místní potvrzení", async () => {
     const form = frame.locator("form").first();
     await form.locator('input[required]:not([type="email"])').first().fill("Fiktivní uživatel");
     await form.locator('input[type="email"]').fill("fiktivni@example.invalid");
@@ -53,6 +80,11 @@ try {
     await form.getByRole("button").last().click();
     await expect(frame.getByText(/nikam neodesílá|nikam neodesíláme|no data.{0,30}sent/i).last()).toBeVisible();
   });
+  if (formWorks && process.env.ENGINE_REPAIR_ZIP) {
+    const download = page.waitForEvent("download");
+    await page.getByText("ZIP", { exact: true }).click();
+    await writeFile(process.env.ENGINE_REPAIR_ZIP, await readFile(await (await download).path()), { mode: 0o600 });
+  }
   await page.getByLabel("Stránka náhledu").selectOption("index.html");
   await page.getByLabel("Šířka živého náhledu").selectOption("375px");
   await run("mobilní menu při aktivaci mění stav", async () => {

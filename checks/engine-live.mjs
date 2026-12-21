@@ -64,6 +64,7 @@ if (select.length !== 1 || !Object.hasOwn(scenarios, select[0]))
   throw Error("Zvol A, B, C nebo D (Studio Pramen).");
 const id = select[0],
   scenario = scenarios[id];
+const editsOnly = id === "D" && process.env.ENGINE_EDIT_ONLY === "1" && !!process.env.ENGINE_RESUME;
 const model = process.env.ENGINE_MODEL || scenario.model;
 const login = await fetch(site + "/api", {
   method: "POST",
@@ -201,7 +202,7 @@ const proposal = async () => {
   const deadline = Date.now() + 780000;
   for (;;) {
     if (Date.now() >= deadline) throw Error("Návrh nebyl dokončen do limitu benchmarku.");
-    await ready.or(blocker).last().waitFor({ timeout: 620000 });
+    await ready.or(blocker).last().waitFor({ timeout: 5000 }).catch(() => undefined);
     if (await ready.count()) break;
     await new Promise((resolve) => setTimeout(resolve, 1250));
     if (await ready.count()) break;
@@ -228,6 +229,13 @@ const proposal = async () => {
             .slice(0, 400),
       );
     }
+    const state = await workspace().catch(() => undefined);
+    const project = state?.projects.find(({ id }) => id === state.current);
+    const latest = project?.chats.find(({ id }) => id === project.active)?.messages.at(-1);
+    const active = project?.studio.tasks.at(-1);
+    if (latest?.role === "assistant" && !latest.job && !latest.op && !latest.recovery &&
+      !["Čeká", "Plánování", "Probíhá"].includes(active?.status))
+      throw Error("Model odpověděl textem bez použitelného návrhu změny.");
   }
   await click(page, "Zkontrolovat změnu");
   await click(page, "Přijmout");
@@ -269,7 +277,7 @@ try {
   } else await page.locator(".model").click();
   await page.getByPlaceholder("Hledat model").fill(model);
   await page.getByRole("dialog").locator(".row button.grow").first().click();
-  if (id !== "C") {
+  if (id !== "C" && !editsOnly) {
     await page
       .getByRole("button", { name: /Agent Studio/ })
       .first()
@@ -287,12 +295,14 @@ try {
     await page.getByLabel("Pracovní režim").selectOption("AGENT");
     if (id === "D") await page.getByLabel("Režim inteligence").selectOption("Deep Work");
   }
-  if (process.env.ENGINE_RESUME) {
-    await page.getByRole("button", { name: /Agent Studio/ }).first().click();
-    await click(page, "Pokračovat v úkolu");
-    await expect(page.getByRole("dialog", { name: "Spustit automatické kroky" })).toHaveCount(0);
-  } else await send(scenario.prompt);
-  await proposal();
+  if (!editsOnly) {
+    if (process.env.ENGINE_RESUME) {
+      await page.getByRole("button", { name: /Agent Studio/ }).first().click();
+      await click(page, "Pokračovat v úkolu");
+      await expect(page.getByRole("dialog", { name: "Spustit automatické kroky" })).toHaveCount(0);
+    } else await send(scenario.prompt);
+    await proposal();
+  }
   const generationMs = Date.now() - started;
   console.log(JSON.stringify({ id, generationMs }));
   if (id === "D") {
