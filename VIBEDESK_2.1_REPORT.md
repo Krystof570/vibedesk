@@ -6,6 +6,7 @@ Kandidát `2.1.0-rc.1` navazuje na `2eacc4a`. Rozpracovaná 2.1 byla uložena do
 
 - Katalog llama.cpp používá pevnou loopback adresu a povolené místní modely. Gemini vyžaduje publikovanou nulovou cenu konkrétního modelu pro Free, aktuální katalog a ověření vypnuté fakturace projektu, kterému skutečně patří daný klíč. Přehled ověřených podmínek a postup připojení jsou v [dokumentaci poskytovatelů](docs/v2.1/PROVIDERS_CS.md).
 - Krátké české úpravy typu „Promítni novou službu do ceníku“ najdou relevantní soubory i při anglických názvech. Vedlejší úryvky mají menší rozpočet. Agent po přerušení předá konkrétní důvod selhání, zachová dosavadní plán, revize a hotové dávky.
+- Český pokyn může začínat cílovým souborem, například „V souboru cenik.html změň cenu na 800 Kč“. Regresní test se simulovanou odpovědí ověřil předání omezeného kontextu, potvrzení revizní náhrady a cenu ve skutečném náhledu.
 - Plán rozlišuje navigační odkazy mezi HTML stránkami a skutečné závislosti při sestavení. Zadání aktuální dávky výslovně vyžaduje sjednané ES exporty a standardní `script type=module`. Kompatibilní model dostane schéma plánu. Chybný plán může ukázat pole, které neprošlo validací.
 - Testy modelů rozlišují funkční ověření, ruční posouzení a nedostupnost. HTML test klikne na skutečný ovládací prvek a ověří stav před a po akci. Výsledky ověřených úloh mají omezenou váhu při směrování příbuzných úloh.
 - Zachycení náhledu v kompatibilním Chromium omezuje stopu na jediný sandboxovaný iframe. Ostatní prohlížeče mohou přiložit vlastní snímek. Posouzení snímku vyžaduje potvrzení konkrétního Vision požadavku. Zjištění se validují, navržené úpravy patří ke stejné revizi a přijetí vyžaduje průchod dostupných kontrol. Uživatelský výběr karty Chrome byl v regresním scénáři simulovaný. Izolovaný browser test a kliknutí po opravě byly skutečné.
@@ -41,9 +42,9 @@ Pomocí `ENGINE_EDIT_ONLY=1`, `ENGINE_EDIT_START` a `ENGINE_EDIT_END` lze zopako
 
 ## Nasazení a regresní ověření
 
-Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `a77c45a08c06ef7a286e76c192d397da2dfe504d`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
+Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `dec54835bf35efe51f0b4e13536011ea41e824f8`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
 
-- Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 69/69 a Playwright 62/62. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
+- Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 70/70 a Playwright 63/63. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
 - Browser scénáře ověřily obsah ZIP, editovatelný DOCX, vzorce XLSX, náhled, konflikt revize, historii, obnovení dávky, HTTP 503 a HTTP 429. GitHub scénáře aplikace používají řízené odpovědi včetně schvalovaného zápisu. Skutečné čtení soukromého repozitáře a push integrační větve proběhly přes autorizovaný GitHub účet. Aplikační GitHub token v tomto prostředí nebyl nastavený.
 - Produkční stránka odpověděla HTTP 200 na síťovém rozhraní hostitele. Soukromý portál bez přihlášení odpověděl HTTP 401. API ověřilo verzi, revizi, zabezpečenou cookie, odmítnutí chatu bez přihlášení a blokaci cizího původu i placeného modelu.
 
@@ -62,7 +63,7 @@ Dokončený běh s obnovami měl 14 zaznamenaných požadavků na plánování a
 | Jazyky | Přepínač mění jazyk dokumentu, ale názvy odkazů a hlavní nadpis kontaktu zůstávají česky. Žádná z 12 stránek neobsahuje atributy s anglickým textem, které její skript očekává. |
 | Design a galerie | Desktop i mobil byly vizuálně zkontrolovány. Hierarchie a rozvržení jsou jednodušší než u referenčního Dentivisu. Části používají odlišné struktury menu a galerii tvoří výplně. Profesionální cílová úroveň nebyla dosažena. |
 
-Nezávislou kontrolu uloženého ZIP lze zopakovat příkazem `node --env-file=.env.local checks/clinic-audit.mjs docs/v2.1/studio-pramen/prvni-verze.zip` proti místnímu VibeDesku na portu z `ENGINE_SITE`.
+Nezávislou kontrolu uloženého ZIP lze zopakovat příkazem `node --env-file=.env.local checks/clinic-audit.mjs docs/v2.1/studio-pramen/prvni-verze.zip` proti místnímu VibeDesku na portu z `ENGINE_SITE`. Pro `po-benchmarku.zip` zapni `ENGINE_CLINIC_FOLLOWUPS=1`, aby se ověřila také cena a překlad nové karty. Při selhání kontroly skript vrací nenulový kód.
 
 ### Navazující změny
 
@@ -84,4 +85,4 @@ Třetí zadání o přidání samostatné služby nejprve vrátilo jen otázku b
 
 Pokračování s kroky 4 až 10 a následné cílené opakování kroku 4 využily sedm požadavků na bezplatný Nemotron 3.5 Super VL. Model vykázal celkem 33 304 vstupních a 8 631 výstupních tokenů a 0 USD. Druhé samostatné prohlížečové ověření potvrdilo novou položku ceníku, překlad nové karty, klávesovou aktivaci mobilního menu a izolaci náhledu. Překlad hlavní navigace a kontaktu a potvrzení formuláře znovu selhaly. ZIP po benchmarku obsahuje 15 souborů a 1 784 řádků. [Výsledný ZIP](docs/v2.1/studio-pramen/po-benchmarku.zip)
 
-Pracovní projekt uchovává rozhovor a revize. Načti jej funkcí **Projekty → Importovat projekt**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)
+Pracovní projekt uchovává rozhovor a revize. Import v čistém prohlížeči a reload ověřily zachování 15 souborů, 55 zpráv a pěti revizí aplikace. Načti jej přes **Projekty → Importovat**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)

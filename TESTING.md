@@ -1,6 +1,6 @@
 # Ověření VibeDesku 2.1
 
-`real-intelligence.spec.ts` ověřuje souhlas k Vision, izolaci, cílený diff a skutečný funkční test. `desk.spec.ts` ověřuje zachování iframe při maximalizaci. Spustitelné živé scénáře jsou `checks/model-quality-live.mjs` a `checks/engine-live.mjs D`. Reprodukce a výsledky jsou v reportu. [Report 2.1](VIBEDESK_2.1_REPORT.md)
+`real-intelligence.spec.ts` ověřuje souhlas k Vision, izolaci, cílený diff, české zadání začínající názvem souboru a výsledek v reálném náhledu. `desk.spec.ts` ověřuje zachování iframe při maximalizaci. Živé scénáře poskytují `checks/model-quality-live.mjs` a `checks/engine-live.mjs D`. Uložený výsledek bez dalších volání modelu kontroluje `checks/clinic-audit.mjs`. [Report 2.1](VIBEDESK_2.1_REPORT.md)
 
 # Ověření
 

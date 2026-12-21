@@ -1,6 +1,6 @@
 # VibeDesk 2.1 · Real Intelligence
 
-Běží ověřování kandidáta `2.1.0-rc.1` z integrační větve `release/v2.1-complete-integration`. Propojuje nové ovládání z větve Claude, ověřované cenové podmínky, llama.cpp, úpravy kontextu a testování vizuálních změn. Živý Qwen i OpenRouter byly připojeny k VibeDesku. Stav benchmarků a nasazení je v reportu. [Report 2.1](VIBEDESK_2.1_REPORT.md)
+Kandidát `2.1.0-rc.1` z větve `release/v2.1-complete-integration` integruje ovládání z větve Claude, ověřování bezplatných modelů, llama.cpp a cílené úpravy kontextu. Živý Qwen zvládl vytvořit interaktivní HTML. Studio Pramen prošlo generováním s obnovou dokončených souborů, deseti navazujícími zadáními a importem projektu po reloadu. Překlad navigace a potvrzení kontaktního formuláře zůstávají nedokončené. Čistá instalace, lint, typecheck a build prošly. Vitest 70/70, Playwright 63/63, audit závislostí bez nálezu. Soukromý náhled běží z commitu `dec5483`. [Report 2.1](VIBEDESK_2.1_REPORT.md)
 
 # VibeDesk 2.0 · Advanced Intelligence & Autonomous Workspace
 
