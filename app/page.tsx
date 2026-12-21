@@ -1249,10 +1249,6 @@ function Desk({
     const instructions = [
       profile === "Instant" ? "" : intelligenceGuidance[profile],
       visualCheck ? visualReviewInstruction : "",
-      recover?.recovery?.reason
-        ? "Předchozí pokus skončil (diagnostický podklad): " +
-          JSON.stringify(recover.recovery.reason.slice(0, 360))
-        : "",
       image && paired
         ? "Porovnání přiložených screenshotů. První je vlevo, druhý vpravo. Uváděj pouze vizuálně doložitelné rozdíly."
         : "",
@@ -1693,6 +1689,10 @@ function Desk({
           "\nPožadavek: " +
           task +
           resume +
+          (recover?.recovery?.reason
+            ? "\nPředchozí pokus skončil (diagnostický podklad): " +
+              JSON.stringify(recover.recovery.reason.slice(0, 360))
+            : "") +
           "\n" +
           (stage ? "" : rules[mode]) +
           targetHint,

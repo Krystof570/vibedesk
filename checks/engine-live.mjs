@@ -160,8 +160,10 @@ const approval = async (label, action) => {
   });
 };
 const send = async (text) => {
+  const previous = await page.locator("section.assistant").count();
   await page.locator(".box textarea").fill(text);
   await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(page.locator("section.assistant").nth(previous)).toBeVisible({ timeout: 45000 });
 };
 const proposal = async () => {
   const ready = page.getByText("Zkontrolovat změnu", { exact: true });
@@ -241,6 +243,8 @@ try {
       .fill(id === "A" || id === "D" ? "160000" : "95000");
     if (id === "A" || id === "D") await page.getByLabel("Nejvýše kroků").fill(id === "D" ? "12" : "8");
     await page.getByLabel("Nejvýše požadavků").fill(id === "D" ? "16" : "12");
+    if (id === "D" && process.env.ENGINE_REPAIRS === "2")
+      await page.getByLabel("Nejvýše oprav kroku").fill("2");
     await page.keyboard.press("Escape");
     await page.getByLabel("Pracovní režim").selectOption("AGENT");
     if (id === "D") await page.getByLabel("Režim inteligence").selectOption("Deep Work");
@@ -265,6 +269,11 @@ try {
     const shots = process.env.ENGINE_SCREENSHOTS;
     if (shots) await mkdir(shots, { recursive: true });
     async function verify(label, contents) {
+      await page.setViewportSize({ width: 1440, height: 950 });
+      const chooser = page.getByLabel("Stránka náhledu");
+      if (await chooser.count()) await chooser.selectOption("index.html");
+      const maximize = page.getByRole("button", { name: "Maximalizovat náhled", exact: true });
+      if (await maximize.count()) await maximize.click();
       const pages = Object.entries(contents).filter(([path]) => path.endsWith(".html"));
       await check(label + " · počet, titulky a jazyk stránek", () => {
         assert(pages.length >= 12);
@@ -296,6 +305,8 @@ try {
       });
       if (shots) await page.locator('iframe[title="Živý náhled"]').screenshot({ path: join(shots, label + "-mobil.png") });
       await page.setViewportSize({ width: 1440, height: 950 });
+      const dismiss = page.getByRole("button", { name: "Zavřít maximalizaci", exact: true });
+      if (await dismiss.count()) await dismiss.click();
     }
     await verify("zacatek", original);
     await page.getByLabel("Pracovní režim").selectOption("EDIT");

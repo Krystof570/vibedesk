@@ -1,4 +1,4 @@
-# VibeDesk 2.0 Advanced Intelligence · kandidát vydání
+# VibeDesk 2.1 Real Intelligence · kandidát vydání
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 
@@ -9,11 +9,11 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v2.0-advanced-intelligence https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v2.1-complete-integration https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou v [reportu VibeDesk 2.0](VIBEDESK_2.0_REPORT.md).
+Rozsah a výsledky ověření jsou v [reportu VibeDesk 2.1](VIBEDESK_2.1_REPORT.md).
 
 ## Vytvoření větší aplikace
 
