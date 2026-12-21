@@ -19,14 +19,29 @@ Pokusy pracovaly s fiktivními daty, schválenými bezplatnými modely a normál
 - Druhý pokus se stejným modelem skončil u neplatného plánového výstupu po 165 s, 2 požadavcích, 4 343 vstupních a 6 543 výstupních tokenech, oba za 0 USD. Zpřesnili jsme schéma odpovědi a způsob, jakým benchmark čeká na skutečný stav opravy.
 - Qwen v krátké české úloze vrátil 129 vstupních a 3 výstupní tokeny za přibližně 18,4 s včetně čekání na místní slot. Odpověď nesplnila předepsaný jednoslovný výsledek. Tato úloha opravdu prošla VibeDeskem a nebyla simulovaná.
 - Vision test modelu Gemma 4 přes OpenRouter zastavil HTTP 429. Výsledek obrazové analýzy se neposuzoval.
+- Qwen vytvořil HTML se skutečnou interakcí. Test ověřil stav „Čeká“, klikl v sandboxu a ověřil změnu na „Ahoj“. Vykázal 904 vstupních a 131 výstupních tokenů. Celkový čas byl 321,4 s včetně čekání ve frontě, vlastní výpočet v llama.cpp trval přibližně 61,2 s. Návrh cílené úpravy dokumentu stejný model vrátil s chybným cílem nebo revizí. VibeDesk ho odmítl po 10,2 s při spotřebě 929 vstupních a 32 výstupních tokenů.
+- Větší pokus přes Qwen vykonal první požadavek za přibližně 467 s na CPU. Nevedl k ověřenému webu. Druhý místní pokus o plán byl ukončen, aby na stejném výpočetním slotu doběhly kratší funkční testy. Server potvrdil zrušení. Žádné místní požadavky nepoužily placená API.
+- GLM 5.3 v pokusu o Studio Pramen vrátil HTTP 429 před vygenerováním plánu. Prohlížeč zachoval úkol ve stavu „Čeká na dostupnost poskytovatele“ v uložené záloze.
+- Další pokus přes Nemotron vrátil plán se 14 soubory a první úplnou dávku. Porovnání stejného živého výstupu v obou verzích ukázalo, že validátor 2.0 hledal ovládací prvky chybně v samotném `scripts.js`. Validátor 2.1 ověřil nárok až proti hotovým stránkám a zachoval `styles.css` i `scripts.js` bez nového požadavku. Schopnost celého webu funkčně pracovat vyžaduje dokončení zbývajících dávek a kontrolu stránek.
 
 ## Reprodukce
 
 Na místním VibeDesku nastav prostřednictvím soukromé `.env.local` pouze ověřené bezplatné poskytovatele. Skripty využívají přihlášení do VibeDesku, prohlížeč Chromium a fiktivní vstupy. Neměň hlavní relaci prohlížeče, skripty mají vlastní kontext.
 
 ```sh
+mkdir -p test-results
 ENGINE_SITE=http://127.0.0.1:3072 node --env-file=.env.local checks/model-quality-live.mjs LlamaCpp qwen3-4b-instruct-2507 czech html document
 ENGINE_SITE=http://127.0.0.1:3072 ENGINE_BACKUP=./test-results/clinic.json node --env-file=.env.local checks/engine-live.mjs D
 ```
 
 Pro uložení skutečného výsledku lze zadat `ENGINE_SCREENSHOTS` a `ENGINE_ZIP` do soukromé složky. Podklady pro všech deset navazujících změn a kontrolní kritéria jsou v [zadání Studio Pramen](docs/v2.0/CLINIC_BENCHMARK_CS.md).
+
+Při pokračování v testu nastav `ENGINE_RESUME` na uložený `ENGINE_BACKUP` a zvol nový výstupní soubor pro zálohu. Skript obnoví pouze nový samostatný testovací profil.
+
+## Nasazení a regresní ověření
+
+Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `5c1b5e2815be02e343a3548e774e15ed2982bb16`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
+
+- Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 68/68 a Playwright 62/62. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
+- Browser scénáře ověřily obsah ZIP, editovatelný DOCX, vzorce XLSX, náhled, konflikt revize, historii, obnovení dávky, HTTP 503 a HTTP 429. GitHub scénáře aplikace používají řízené odpovědi včetně schvalovaného zápisu. Skutečné čtení soukromého repozitáře a push integrační větve proběhly přes autorizovaný GitHub účet. Aplikační GitHub token v tomto prostředí nebyl nastavený.
+- Produkční stránka odpověděla HTTP 200 na síťovém rozhraní hostitele. Soukromý portál bez přihlášení odpověděl HTTP 401. API ověřilo verzi, revizi, zabezpečenou cookie, odmítnutí chatu bez přihlášení a blokaci cizího původu i placeného modelu.

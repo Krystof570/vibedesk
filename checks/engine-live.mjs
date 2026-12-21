@@ -1,5 +1,5 @@
 import { chromium, expect } from "@playwright/test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { unzipSync, strFromU8 } from "fflate";
@@ -177,6 +177,22 @@ async function workspace() {
     };
   }));
 }
+const backupPath = process.env.ENGINE_BACKUP;
+let backupPending;
+async function saveBackup() {
+  if (!backupPath || backupPending) return backupPending;
+  backupPending = (async () => {
+    const state = await workspace();
+    if (!state?.projects?.length) return;
+    const pending = backupPath + ".pending";
+    await writeFile(pending, JSON.stringify(state, null, 2), { mode: 0o600 });
+    await rename(pending, backupPath);
+  })().catch((error) => {
+    console.log(JSON.stringify({ id, checkpoint: "failed", error: String(error.message).slice(0, 130) }));
+  }).finally(() => { backupPending = undefined; });
+  return backupPending;
+}
+const checkpointTimer = backupPath ? setInterval(() => void saveBackup(), 30000) : undefined;
 const proposal = async () => {
   const ready = page.getByText("Zkontrolovat změnu", { exact: true });
   const blocker = page
@@ -601,15 +617,14 @@ try {
   );
   process.exitCode = 1;
 } finally {
+  clearInterval(checkpointTimer);
   await page
     .locator("footer")
     .filter({ hasText: "Uloženo lokálně" })
     .waitFor({ timeout: 5000 })
     .catch(() => {});
-  if (process.env.ENGINE_BACKUP) {
-    const state = await workspace().catch(() => undefined);
-    if (state) await writeFile(process.env.ENGINE_BACKUP, JSON.stringify(state, null, 2), { mode: 0o600 });
-  }
+  await backupPending;
+  await saveBackup();
   const summary = await page
     .evaluate(
       () =>
