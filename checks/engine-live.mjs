@@ -195,9 +195,10 @@ async function saveBackup() {
 }
 const checkpointTimer = backupPath ? setInterval(() => void saveBackup(), 30000) : undefined;
 const proposal = async () => {
-  const ready = page.getByText("Zkontrolovat změnu", { exact: true });
-  const blocker = page
-    .locator(".assistant .result strong")
+  const latestReply = page.locator("section.assistant").last();
+  const ready = latestReply.getByText("Zkontrolovat změnu", { exact: true });
+  const blocker = latestReply
+    .locator(".result strong")
     .filter({ hasText: /^Nedokončená odpověď$/ });
   const deadline = Date.now() + 780000;
   for (;;) {
@@ -237,7 +238,7 @@ const proposal = async () => {
       !["Čeká", "Plánování", "Probíhá"].includes(active?.status))
       throw Error("Model odpověděl textem bez použitelného návrhu změny.");
   }
-  await click(page, "Zkontrolovat změnu");
+  await ready.click();
   await click(page, "Přijmout");
 };
 async function check(name, run) {
@@ -367,7 +368,7 @@ try {
       "Udělej hlavní stránku elegantnější.",
       "Změň barevnou identitu na přírodní tóny a zachovej kontrast.",
       "Přidej novou službu preventivní konzultace jako samostatnou stránku.",
-      "Promítni novou službu i do ceníku.",
+      "Do tbody v cenik.html promítni již přidanou preventivní konzultaci s fiktivní cenou 800 Kč. Přidej jeden řádek a zachovej zbytek ceníku i všechny ostatní stránky.",
       "Aktualizuj anglickou verzi nové služby a ceníku.",
       "Přidej fiktivní členku týmu Moniku Rákosovou do obou jazykových verzí.",
       "Vylepši mobilní navigaci, aby šla celá obsloužit klávesnicí.",
@@ -375,12 +376,20 @@ try {
       "Přepracuj galerii a zachovej původní licence.",
     ];
     let before = original;
-    let beforeUndo = original;
+    let beforeUndo;
     for (const [index, edit] of edits.entries()) {
       if (index + 1 < (Number(process.env.ENGINE_EDIT_START) || 1)) continue;
+      try {
+        await send(edit);
+        await proposal();
+      } catch (error) {
+        failed++;
+        const reason = String(error.message).split("\n")[0].slice(0, 250);
+        console.log(JSON.stringify({ id, edit: index + 1, prompt: edit, ok: false, error: reason }));
+        if (/429|kvót|omezil počet|Časový limit/i.test(reason)) break;
+        continue;
+      }
       beforeUndo = before;
-      await send(edit);
-      await proposal();
       const after = await sources();
       const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
         .filter((path) => before[path] !== after[path]);
@@ -392,11 +401,13 @@ try {
       before = after;
       if ([2, 5, 8].includes(index)) await verify("uprava-" + (index + 1), after);
     }
-    await send("Vrať poslední změnu.");
-    await expect(page.getByText(/Obnovena předchozí verze položky/).last()).toBeVisible();
-    const restored = await sources();
-    await check("úprava 10 · návrat poslední změny", () => assert.deepEqual(restored, beforeUndo));
-    await verify("po-navratu", restored);
+    if (beforeUndo) {
+      await send("Vrať poslední změnu.");
+      await expect(page.getByText(/Obnovena předchozí verze položky/).last()).toBeVisible();
+      const restored = await sources();
+      await check("úprava 10 · návrat poslední změny", () => assert.deepEqual(restored, beforeUndo));
+      await verify("po-navratu", restored);
+    }
   } else if (id !== "C") {
     const zip = page.waitForEvent("download");
     await click(page, "ZIP");

@@ -40,9 +40,9 @@ Při pokračování v testu nastav `ENGINE_RESUME` na uložený `ENGINE_BACKUP` 
 
 ## Nasazení a regresní ověření
 
-Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `5919a9eb47a1fb38c7f19015e2f994a98f7b62e6`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
+Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `a77c45a08c06ef7a286e76c192d397da2dfe504d`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
 
-- Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 68/68 a Playwright 62/62. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
+- Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 69/69 a Playwright 62/62. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
 - Browser scénáře ověřily obsah ZIP, editovatelný DOCX, vzorce XLSX, náhled, konflikt revize, historii, obnovení dávky, HTTP 503 a HTTP 429. GitHub scénáře aplikace používají řízené odpovědi včetně schvalovaného zápisu. Skutečné čtení soukromého repozitáře a push integrační větve proběhly přes autorizovaný GitHub účet. Aplikační GitHub token v tomto prostředí nebyl nastavený.
 - Produkční stránka odpověděla HTTP 200 na síťovém rozhraní hostitele. Soukromý portál bez přihlášení odpověděl HTTP 401. API ověřilo verzi, revizi, zabezpečenou cookie, odmítnutí chatu bez přihlášení a blokaci cizího původu i placeného modelu.
 
@@ -68,5 +68,7 @@ Nezávislou kontrolu uloženého ZIP lze zopakovat příkazem `node --env-file=.
 První zadání „Udělej hlavní stránku elegantnější“ původně vrátilo pouze analýzu. Po zkrácení historie a vynechání již vygenerovaných mezivýsledků vrátil stejný model revizně chráněný návrh za 11,6 s místo 253,4 s. Vstup klesl z 8 839 na 4 823 tokenů a výstup z 11 099 na 668 tokenů. Návrh upravil `styles.css` a `index.html`. Nové selektory se na úvodní stránce nepoužily a oba zachycené snímky mají stejná obrazová data. Vizuální kritérium proto neprošlo.
 
 Druhý přijatý návrh zachoval soubory a změnil barevnost samostatného ceníku. Barevnost celého webu nedokončil. Anglické texty a zobrazení potvrzení formuláře v této verzi opět neprošly funkčním auditem. Samostatnou opravu formuláře s Nemotron 3.5 Lightning zastavil časový limit 270 s. [ZIP po dvou přijatých návrzích](docs/v2.1/studio-pramen/po-dvou-upravach.zip) · [Snímek po úpravách](docs/v2.1/studio-pramen/po-dvou-upravach.png)
+
+Třetí zadání o přidání samostatné služby nejprve vrátilo jen otázku bez návrhu. Po zapojení revizně chráněného plánu skutečný Nemotron změnil `sluzby.html` a vytvořil `sluzba-4.html`. Zbylých 13 souborů zůstalo beze změny. Navigace na Služby, Ceník a Kontakt, mobilní rozměr a odmítnutí prázdného formuláře se po této změně znovu ověřily. [ZIP po třetí přijaté změně](docs/v2.1/studio-pramen/po-trech-upravach.zip)
 
 Pracovní projekt umožňuje navázat s rozhovorem a revizemi. Načti jej funkcí **Projekty → Importovat projekt**. [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)
