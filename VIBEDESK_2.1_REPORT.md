@@ -40,8 +40,23 @@ Při pokračování v testu nastav `ENGINE_RESUME` na uložený `ENGINE_BACKUP` 
 
 ## Nasazení a regresní ověření
 
-Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `5c1b5e2815be02e343a3548e774e15ed2982bb16`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
+Soukromý Codex Preview na portu 3000 provozuje `2.1.0-rc.1` z commitu `5919a9eb47a1fb38c7f19015e2f994a98f7b62e6`. Dokumentační commity jsou nad ověřeným sestavením. Lokální model je dostupný při běhu místního procesu llama.cpp. Po restartu prostředí může vyžadovat znovuspuštění samostatného modelového serveru.
 
 - Čistá instalace přes `npm ci`, lint, TypeScript a produkční build prošly. Vitest 68/68 a Playwright 62/62. Audit produkčních závislostí vrátil 0 nalezených zranitelností.
 - Browser scénáře ověřily obsah ZIP, editovatelný DOCX, vzorce XLSX, náhled, konflikt revize, historii, obnovení dávky, HTTP 503 a HTTP 429. GitHub scénáře aplikace používají řízené odpovědi včetně schvalovaného zápisu. Skutečné čtení soukromého repozitáře a push integrační větve proběhly přes autorizovaný GitHub účet. Aplikační GitHub token v tomto prostředí nebyl nastavený.
 - Produkční stránka odpověděla HTTP 200 na síťovém rozhraní hostitele. Soukromý portál bez přihlášení odpověděl HTTP 401. API ověřilo verzi, revizi, zabezpečenou cookie, odmítnutí chatu bez přihlášení a blokaci cizího původu i placeného modelu.
+
+## Studio Pramen · vytvořený kandidát
+
+Nemotron skutečně vytvořil 14 zdrojových souborů a 1 590 řádků. VibeDesk po opravě validace přijal první dva uložené soubory bez opakovaného generování a před poslední dávkou obnovil 12 souborů. Poslední dávka nejprve použila nedostupné externí obrázky. Po upřesnění izolace model sám vytvořil galerii s místními výplněmi a aplikace znovu využila všech 12 hotových souborů. Výsledek vznikl přes rozhraní VibeDesku s nulovými vykázanými náklady. [Stažení vygenerovaného ZIP](docs/v2.1/studio-pramen/prvni-verze.zip) · [Desktop](docs/v2.1/studio-pramen/desktop.png) · [Mobilní kontakt](docs/v2.1/studio-pramen/mobil-kontakt.png)
+
+| Kritérium | Ověření kandidáta |
+| --- | --- |
+| Struktura a titulky | 12 různých HTML stránek, všechny s titulkem. |
+| Navigace | V prohlížeči prošly přechody na Služby, Ceník a Kontakt. Mobilní tlačítko menu mění stav při aktivaci klávesnicí. |
+| Responzivita a izolace | Na úzké šířce ověřeno bez horizontálního přetečení. Náhled zůstal v `sandbox="allow-scripts"`. |
+| Formulář | Prázdný formulář byl neplatný. Po platném vyplnění se potvrzení nezobrazilo. Skript přidává třídu `visible`, ale ponechává `hidden`, která ve stylu vynucuje skrytí. |
+| Jazyky | Přepínač mění jazyk dokumentu, ale názvy odkazů a hlavní nadpis kontaktu zůstávají česky. Žádná z 12 stránek neobsahuje atributy s anglickým textem, které její skript očekává. |
+| Design a galerie | Desktop i mobil byly vizuálně zkontrolovány. Hierarchie a rozvržení jsou jednodušší než u referenčního Dentivisu. Části používají odlišné struktury menu a galerii tvoří výplně. Profesionální cílová úroveň nebyla dosažena. |
+
+Nezávislou kontrolu uloženého ZIP lze zopakovat příkazem `node --env-file=.env.local checks/clinic-audit.mjs docs/v2.1/studio-pramen/prvni-verze.zip` proti místnímu VibeDesku na portu z `ENGINE_SITE`.
