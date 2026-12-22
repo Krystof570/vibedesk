@@ -15,6 +15,7 @@ import {
 } from "./preview-data";
 import { compilePreview, scriptEntry } from "./compile";
 import { problems, pretty } from "./diagnostics";
+import { webAudit } from "../web-audit";
 import { memo, useMemo } from "react";
 import { highlightTree, classHighlighter } from "@lezer/highlight";
 import type { ReactNode } from "react";
@@ -1043,6 +1044,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
   const layoutTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(layoutTimer.current), []);
   const findings = useMemo(() => problems(a.data.files), [a.data.files]);
+  const webFindings = useMemo(() => webAudit(a.data.files), [a.data.files]);
   const syntaxError = findings.some((issue) =>
     issue.detail.startsWith("Chyba syntaxe"),
   );
@@ -1270,6 +1272,9 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
             missingAlt,
             contrastSamples,
             lowContrast,
+            brokenImages,
+            deadAnchors,
+            smallTargets,
           } = e.data;
           if (
             [
@@ -1280,6 +1285,9 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
               missingAlt,
               contrastSamples,
               lowContrast,
+              brokenImages,
+              deadAnchors,
+              smallTargets,
             ].every(
               (value) =>
                 Number.isSafeInteger(value) && value >= 0 && value <= 1000000,
@@ -1302,7 +1310,13 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
                 lowContrast +
                 " z " +
                 contrastSamples +
-                " měřitelných textů. Vizuální posouzení AI neproběhlo.",
+                " měřitelných textů · nenačtené obrázky " +
+                brokenImages +
+                " · mrtvé kotvy " +
+                deadAnchors +
+                " · malé dotykové cíle " +
+                smallTargets +
+                ". Vizuální posouzení AI neproběhlo.",
             );
           }
           return;
@@ -1405,6 +1419,9 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
         detail: log.text,
         path: log.path ?? keys.find((k) => k.endsWith("index.html")) ?? file,
       })),
+    ...(syntaxError
+      ? []
+      : webFindings.map(({ path, detail }) => ({ path, detail: "Web: " + detail }))),
   ];
   async function change(rename = false, folder = false) {
     const rev = a.rev;
