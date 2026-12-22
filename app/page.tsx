@@ -116,6 +116,7 @@ import {
   localChange,
   relevantContext,
 } from "../agent";
+import { subtasks } from "../understanding";
 import { ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
   contractProblems,
@@ -1302,6 +1303,12 @@ function Desk({
         : "",
       draftRepair ? undefined : assistant?.instructions,
       ...selected,
+      editing && subtasks(text).length > 1
+        ? "Zadání má tyto dílčí úkoly, splň každý z nich: " +
+          subtasks(text)
+            .map((task, index) => index + 1 + ") " + task)
+            .join(" ")
+        : "",
       targetedEdit
         ? "Proveď pouze vyžádanou cílenou změnu. Vrať jednu samostatnou místní operaci jako JSON. Pro náhradu úryvků použij replace nebo replaceBatch. Pokud změnu z podkladů nelze připravit, polož jednu krátkou upřesňující otázku."
         : "",
@@ -1453,7 +1460,7 @@ function Desk({
         ),
       ) &&
       (newPage || (profile === "Deep Work" &&
-        (text.length > 140 || /\n|a (?:přidej|uprav|změň|doplň)/i.test(text))));
+        (text.length > 140 || subtasks(text).length > 1)));
     if (
       !job &&
       !recover &&

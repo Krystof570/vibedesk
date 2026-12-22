@@ -1,7 +1,15 @@
 import type { z } from "zod";
 import type { executionSettings } from "./agent-settings";
 import { sensitive, type Item, type Op, type Project } from "./core";
-import { codeExcerpt, indexedItem, searchIndex, terms } from "./project-index";
+import {
+  codeExcerpt,
+  indexedItem,
+  searchIndex,
+  terms,
+  type ProjectIndex,
+} from "./project-index";
+import { excerpts } from "./excerpts";
+import { topics, wantsChange, type Topic } from "./understanding";
 import { indexItems, type Job } from "./studio";
 
 export function cyclicDependency(jobs: Job[], id: string, dependency: string) {
@@ -85,9 +93,7 @@ export function contextualChange(text: string) {
     /^(?:prosím\s+)?(?:v|ve|do|na)\s+[^\r\n.!?]{0,80}?(?:`?[\p{L}\p{N}_./-]+\.(?:html?|css|[cm]?js|tsx?|jsx|md|json|txt)`?)\s+/iu,
     "",
   );
-  return /^(?:prosím\s+)?(?:uprav|změň|oprav|vylepši|udělej|přepracuj|doplň|přidej|promítni|aktualizuj|přelož|zkrať|vrať)(?:\s|$)/i.test(
-    command,
-  );
+  return wantsChange(command);
 }
 
 export function conversationTarget(
@@ -110,6 +116,41 @@ export function conversationTarget(
   );
 }
 
+// Which files a change to each topic usually has to touch.
+function topicFiles(
+  index: ProjectIndex,
+  wanted: Topic[],
+  pages: string[],
+) {
+  const all = [...index.entries];
+  const page =
+    pages[0] ?? (index.entries.has("index.html") ? "index.html" : all[0]?.[0]);
+  const linked = (path: string) => index.dependencies.get(path) ?? [];
+  const found: string[] = [];
+  for (const topic of wanted) {
+    if (topic === "form") {
+      const forms = all
+        .filter(([, entry]) => /<form\b/i.test(entry.source))
+        .map(([path]) => path);
+      const host = forms.find((path) => pages.includes(path)) ?? forms[0];
+      if (host) found.push(host, ...linked(host));
+    } else if (topic === "language") {
+      const scripts = all
+        .filter(
+          ([path, entry]) =>
+            /\.[cm]?[jt]sx?$/.test(path) &&
+            /\blang|i18n|translat|jazyk/i.test(entry.source),
+        )
+        .map(([path]) => path);
+      found.push(...scripts, ...(page ? [page] : []));
+    } else if (page) found.push(page, ...linked(page));
+  }
+  // Styles decide visibility and layout, scripts decide behaviour.
+  const order = (path: string) =>
+    wanted.includes("visual") && path.endsWith(".css") ? 0 : 1;
+  return [...new Set(found)].sort((a, b) => order(a) - order(b));
+}
+
 export function focusedContext(item: Item, query: string) {
   const index = item.kind === "Aplikace" ? indexedItem(item) : undefined;
   if (index) {
@@ -123,43 +164,66 @@ export function focusedContext(item: Item, query: string) {
       [/anglick|jazyk/i, "english language lang en"],
       [/navigac|menu/i, "navigation menu nav"],
     ] as const;
-    const expanded = [query, ...aliases.filter(([pattern]) => pattern.test(text)).map(([, words]) => words)].join(" ");
+    const wanted = topics(query);
+    const expanded = [
+      query,
+      ...aliases
+        .filter(([pattern]) => pattern.test(text))
+        .map(([, words]) => words),
+    ].join(" ");
     const explicit = [...index.entries.keys()].filter((path) =>
       text.includes(path.toLowerCase()),
     );
-    const visual = /hezč|styl|barv|vzhled|typograf|rozložen|elegantn|vizuáln/i.test(text);
-    const initial = explicit.length
-      ? explicit
-      : [
-          ...(index.entries.has("index.html") && (visual || /úvod|hlavní strán/i.test(text)) ? ["index.html"] : []),
-          ...(visual
-            ? [...index.entries.keys()]
-                .filter((path) => path.endsWith(".css"))
-                .slice(0, 2)
-            : []),
+    const ranked = searchIndex(index, expanded, explicit);
+    const pages = [
+      ...explicit,
+      ...(/úvod|hlavní strán/i.test(text) ? ["index.html"] : []),
+      // A page is "named" by its file name or title, not by any word in it.
+      ...[...index.entries]
+        .filter(([path, entry]) => {
+          if (!/\.html?$/i.test(path)) return false;
+          const title = /<title>([^<|–-]+)/i.exec(entry.source)?.[1] ?? "";
+          const names = terms(path.replace(/\.html?$/i, "") + " " + title);
+          return terms(expanded).some((word) => names.includes(word));
+        })
+        .map(([path]) => path),
+    ].filter((path) => index.entries.has(path));
+    const linked = explicit.length
+      ? []
+      : topicFiles(index, wanted, [...new Set(pages)]);
+    const first = linked.length ? linked : pages;
+    const paths = [
+      ...new Set([...explicit, ...first, ...ranked.map(({ path }) => path)]),
+    ].slice(0, 4);
+    if (!paths.length && index.entries.size)
+      paths.push(index.entries.keys().next().value!);
+    // A fixed ceiling keeps the request small however large the project is.
+    let room = 7200;
+    return paths.flatMap((path, position) => {
+      const source = index.entries.get(path)!;
+      const primary =
+        position === 0 || explicit.includes(path) || linked.includes(path);
+      const budget = Math.min(room, primary ? 2400 : 1150);
+      if (budget < 300) return [];
+      const styleQuery =
+        path.endsWith(".css") && /hlavní|úvod|elegantn|hezč/i.test(text)
+          ? "hero header nav " + expanded
+          : path.endsWith(".css") && wanted.includes("form")
+            ? "form input confirmation success hidden " + expanded
+            : expanded;
+      return excerpts(source, styleQuery, wanted, budget).flatMap((excerpt) => {
+        if (!excerpt || sensitive(excerpt)) return [];
+        room -= excerpt.length;
+        return [
+          JSON.stringify({
+            id: item.id,
+            rev: item.rev,
+            name: item.name,
+            path,
+            text: excerpt,
+          }),
         ];
-    const paths = searchIndex(index, expanded, initial).slice(0, 4);
-    if (!paths.length) {
-      const first = index.entries.entries().next().value;
-      if (first) paths.push({ path: first[0], item: first[1], score: 0 });
-    }
-    return paths.flatMap(({ path, item: source }, index) => {
-      const styleSource = visual && path.endsWith(".css");
-      const budget = explicit.includes(path) || index === 0 || styleSource ? 2400 : 1150;
-      const styleQuery = styleSource && /hlavní|úvod|elegantn|hezč/i.test(text)
-        ? "hero header nav " + expanded : expanded;
-      const excerpt = codeExcerpt(source, styleQuery, budget);
-      return excerpt && !sensitive(excerpt)
-        ? [
-            JSON.stringify({
-              id: item.id,
-              rev: item.rev,
-              name: item.name,
-              path,
-              text: excerpt,
-            }),
-          ]
-        : [];
+      });
     });
   }
   if (item.kind !== "Dokumenty") return [];
