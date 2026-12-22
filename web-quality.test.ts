@@ -73,3 +73,10 @@ describe("statická kontrola webu", () => {
         expect(contrast(tokens[ink], tokens[back]), id + " " + ink + "/" + back).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+it("najde nepřeloženou navigaci u data-lang", () => {
+  const report = webAudit({
+    "index.html": '<nav><a href="index.html">Úvod</a></nav><h1 data-lang-cs="Ahoj" data-lang-en="Hi">Ahoj</h1>',
+  });
+  expect(report.map((finding) => finding.detail)).toEqual(["Texty bez překladu (1): Úvod"]);
+});

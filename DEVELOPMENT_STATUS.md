@@ -34,6 +34,10 @@ Kandidát navazuje na `c0733c3` ve větvi `release/stability`. Opravuje přenos 
 
 Stabilizační aktualizace navazuje na 1.3.0. Úplný zdroj bez serverových klíčů byl uložen do soukromého repozitáře `Krystof570/vibedesk`. Z revize `63305df` vznikla také samostatná větev `claude/ui-ux`. Předchozí historie zůstala v místní větvi `archive/stability-pre-publish` a v dřívějším soukromém Git bundle. Soukromé zálohy jsou oddělené od zdroje. První revize obsahuje odkaz na náhled chráněný přihlášením a místně nastavený e-mail autora v metadatech Gitu. Aktuální dokumentace odkaz vynechává a nový commit používá adresu GitHub noreply.
 
+## Kvalita generovaných webů
+
+Stav, výsledky a další krok (živé porovnání před/po): [WEB_GENERATION_REPORT.md](WEB_GENERATION_REPORT.md).
+
 ## Opravy
 
 - Běžná oznámení nahradil jeden zavíratelný panel. Odeslání a výběr modelu blokují souběžné pokusy, po 429 aplikace respektuje `Retry-After`. Chyba se zobrazí u příslušného pokusu a zachová jeho podklady. Dočasný výpadek Nemotronu Ultra, který OpenRouter hlásil jako HTTP 400, se převádí na srozumitelné HTTP 503. Totéž platí pro událost chyby ve streamu.

@@ -138,6 +138,15 @@ export function webAudit(files: Record<string, string>) {
     }
   }
 
+  // Překlady přes data-lang-*: navigace, nadpisy, popisky a tlačítka musí mít obě verze.
+  if (/\sdata-lang-en\s*=/i.test(all))
+    for (const path of pages) {
+      const missing = [...strip(files[path]).matchAll(/<(a|h1|h2|h3|label|button)\b([^>]*)>([^<]*\p{L}{3}[^<]*)<\/\1>/giu)]
+        .filter(([, , attributes]) => !/data-(lang-|i18n)/i.test(attributes))
+        .map(([, , , text]) => text.trim());
+      if (missing.length) add(path, "Texty bez překladu (" + missing.length + "): " + missing.slice(0, 4).join(", ").slice(0, 120));
+    }
+
   // Překlady: každý klíč data-i18n musí být v každém slovníku.
   const languages = new Set([...code.matchAll(/(?:^|[{,;])\s*["']?(cs|sk|en|de|pl|fr|es|it|uk)["']?\s*:\s*\{/gm)].map((m) => m[1]));
   if (languages.size > 1) {
