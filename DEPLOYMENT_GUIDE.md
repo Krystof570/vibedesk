@@ -1,4 +1,24 @@
-# Trvalý provoz VibeDesku 2.1
+# Trvalý provoz VibeDesku
+
+## Vánoční vydání na Vercelu
+
+Hostovaná varianta se otevírá přímo v prohlížeči. Pro vánoční vydání použij samostatný projekt VibeDesku a jako produkční větev nastav `codex/final-christmas-release`. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
+
+1. Na Vercelu zvol Next.js, kořen repozitáře, Node.js 24, instalaci `npm ci` a build `npm run build`.
+2. Připrav stálou HTTPS adresu. V produkčním prostředí nastav `DESK_ORIGIN` přesně na tuto adresu bez koncového lomítka. Přidej vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků. `DESK_ALLOW_PAID` ponech na `0`.
+3. Pro AI přidej serverový `OPENROUTER_API_KEY` a na účtu ověř dostupnost bezplatných modelů a kvótu. Klíč vlož přímo do nastavení projektu a připoj ho pouze k potřebnému prostředí. Pro první spuštění stačí jeden poskytovatel. K otevření editorů externí klíč nepotřebuješ.
+4. Pro kontrolu původu sestavení nastav `VIBEDESK_RELEASE` na skutečný Git SHA nasazení nebo ho předej jako proměnnou při sestavení. Po změně nastavení vytvoř nové nasazení. Nastav ochranu nasazení a omezení požadavků podle tarifu a ověř přístup zamýšleného uživatele. Limity uvnitř procesu se mohou mezi instancemi lišit.
+5. Z čistého profilu na druhém zařízení otevři stálou adresu. Přihlas se, ověř štítek **FREE ONLY** a pošli krátký požadavek vybranému bezplatnému modelu. Po obnovení stránky ověř uložený dokument. Projekty a chaty jsou uložené v prohlížeči pro danou adresu. Pro přenos použij zálohu.
+
+Kontrolu produkčního buildu spusť z kořene repozitáře. Testovací proces potřebuje přístup na ověřovanou adresu a stejné `DESK_PASSWORD` načtené bezpečně do prostředí. Při nastaveném `VIBEDESK_RELEASE` porovnává hlášenou revizi. `VIBEDESK_REQUIRE_AI=1` ověří přítomnost poskytovatele.
+
+```sh
+VIBEDESK_REQUIRE_AI=1 node checks/deployment-smoke.mjs https://vibedesk.example.com
+```
+
+Kontrola ověřuje stránku, kompilátor náhledu, odmítnutí nepovoleného původu, přihlášení, vlastnosti cookie a vypnutí placených požadavků. Živé volání modelu prověř samostatně podle [TESTING.md](TESTING.md). Jestli host chrání nasazení přihlašovací bránou, ověř tuto bránu i ručně jako zamýšlený uživatel.
+
+Až projde ověření, nastav ve **vánočním projektu** na Vercelu produkční proměnnou `VIBEDESK_URL` na stálou adresu a znovu ho nasaď. Před termínem ověř, že přání stále zůstává uzamčené. Až to časový zámek dovolí, ověř tlačítka **Spustit VibeDesk** a **Zkopírovat odkaz** z čistého profilu. Při potížích vrať předchozí nasazení v rozhraní Vercelu a ověř, že odpovídá původní adresa.
 
 ## Windows bez hostingu
 

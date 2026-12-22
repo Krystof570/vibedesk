@@ -1,3 +1,17 @@
+# Ověření vánočního kandidáta
+
+## Živý benchmark Studio Pramen
+
+Spusť sestavený VibeDesk v čistém prohlížečovém profilu. Připoj poskytovatele s ověřeným bezplatným modelem a zkontroluj **FREE ONLY**. Importuj ZIP `docs/v2.1/studio-pramen/po-benchmarku.zip` jako nový projekt. Pro srovnání spusť prohlížečové kontroly nad původním ZIPem příkazem `node checks/studio-pramen.mjs`.
+
+V chatu použij postupně tři zadání. Zkontroluj diff před každým přijetím.
+
+1. „Oprav přepínání češtiny a angličtiny. V angličtině použij v navigaci Contact a v kontaktním formuláři Message. Jazyk zachovej při přechodu na kontakt, umožni návrat do češtiny a zachovej funkční mobilní menu.“
+2. „Po platném vyplnění kontaktního formuláře zobraz viditelnou zprávu začínající Děkujeme v češtině a odpovídající potvrzení v angličtině. Zachovej očekávané chování formuláře včetně validace. Formulář má být pouze místní ukázka bez odesílání dat.“
+3. „Na úvodní stránce nastav hlavní sekci `.hero` jednolité pozadí #106867 bez obrázku. Zachovej čitelnost textu, mobilní rozložení a obsah ostatních stránek.“
+
+Před třetím zadáním vrať přepínač na češtinu. Po úpravách vyexportuj projekt do ZIPu a spusť `node checks/studio-pramen.mjs cesta-k-upravenemu-projektu.zip`. Skript ověřuje funkci v Chromium při šířce 390 px a blokuje externí síťové požadavky. Anglické potvrzení formuláře a vizuální čitelnost ověř také ručně. Zaznamenej revizi, model, spotřebu, účtovanou cenu a výsledek každé úpravy. Při 429 zaznamenej čekací lhůtu a ulož rozpracovaný projekt. Prohlížečové kontroly uloženého ZIPu samy nevolají AI.
+
 # Ověření VibeDesku 2.1
 
 `real-intelligence.spec.ts` ověřuje souhlas k Vision, izolaci, cílený diff, české zadání začínající názvem souboru a výsledek v reálném náhledu. `desk.spec.ts` ověřuje zachování iframe při maximalizaci. Živé scénáře poskytují `checks/model-quality-live.mjs` a `checks/engine-live.mjs D`. Uložený výsledek bez dalších volání modelu kontroluje `checks/clinic-audit.mjs`. [Report 2.1](VIBEDESK_2.1_REPORT.md)
