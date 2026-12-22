@@ -9,6 +9,7 @@ import { problems } from "./app/diagnostics";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFileSync } from "node:fs";
 import { parseProposal } from "./generation";
+import { memoryContext } from "./project-context";
 
 const app = () => {
   const item = create("Aplikace", "Web");
@@ -111,6 +112,39 @@ test("the saved Studio Pramen output is now reported as broken", () => {
   const found = JSON.stringify(problems(files));
   expect(found).toContain("#form-confirmation zůstane skrytý");
   expect(found).toContain("nemá co přeložit na 12 stránkách");
+});
+
+test("a multi-page task retains its explicitly named files under a wire budget", () => {
+  const item = app();
+  const paths = Array.from({ length: 8 }, (_, position) => `sekce-${position}.html`);
+  item.data.files = Object.fromEntries(paths.map((path) => [
+    path,
+    '<nav>Menu</nav>\n' + '<p title="nějaký text">Sekce</p>\n'.repeat(800),
+  ]));
+  item.data.files["unrelated.html"] = "<main>Faktura</main>";
+  const entries = focusedContext(item, "Oprav navigaci v " + paths.join(", "));
+  expect(new Set(entries.map((entry) => JSON.parse(entry).path))).toEqual(new Set(paths));
+  expect(new TextEncoder().encode(entries.join("\n")).length).toBeLessThanOrEqual(12000);
+  for (const entry of entries.map((line) => JSON.parse(line))) {
+    expect(item.data.files[entry.path]).toContain(entry.text);
+    expect(entry.rev).toBe(item.rev);
+  }
+});
+
+test("memory preserves standing requirements and prioritizes relevant notes once", () => {
+  const memory = [
+    "Sazba ceníku se mění v dubnu\nNepoužívat starou značku",
+    "Sazba ceníku se mění v dubnu",
+    "Všechny ceny jsou v Kč",
+    "",
+    "Věrnostní program",
+    "",
+    "Rozvržení pro mobil",
+  ];
+  const text = memoryContext(memory, "Uprav ceník a sazbu");
+  expect(text.map((entry) => entry.text)).toContain("Všechny ceny jsou v Kč");
+  expect(text.filter((entry) => entry.text.includes("Sazba ceníku"))).toHaveLength(1);
+  expect(text.map((entry) => entry.text)).not.toContain("Nepoužívat starou značku");
 });
 
 test("verification catches missing values and styles that match nothing", () => {

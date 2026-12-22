@@ -436,26 +436,26 @@ export function searchIndex(
   pinned: string[] = [],
 ) {
   const words = terms(query);
+  const pinnedPaths = new Set(pinned);
   const byPath = new Map(
-    [...index.entries].map(([path, item]) => [
-      path,
-      {
+    [...index.entries].map(([path, item]) => {
+      const pathWords = new Set(terms(path));
+      const symbols = new Set(item.symbols.flatMap(({ name }) => terms(name)));
+      return [path, {
         path,
         item,
         score:
-          (pinned.includes(path) ? 100 : 0) +
+          (pinnedPaths.has(path) ? 100 : 0) +
           words.reduce(
             (score, word) =>
               score +
-              (terms(path).includes(word) ? 13 : 0) +
-              (item.symbols.some(({ name }) => terms(name).includes(word))
-                ? 9
-                : 0) +
+              (pathWords.has(word) ? 13 : 0) +
+              (symbols.has(word) ? 9 : 0) +
               (item.words.has(word) ? 2 : 0),
             0,
           ),
-      },
-    ]),
+      }];
+    }),
   );
   const neighbors = new Set<string>();
   const direct = [...byPath.values()]
@@ -489,7 +489,9 @@ export function codeExcerpt(entry: IndexedFile, query: string, budget: number) {
       .find((pos) => pos >= 0) ??
     0;
   const start = Math.max(0, hit - Math.floor(budget / 5));
-  const from = entry.source.lastIndexOf("\n", start - 1) + 1;
+  const lineStart = start ? entry.source.lastIndexOf("\n", start - 1) + 1 : 0;
+  // Keep the hit inside the excerpt even when the file has a minified line.
+  const from = hit - lineStart < budget ? lineStart : start;
   return entry.source.slice(from, from + budget);
 }
 

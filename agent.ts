@@ -9,7 +9,7 @@ import {
   type ProjectIndex,
 } from "./project-index";
 import { excerpts } from "./excerpts";
-import { topics, wantsChange, type Topic } from "./understanding";
+import { subtasks, topics, wantsChange, type Topic } from "./understanding";
 import { indexItems, type Job } from "./studio";
 
 export function cyclicDependency(jobs: Job[], id: string, dependency: string) {
@@ -121,19 +121,22 @@ function topicFiles(
   index: ProjectIndex,
   wanted: Topic[],
   pages: string[],
+  sitewide: boolean,
 ) {
   const all = [...index.entries];
-  const page =
-    pages[0] ?? (index.entries.has("index.html") ? "index.html" : all[0]?.[0]);
-  const linked = (path: string) => index.dependencies.get(path) ?? [];
+  const homepage = index.entries.has("index.html") ? "index.html" : undefined;
+  const preferred = pages[0] ?? homepage;
+  const linked = (path: string) =>
+    (index.dependencies.get(path) ?? []).filter((name) => /\.(?:[cm]?[jt]sx?|css)$/i.test(name));
   const found: string[] = [];
   for (const topic of wanted) {
     if (topic === "form") {
       const forms = all
         .filter(([, entry]) => /<form\b/i.test(entry.source))
         .map(([path]) => path);
-      const host = forms.find((path) => pages.includes(path)) ?? forms[0];
-      if (host) found.push(host, ...linked(host));
+      const hosts = [...new Set([...pages.filter((path) => forms.includes(path)), ...forms])]
+        .slice(0, sitewide ? 3 : 1);
+      for (const host of hosts) found.push(host, ...linked(host));
     } else if (topic === "language") {
       const scripts = all
         .filter(
@@ -142,8 +145,19 @@ function topicFiles(
             /\blang|i18n|translat|jazyk/i.test(entry.source),
         )
         .map(([path]) => path);
-      found.push(...scripts, ...(page ? [page] : []));
-    } else if (page) found.push(page, ...linked(page));
+      if (preferred) found.push(preferred);
+      const candidates = [...new Set([...(preferred ? linked(preferred) : []), ...scripts])]
+        .filter((path) => scripts.includes(path));
+      found.push(...candidates.slice(0, sitewide ? 3 : 1));
+    } else if (preferred) found.push(preferred, ...linked(preferred));
+  }
+  if (sitewide) {
+    // Sample the pages that actually use the shared script or stylesheet.
+    for (const path of [...new Set(found)]) {
+      if (/\.html?$/i.test(path)) continue;
+      const dependents = index.dependents.get(path) ?? [];
+      found.push(...dependents.filter((name) => /\.html?$/i.test(name)).slice(0, 5));
+    }
   }
   // Styles decide visibility and layout, scripts decide behaviour.
   const order = (path: string) =>
@@ -171,10 +185,19 @@ export function focusedContext(item: Item, query: string) {
         .filter(([pattern]) => pattern.test(text))
         .map(([, words]) => words),
     ].join(" ");
-    const explicit = [...index.entries.keys()].filter((path) =>
-      text.includes(path.toLowerCase()),
-    );
-    const ranked = searchIndex(index, expanded, explicit);
+    const explicit = [...index.entries.keys()]
+      .map((path) => ({ path, at: text.indexOf(path.toLowerCase()) }))
+      .filter(({ at }) => at >= 0)
+      .sort((a, b) => a.at - b.at || b.path.length - a.path.length)
+      .filter(({ path, at }, i, hits) =>
+        !hits.some((hit, prior) =>
+          prior < i && hit.at <= at && hit.at + hit.path.length >= at + path.length,
+        ),
+      )
+      .map(({ path }) => path);
+    const search = expanded.replace(/\.(?:html?|css|[cm]?[jt]sx?|md|json|txt|svg)\b/gi, "");
+    const ranked = searchIndex(index, search, explicit);
+    const expandedWords = terms(search);
     const pages = [
       ...explicit,
       ...(/úvod|hlavní strán/i.test(text) ? ["index.html"] : []),
@@ -184,26 +207,30 @@ export function focusedContext(item: Item, query: string) {
           if (!/\.html?$/i.test(path)) return false;
           const title = /<title>([^<|–-]+)/i.exec(entry.source)?.[1] ?? "";
           const names = terms(path.replace(/\.html?$/i, "") + " " + title);
-          return terms(expanded).some((word) => names.includes(word));
+          return expandedWords.some((word) => names.includes(word));
         })
         .map(([path]) => path),
     ].filter((path) => index.entries.has(path));
-    const linked = explicit.length
+    const sitewide = /napříč|všech\p{L}*\s+(?:strán|podstrán|soubor)|cel(?:ý|ého|ém)\s+(?:web|projekt)|all pages/iu.test(text);
+    const wide = sitewide || explicit.length > 4 || subtasks(query).length > 1 || wanted.length > 1;
+    const namedPages = explicit.filter((path) => /\.html?$/i.test(path));
+    const linked = explicit.length && !namedPages.length && !sitewide
       ? []
-      : topicFiles(index, wanted, [...new Set(pages)]);
-    const first = linked.length ? linked : pages;
-    const paths = [
-      ...new Set([...explicit, ...first, ...ranked.map(({ path }) => path)]),
-    ].slice(0, 4);
+      : topicFiles(index, wanted, [...new Set([...namedPages, ...pages.filter((p) => /\.html?$/i.test(p))])], sitewide);
+    const candidates = [...new Set([...explicit, ...linked, ...pages, ...ranked.map(({ path }) => path)])];
+    const paths = candidates.slice(0, wide ? 10 : 4);
     if (!paths.length && index.entries.size)
       paths.push(index.entries.keys().next().value!);
-    // A fixed ceiling keeps the request small however large the project is.
-    let room = 7200;
+    // Include JSON escaping and metadata in the source budget. Split the
+    // budget across the selected files before large sources can consume it.
+    let room = wide ? 12000 : 7200;
+    const encoder = new TextEncoder();
     return paths.flatMap((path, position) => {
       const source = index.entries.get(path)!;
       const primary =
         position === 0 || explicit.includes(path) || linked.includes(path);
-      const budget = Math.min(room, primary ? 2400 : 1150);
+      const share = Math.floor(room / (paths.length - position));
+      const budget = Math.min(room - 200, primary ? 2400 : 1150, share - 220);
       if (budget < 300) return [];
       const styleQuery =
         path.endsWith(".css") && /hlavní|úvod|elegantn|hezč/i.test(text)
@@ -213,16 +240,17 @@ export function focusedContext(item: Item, query: string) {
             : expanded;
       return excerpts(source, styleQuery, wanted, budget).flatMap((excerpt) => {
         if (!excerpt || sensitive(excerpt)) return [];
-        room -= excerpt.length;
-        return [
-          JSON.stringify({
+        const value = JSON.stringify({
             id: item.id,
             rev: item.rev,
             name: item.name,
             path,
             text: excerpt,
-          }),
-        ];
+          });
+        const size = encoder.encode(value).length + 1;
+        if (size > room) return [];
+        room -= size;
+        return [value];
       });
     });
   }

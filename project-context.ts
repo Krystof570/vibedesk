@@ -100,6 +100,10 @@ export const memoryFields = [
 
 export function memoryContext(memory: string[], query: string, budget = 6500) {
   const words = new Set(terms(query));
+  const prefixes = new Set(
+    [...words].filter((word) => word.length >= 5).map((word) => word.slice(0, 5)),
+  );
+  const standing = new Set(["Původní požadavky", "Účel projektu", "Preference"]);
   const usable = memory
     .flatMap((section, index) =>
       section
@@ -115,15 +119,33 @@ export function memoryContext(memory: string[], query: string, budget = 6500) {
         .map((text) => ({
           category: memoryFields[index] ?? "Poznámky",
           text,
-          score: terms(text).filter((word) => words.has(word)).length,
+          score: terms(text).reduce(
+            (score, word) => score + (words.has(word) ? 2 : Number(prefixes.has(word.slice(0, 5)))),
+            0,
+          ),
         })),
     )
     .sort((a, b) => b.score - a.score);
   const claims: { category: string; text: string }[] = [];
-  for (const { category, text } of usable) {
-    if (category.length + text.length + 45 > budget) continue;
-    claims.push({ category, text });
-    budget -= category.length + text.length + 45;
+  const seen = new Set<string>();
+  const encoder = new TextEncoder();
+  // Keep one standing note per category before filling the remaining budget.
+  const recurring = [...standing].flatMap((category) =>
+    usable.find((entry) => entry.category === category) ?? [],
+  );
+  const candidates = [
+    ...recurring,
+    ...usable.filter(({ score }) => score > 0),
+    ...usable.filter(({ category, score }) => !words.size || (score === 0 && standing.has(category))),
+  ];
+  for (const { category, text } of candidates) {
+    const key = text.trim().replace(/\s+/gu, " ").toLowerCase();
+    const claim = { category, text };
+    const cost = encoder.encode(JSON.stringify(claim)).length + 1;
+    if (seen.has(key) || cost > budget) continue;
+    seen.add(key);
+    claims.push(claim);
+    budget -= cost;
   }
   return claims;
 }
