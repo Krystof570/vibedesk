@@ -1,3 +1,14 @@
+# VibeDesk 3.1 · vánoční kandidát `3.1.0-rc.1`
+
+Integrační větev `release/v3.1-advanced-intelligence` začíná v revizi `167a592`. Kód agenta je v revizi `09adc69` a kandidát s dokumentací nasazení v `d7436c9`.
+
+- **Regrese.** Node 24, čistá instalace, lint, typecheck a produkční build prošly. Vitest 93/93, Playwright 68/68 v Chromium. Audit produkčních závislostí hlásí 0 známých zranitelností.
+- **Cyklus agenta.** U spuštěného Deep Work následují po sestavení návrhu funkční kontroly v izolovaném prohlížeči. Agent může použít skutečný výsledek selhání pro omezenou opravu ve stejném projektu u téhož poskytovatele. Po opravě zopakuje stejnou sadu. Zápis aplikace vyžaduje kontrolu diffu a schválení. Po obnovení karty je návrh dostupný a nový autonomní požadavek vyžaduje živý souhlas.
+- **Kontext.** Plán obsahuje přehled složek a rozhraní seřazená podle relevance. Jedno dohledání vrací nejvýše čtyři úryvky ze stejné revize. Rozpočty pro kontext se přizpůsobí známému oknu modelu, routing vyžaduje volné místo na výstup a eviduje výsledky prohlížečových kontrol. Cena zůstává uzamčena pravidlem FREE ONLY.
+- **Kontrola webu.** Test může mířit na konkrétní podstránku, měřit mobilní přetékání nebo porovnat vykreslenou hodnotu CSS. Stejnou sadu lze spustit nad původním kódem a nad návrhem. Nový průchod zkouší jedno dohledání kontextu, automaticky opraví výsledek 11 na 20, ověří šířku podstránky a po obnově čeká na schválení. Model je simulovaný.
+- **Srovnání verzí.** Verze 3.0 a 3.1 prošly stejnými sedmi scénáři v Chromium. V simulovaném projektu s 53 soubory a 10 103 řádky se první vstup zkrátil z 4 252 na 3 525 znaků. Další tři vstupy měly shodné délky 630, 778 a 858 znaků. Jde o měření velikosti kontextu, bez živého hodnocení kvality AI. Reprodukce je v [TESTING.md](TESTING.md).
+- **Hranice ověření.** Místní produkční HTTPS průchod ověřil přihlášení, ochranu API a FREE ONLY. Cloudový proxy server vrací 403 na cestě k Vercelu a OpenRouteru. Živé modely, reálné nasazení a vánoční odkaz čekají na ověření. Převody Office a PDF mají dosavadní omezení formátování a běh agenta potřebuje otevřenou kartu.
+
 # VibeDesk 3.0 · vánoční kandidát `3.0.0-rc.1`
 
 Integrační větev `release/v3.0-christmas` vychází z kandidáta `9829995` a integrace `8ffe39f`. Kód vydání je v revizi `827db58`.

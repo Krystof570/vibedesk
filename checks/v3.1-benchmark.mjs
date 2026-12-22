@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,6 +8,7 @@ const baseline = process.argv[2] && resolve(process.argv[2]);
 if (!baseline)
   throw Error("Předej cestu k sestavené izolované kopii verze 3.0.");
 const current = fileURLToPath(new URL("..", import.meta.url));
+const port = 3049;
 const scenarios = [
   ["Vícestránkový web", "multipage preview keeps relative assets", "místní"],
   ["Firemní aplikace", "Business Workspace: chapters, expenses", "simulace"],
@@ -33,7 +35,7 @@ const scenarios = [
   ],
 ];
 
-function run(root) {
+async function run(root) {
   for (const file of [
     ".env",
     ".env.local",
@@ -43,11 +45,17 @@ function run(root) {
     if (existsSync(join(root, file)))
       throw Error("Benchmark potřebuje kopii bez " + file);
   }
+  // Refuse to reuse a server that may belong to a different revision.
+  await new Promise((resolve, reject) => {
+    const probe = createServer().once("error", reject);
+    probe.listen(port, "127.0.0.1", () => probe.close(resolve));
+  });
+  const output = mkdtempSync(join(root, ".next/vibedesk-benchmark-"));
   const env = {
     ...process.env,
     LANG: "C.UTF-8",
     LC_ALL: "C.UTF-8",
-    VIBEDESK_E2E_PORT: "3049",
+    VIBEDESK_E2E_PORT: String(port),
   };
   for (const name of Object.keys(env)) {
     if (
@@ -62,6 +70,7 @@ function run(root) {
       join(root, "node_modules/@playwright/test/cli.js"),
       "test",
       "--workers=1",
+      "--output=" + output,
       "--grep",
       scenarios.map(([, title]) => title).join("|"),
       "--reporter=json",
@@ -106,8 +115,8 @@ function run(root) {
   return tests;
 }
 
-const v30 = run(baseline);
-const v31 = run(current);
+const v30 = await run(baseline);
+const v31 = await run(current);
 console.log(
   JSON.stringify(
     scenarios.map(([scenario, , mode]) => ({

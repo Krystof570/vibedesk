@@ -1,3 +1,11 @@
+# Navázání na VibeDesk 3.1
+
+Větev `release/v3.1-advanced-intelligence` vychází z `167a592`. Větev `release/v3.0-christmas` je stabilní základ. Použij [stav vývoje](DEVELOPMENT_STATUS.md) a [reprodukovatelný benchmark](TESTING.md).
+
+1. Pro nasazení potřebuješ přístup do projektu Vercel a přesný HTTPS původ. Ověř skutečné nasazení podle [návodu](DEPLOYMENT_GUIDE.md). V této relaci odmítl cloudový proxy server požadavky na Vercel a OpenRouter.
+2. S bezpečně připojeným bezplatným modelem zopakuj scénáře webu, firemní aplikace, deseti úprav, diagnostiky, dlouhého kontextu, dokumentu a obnovy. Pro obě verze používej stejný model a zadání. Zapiš výsledky prohlížečových kontrol, počet AI volání, tokeny, cenu a kvóty.
+3. Teprve po produkční kontrole ověř přihlášení z druhého zařízení a nastav `VIBEDESK_URL` ve vánočním projektu.
+
 # Navázání na VibeDesk 3.0
 
 Větev `release/v3.0-christmas` vychází z `9829995` a obsahuje kandidáta `3.0.0-rc.1`. Změny a ověření jsou v [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).

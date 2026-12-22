@@ -1,3 +1,7 @@
+# VibeDesk 3.1 · kontrola kandidáta
+
+Deep Work po výslovném spuštění zkontroluje rozpracovaný návrh v prohlížeči a zkouší omezenou opravu podle zjištěného výsledku. Funkční testy mohou vybrat podstránku, měřit její přetékání nebo porovnat vykreslený CSS styl. Výsledky regresí a srovnání verzí uvádí [stav vývoje](DEVELOPMENT_STATUS.md).
+
 # VibeDesk 3.0 · kontrola kandidáta
 
 Větev `release/v3.0-christmas` přidává výběr úryvků pro více souborů, přísnější ochranu FREE ONLY, obrázky při importu a exportu ZIP a automatické spuštění běžných návrhů webu v izolaci. Výsledky regresí, místního HTTPS průchodu a zbývající závislosti uvádí [stav vývoje](DEVELOPMENT_STATUS.md).
