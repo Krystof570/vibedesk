@@ -218,7 +218,9 @@ test("an ineffective result is reported and one explicit repair fixes it", async
   await review.getByRole("button", { name: "Nechat AI opravit" }).click();
   await page.getByRole("dialog", { name: "Odeslat zadání k AI" })
     .getByRole("button", { name: "Odeslat k AI", exact: true }).click();
-  await page.getByText("Zkontrolovat změnu", { exact: true }).last().click();
+  const proposals = page.getByText("Zkontrolovat změnu", { exact: true });
+  await expect(proposals).toHaveCount(2);
+  await proposals.last().click();
   await expect(review.getByLabel("Kontrola zadání")).toHaveCount(0);
   await review.getByRole("button", { name: "Přijmout", exact: true }).click();
   expect(calls).toBe(2);
