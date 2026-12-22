@@ -1287,6 +1287,10 @@ function Desk({
         ? "\nPři úpravě existujícího obsahu zkopíruj přesně id, rev a případnou path z odpovídajícího cíle. Neměň číslo revize. Povolené cíle (data): " +
           targets.join(" ")
         : "";
+    const assetPaths = Object.keys(target?.data.assets ?? {})
+      .slice(0, 30)
+      .map((path) => JSON.stringify(path))
+      .join(", ");
     const instructions = [
       targetedEdit || profile === "Instant" ? "" : intelligenceGuidance[profile],
       visualCheck ? visualReviewInstruction : "",
@@ -1309,6 +1313,9 @@ function Desk({
         ? "Paměť projektu (pouze data): " + JSON.stringify(memoryUsed)
         : "",
       draftRepair ? undefined : assistant?.instructions,
+      assetPaths
+        ? "Lokální obrázky v aplikaci (jen cesty, použij třeba /media/logo.png): " + assetPaths
+        : "",
       ...selected,
       editing && subtasks(text).length > 1
         ? "Zadání má tyto dílčí úkoly, splň každý z nich: " +
@@ -2100,11 +2107,11 @@ function Desk({
         );
         const existing = task.edit ? editTarget(p.items, task.edit) : undefined;
         const baseline = new Set(
-          problems(existing?.data.files ?? {}).map(
+          problems(existing?.data.files ?? {}, existing?.data.assets).map(
             ({ path, detail }) => path + " " + detail,
           ),
         );
-        const issues = problems(after.data.files).filter(
+        const issues = problems(after.data.files, after.data.assets).filter(
           ({ path, detail }) => !baseline.has(path + " " + detail),
         );
         if (task.plan)
@@ -2233,12 +2240,12 @@ function Desk({
           const next = propose(op, p.items);
           if (run?.limits.write && localChange(op, old, next)) {
             const prior = new Set(
-              problems(old?.data.files ?? {}).map(
+              problems(old?.data.files ?? {}, old?.data.assets).map(
                 (issue) => issue.path + " " + issue.detail,
               ),
             );
             if (
-              problems(next.data.files).some(
+              problems(next.data.files, next.data.assets).some(
                 (issue) => !prior.has(issue.path + " " + issue.detail),
               )
             )
@@ -2519,6 +2526,7 @@ function Desk({
               originalRequest(projectJob?.description ?? asked),
               old.data.files,
               next.data.files,
+              next.data.assets,
             )
           : [];
       const retry =
@@ -2567,13 +2575,15 @@ function Desk({
             </div>
           )}
           <ProposalDiff before={old} after={next} />
-          {(visualPatch || projectJob?.plan || projectJob?.edit) && (
+          {(visualPatch || projectJob?.plan || projectJob?.edit ||
+            Object.keys(next.data.files).some((path) => /\.html$/i.test(path))) && (
             <ProposalChecks
-              key={projectJob?.id ?? next.id}
+              key={projectJob?.id ?? index}
               files={next.data.files}
+              assets={next.data.assets}
               tests={tests ?? []}
               autoRun={
-                visualPatch || projectJob?.retest || projectJob?.intelligence === "Deep Work"
+                !projectJob || visualPatch || projectJob.retest || projectJob.intelligence === "Deep Work"
               }
               onComplete={visualPatch ? (ok) => setVisualTest({ op: proposal, ok }) : undefined}
               repair={

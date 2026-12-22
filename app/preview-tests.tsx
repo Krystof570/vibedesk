@@ -339,12 +339,14 @@ export function PreviewTests({
 
 export function ProposalChecks({
   files,
+  assets,
   tests,
   repair,
   autoRun,
   onComplete,
 }: {
   files: Record<string, string>;
+  assets?: import("../web-assets").WebAssets;
   tests: PreviewCheck[];
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
@@ -365,10 +367,10 @@ export function ProposalChecks({
     let current = true;
     const entry = scriptEntry(sources);
     void (
-      entry ? compilePreview(sources, entry) : Promise.resolve(undefined)
+      entry ? compilePreview(sources, entry, assets) : Promise.resolve(undefined)
     ).then(
       (output) => {
-        if (current) setBuilt({ files: sources, source: preview(sources, output) });
+        if (current) setBuilt({ files: sources, source: preview(sources, output, undefined, assets) });
       },
       (error) => {
         if (current) {
@@ -384,7 +386,7 @@ export function ProposalChecks({
     return () => {
       current = false;
     };
-  }, [sources, active]);
+  }, [sources, active, assets]);
 
   if (!active)
     return (

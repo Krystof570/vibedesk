@@ -147,7 +147,9 @@ export function Deploy({
     [busy, B] = useState(false),
     [logs, L] = useState(""),
     [result, R] = useState<{ id: string; readyState: string; url: string }>();
-  const files = items.find((v) => v.id === app)?.data.files;
+  const selected = items.find((v) => v.id === app);
+  const hasImages = !!Object.keys(selected?.data.assets ?? {}).length;
+  const files = hasImages ? undefined : selected?.data.files;
   function run(op: string) {
     attempt(async () => {
       B(true);
@@ -173,6 +175,7 @@ export function Deploy({
         příkazů. Živé nasazení nebylo ověřeno. Vznikne externí náhled, který
         může být veřejný a účtovaný.
       </p>
+      {hasImages && <p role="status">Projekt obsahuje obrazové soubory. Pro úplný export použij ZIP.</p>}
       <button onClick={() => run("projects")}>Načíst projekty Vercel</button>
       <select
         aria-label="Projekt Vercel"

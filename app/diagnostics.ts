@@ -1,7 +1,8 @@
 import { javascript } from "@codemirror/lang-javascript";
 import { css } from "@codemirror/lang-css";
 import { buildIndex, missingExports, resolveReference } from "../project-index";
-export function problems(files: Record<string, string>) {
+import type { WebAssets } from "../web-assets";
+export function problems(files: Record<string, string>, assets?: WebAssets) {
   const issues: { path: string; detail: string }[] = [];
   const index = buildIndex(files);
   function syntax(path: string, text: string, firstLine = 1) {
@@ -94,7 +95,9 @@ export function problems(files: Record<string, string>) {
       const target = new URL(path, "https://preview.invalid/");
       try {
         const ref = new URL(url, target);
-        if (ref.origin !== target.origin || !resolveReference(files, path, url))
+        const image = assets && (/^<img\b/i.test(m[0]) || !path.endsWith(".html")) &&
+          resolveReference(assets, path, url);
+        if (ref.origin !== target.origin || (!image && !resolveReference(files, path, url)))
           issues.push({
             path,
             detail: "Chybí nebo je blokován zdroj " + url.slice(0, 200),

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { previewLimits } from "./preview-data";
+import { previewAssets } from "./preview-assets";
+import type { WebAssets } from "../web-assets";
 
 export function previewPage(files: Record<string, string>, selected?: string) {
   const valid = (path: string) =>
@@ -112,7 +114,8 @@ addEventListener("click",e=>{
  const rect=el.getBoundingClientRect();
  const styles=getComputedStyle(el);
  const style=["color","background-color","font-size","display","padding","text-align"].map(k=>k+": "+styles.getPropertyValue(k)).join(", ");
- parent.postMessage({kind:"visual-v1",tag:el.tagName.slice(0,40),outer:el.outerHTML.slice(0,1200),width:Math.round(rect.width),height:Math.round(rect.height),style:style.slice(0,350)},'*')
+ const outer=el.outerHTML.replace(/data:image\\/[a-z+.-]+;base64,[A-Za-z0-9+/=]+/gi,'[obrázek]');
+ parent.postMessage({kind:"visual-v1",tag:el.tagName.slice(0,40),outer:outer.slice(0,1200),width:Math.round(rect.width),height:Math.round(rect.height),style:style.slice(0,350)},'*')
 },true)
 addEventListener('error',e=>{if(e.target instanceof HTMLElement)parent.postMessage({log:"Chyba zdroje "+e.target.tagName},'*')},true)
 // Isolated, volatile content only. Never read or proxy parent storage.
@@ -144,6 +147,9 @@ addEventListener('message',e=>{
   setTimeout(()=>{
    try{
     if(t.checkRuntime&&runtimeIssue){reportCheck(t.id,false,runtimeIssue,runtimePath);return}
+    if(t.checkRuntime&&[...document.images].some(img=>img.complete&&!img.naturalWidth)){
+     reportCheck(t.id,false,"Některý obrázek se nepodařilo načíst.");return
+    }
     const el=document.querySelector(t.selector);
     if(!el){reportCheck(t.id,false,"Kontrolovaný prvek chybí.");return}
     if(t.visible){const visible=el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});reportCheck(t.id,visible,visible?"viditelný":"skrytý");return}
@@ -201,12 +207,15 @@ export function preview(
   files: Record<string, string>,
   compiled?: { css: string; js: string },
   pathname?: string,
+  images?: WebAssets,
 ) {
   const entry = previewPage(files, pathname);
   const base = entry.slice(0, entry.lastIndexOf("/") + 1);
   let page =
     files[entry] ||
     "<p>Náhled vyžaduje HTML. Backend a kompilace nejsou podporovány.</p>";
+  const assets = images && Object.keys(images).length ? previewAssets(images) : undefined;
+  if (assets) page = assets.markup(page, entry);
   const asset = (mark: string, name: string) => {
     const match = new RegExp(
       "\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))",
@@ -224,8 +233,9 @@ export function preview(
   };
   let styleUsed = false;
   let scriptUsed = false;
-  const styles = (source: string) =>
-    "<style>" + source.replace(/<\/style/gi, "<\\/style") + "</style>";
+  const styles = (path: string) =>
+    "<style>" + (assets?.css(files[path], path) ?? files[path])
+      .replace(/<\/style/gi, "<\\/style") + "</style>";
   const script = (path: string) =>
     "<script>" +
     files[path].replace(/<\/script/gi, "<\\/script") +
@@ -237,10 +247,10 @@ export function preview(
     if (!path || !path.endsWith(".css") || !Object.hasOwn(files, path))
       return node;
     if (path === base + "style.css") styleUsed = true;
-    return styles(files[path]);
+    return styles(path);
   });
   if (!styleUsed && Object.hasOwn(files, base + "style.css"))
-    page = styles(files[base + "style.css"]) + page;
+    page = styles(base + "style.css") + page;
   if (compiled) {
     // The output belongs only to the opaque preview frame.
     const style = compiled.css.replace(/<\/style/gi, "<\\/style");

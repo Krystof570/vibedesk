@@ -1,3 +1,6 @@
+import { resolveReference } from "../project-index";
+import type { WebAssets } from "../web-assets";
+
 const adapters: Record<string, string> = {
   react: [
     "Children",
@@ -51,7 +54,7 @@ export function scriptEntry(
   for (const [tag] of modules) {
     const source = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
     const path = source && resolveRelative(source, page);
-    if (path && /\.[cm]?js$/i.test(path) && Object.hasOwn(files, path))
+    if (path && /\.(?:[cm]?js|jsx|tsx?)$/i.test(path) && Object.hasOwn(files, path))
       return path;
   }
   if (page && page !== "index.html") return;
@@ -86,6 +89,7 @@ function resolveRelative(path: string, importer: string) {
 export async function compilePreview(
   files: Record<string, string>,
   entry: string,
+  assets?: WebAssets,
 ) {
   const supported = Object.entries(files).filter(([path]) =>
     /\.(?:[cm]?js|tsx?|jsx|css|json)$/.test(path),
@@ -136,6 +140,10 @@ export async function compilePreview(
               return { path: entry, namespace: "workspace" };
             if (Object.hasOwn(adapters, args.path))
               return { path: args.path, namespace: "react" };
+            const image = assets && (
+              args.kind === "url-token" || args.path.startsWith(".") || args.path.startsWith("/")
+            ) && resolveReference(assets, args.importer, args.path);
+            if (image) return { path: image, namespace: "image" };
             if (args.path.startsWith(".")) {
               const path = resolveRelative(args.path, args.importer);
               if (path) {
@@ -173,7 +181,8 @@ export async function compilePreview(
             loader: "js",
           }));
           build.onLoad({ filter: /.*/, namespace: "workspace" }, (args) => {
-            const extension = args.path.split(".").at(-1);
+            const suffix = args.path.split(".").at(-1)?.toLowerCase();
+            const extension = suffix === "mjs" || suffix === "cjs" ? "js" : suffix;
             if (
               extension !== "ts" &&
               extension !== "tsx" &&
@@ -187,6 +196,10 @@ export async function compilePreview(
               };
             return { contents: files[args.path], loader: extension };
           });
+          build.onLoad({ filter: /.*/, namespace: "image" }, (args) => ({
+            contents: Uint8Array.from(atob(assets![args.path]), (char) => char.charCodeAt(0)),
+            loader: "dataurl",
+          }));
         },
       },
     ],

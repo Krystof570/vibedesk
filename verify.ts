@@ -1,4 +1,6 @@
 import { problems } from "./app/diagnostics";
+import type { WebAssets } from "./web-assets";
+import { subtasks } from "./understanding";
 
 // Deterministic evidence about a proposed change. It can show that a change is
 // certainly incomplete or ineffective; an empty result does not prove success.
@@ -60,15 +62,23 @@ function deadSelectors(before: Files, after: Files) {
   return { added, dead };
 }
 
-export function verifyChange(request: string, before: Files, after: Files) {
+export function verifyChange(request: string, before: Files, after: Files, assets?: WebAssets) {
   const issues: string[] = [];
   const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
   if (![...paths].some((path) => before[path] !== after[path]))
     return ["Návrh nic nemění."];
-  const next = flat(Object.values(after).join("\n"));
-  for (const value of requestedValues(request))
-    if (!next.includes(flat(value)))
-      issues.push("Ve výsledku chybí požadovaná hodnota „" + value + "“.");
+  const changed = [...paths].filter((path) => before[path] !== after[path]);
+  for (const task of subtasks(request)) {
+    const mentioned = [...paths].filter((path) => task.toLowerCase().includes(path.toLowerCase()));
+    const scope = mentioned.length ? mentioned : changed;
+    const next = flat(scope.map((path) => after[path] ?? "").join("\n"));
+    for (const value of requestedValues(task)) {
+      if (!next.includes(flat(value))) {
+        const where = mentioned.length ? " v " + mentioned.join(", ") : "";
+        issues.push("Ve výsledku chybí požadovaná hodnota „" + value + "“" + where + ".");
+      }
+    }
+  }
   const { added, dead } = deadSelectors(before, after);
   if (dead.length && dead.length === added.length)
     issues.push(
@@ -77,9 +87,9 @@ export function verifyChange(request: string, before: Files, after: Files) {
         ".",
     );
   const known = new Set(
-    problems(before).map(({ path, detail }) => path + " " + detail),
+    problems(before, assets).map(({ path, detail }) => path + " " + detail),
   );
-  for (const { path, detail } of problems(after))
+  for (const { path, detail } of problems(after, assets))
     if (!known.has(path + " " + detail)) issues.push(path + " · " + detail);
   return issues.slice(0, 6);
 }

@@ -170,6 +170,13 @@ test("verification catches missing values and styles that match nothing", () => 
       "index.html": '<h1 class="title">Vítejte</h1><p>800&nbsp;Kč</p>',
     }),
   ).toEqual([]);
+  expect(verifyChange("V cenik.html změň cenu na 800 Kč", {
+    "cenik.html": "<p>500 Kč</p>",
+    "archiv.html": "<p>800 Kč</p>",
+  }, {
+    "cenik.html": "<p>600 Kč</p>",
+    "archiv.html": "<p>800 Kč</p>",
+  })).toEqual([expect.stringContaining("„800 Kč“ v cenik.html")]);
 });
 
 test("repair attempts keep the original request and stop at the limit", () => {

@@ -69,12 +69,21 @@ export function editPlanRequest(
   const best = related
     .slice(0, 14)
     .map(({ path, item: entry }) => interfaces(path, entry));
-  const map = [...index.entries].slice(0, 200).map(([path, entry]) => ({
-    path,
-    typ: entry.type,
-    používá: index.dependencies.get(path)?.slice(0, 8),
-    používají: index.dependents.get(path)?.slice(0, 8),
-  }));
+  // Keep relevant paths even if their names sort past the first 200 files.
+  const paths = new Set([...related.map(({ path }) => path), ...index.entries.keys()]);
+  const map: string[] = [];
+  let room = 18000;
+  for (const path of paths) {
+    const row = JSON.stringify({
+      path,
+      typ: index.entries.get(path)!.type,
+      používá: index.dependencies.get(path)?.slice(0, 5),
+      používají: index.dependents.get(path)?.slice(0, 5),
+    });
+    if (room < row.length + 1 || map.length === 200) break;
+    room -= row.length + 1;
+    map.push(row);
+  }
   return (
     "Navrhni cílenou úpravu existující aplikace v nejvýše " +
     max +
@@ -83,7 +92,7 @@ export function editPlanRequest(
     "\nPožadavky s ID: " +
     JSON.stringify(parts.map(({ id, text }) => ({ id, text }))) +
     "\nMapa souborů (data): " +
-    JSON.stringify(map) +
+    "[" + map.join(",") + "]" +
     "\nRozhraní relevantních souborů (data): " +
     JSON.stringify(best)
   );
@@ -322,9 +331,9 @@ export function validateEdit(item: Item, session: EditSession, step: number) {
   const merged = propose(editProposal(session), [item]);
   const final = !!session.files && step >= session.files.length - 1;
   const known = new Set(
-    problems(item.data.files).map(({ path, detail }) => path + " " + detail),
+    problems(item.data.files, item.data.assets).map(({ path, detail }) => path + " " + detail),
   );
-  const issues = problems(merged.data.files).filter(({ path, detail }) => {
+  const issues = problems(merged.data.files, merged.data.assets).filter(({ path, detail }) => {
     if (known.has(path + " " + detail)) return false;
     // Intermediate versions may contain unresolved local references; the complete draft may not.
     return (

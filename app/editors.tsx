@@ -27,6 +27,7 @@ import { type Item, type Content, type Graph, create, safePath } from "../core";
 import { engine, letter, bounds, point } from "../formula";
 import { attempt, download, notify } from "../client";
 import { save } from "../formats";
+import { encodedAssetLength, encodeRaster, maxAssetBytes, maxTotalBase64Length, rasterMime, webAssets } from "../web-assets";
 import Chart from "chart.js/auto";
 import dynamic from "next/dynamic";
 const CM = dynamic(() => import("@uiw/react-codemirror"), {
@@ -998,6 +999,12 @@ function Tree({
 }
 export function Code({ a, projectId, edit, attach, inspect, attachPreview, choosePreview, dark }: Props) {
   const ask = useActionDialog();
+  const assets = a.data.assets;
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const scope = projectId ? previewScope(projectId, a.id) : "";
   const [persist, setPersist] = useState(() => {
     try {
@@ -1043,7 +1050,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
   const layoutId = useRef("");
   const layoutTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(layoutTimer.current), []);
-  const findings = useMemo(() => problems(a.data.files), [a.data.files]);
+  const findings = useMemo(() => problems(a.data.files, assets), [a.data.files, assets]);
   const webFindings = useMemo(() => webAudit(a.data.files), [a.data.files]);
   const syntaxError = findings.some((issue) =>
     issue.detail.startsWith("Chyba syntaxe"),
@@ -1072,7 +1079,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
       : keys.find((k) => k.endsWith("index.html")) || keys[0],
     [mode, M] = useState("Kód"),
     [log, L] = useState<{ text: string; path?: string }[]>([]),
-    [src, U] = useState(() => (syntaxError ? "" : preview(files))),
+    [src, U] = useState(() => (syntaxError ? "" : preview(files, undefined, undefined, assets))),
     [width, W] = useState("100%"),
     [restart, R] = useState(0),
     frame = useRef<HTMLIFrameElement>(null),
@@ -1095,10 +1102,10 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
     if (!entry || mode === "Kód") return;
     let active = true;
     const timer = setTimeout(() => {
-      void compilePreview(files, entry).then(
+      void compilePreview(files, entry, assets).then(
         (output) => {
           if (active)
-            setBundle({ files, page, html: preview(files, output, page) });
+            setBundle({ files, page, html: preview(files, output, page, assets) });
         },
         (error) => {
           if (active)
@@ -1115,13 +1122,13 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
       active = false;
       clearTimeout(timer);
     };
-  }, [files, entry, mode, restart, page]);
+  }, [files, assets, entry, mode, restart, page]);
   const plainSource = useMemo(
     () =>
       mode === "Náhled" && !entry && !syntaxError
-        ? preview(files, undefined, page)
+        ? preview(files, undefined, page, assets)
         : src,
-    [mode, files, src, entry, syntaxError, page],
+    [mode, files, assets, src, entry, syntaxError, page],
   );
   const currentSource = entry
     ? bundle?.page === page
@@ -1240,11 +1247,11 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
     picking(false);
     if (mode === "Kód" || entry || syntaxError) return;
     const t = setTimeout(
-      () => U(preview(files, undefined, page)),
+      () => U(preview(files, undefined, page, assets)),
       mode === "Rozdělit" ? 350 : 0,
     );
     return () => clearTimeout(t);
-  }, [files, mode, entry, syntaxError, page]);
+  }, [files, assets, mode, entry, syntaxError, page]);
   useEffect(() => {
     function receive(e: MessageEvent) {
       if (
@@ -1434,12 +1441,53 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
     )?.trim();
     if (!n || a.rev !== rev) return;
     if (folder) n += "/README.md";
-    if (!safePath(n) || n in files)
+    if (!safePath(n) || n in files || Object.keys(assets ?? {}).some((path) => path.toLowerCase() === n.toLowerCase()))
       return notify("Neplatná nebo existující cesta");
     const v = { ...files, [n]: rename ? files[file] : "" };
     if (rename) delete v[file];
     edit({ files: v });
     openFile(n);
+  }
+  async function addImages(selected: File[]) {
+    if (!selected.length) return;
+    const revision = a.rev;
+    const data = { ...a.data.assets };
+    const occupied = new Set([...Object.keys(files), ...Object.keys(data)].map((path) => path.toLowerCase()));
+    const incoming = selected.map((file) => ({ file, path: "media/" + file.name }));
+    if (Object.keys(data).length + incoming.length > 64)
+      throw Error("Do jednoho projektu lze přidat nejvýše 64 obrázků.");
+    const stored = Object.values(data).reduce((size, value) => size + value.length, 0);
+    const added = incoming.reduce((size, { file }) => size + encodedAssetLength(file.size), 0);
+    if (stored + added > maxTotalBase64Length)
+      throw Error("Sada obrázků překračuje velikostní limit projektu.");
+    for (const { file, path } of incoming) {
+      if (!safePath(path) || !rasterMime(path) || occupied.has(path.toLowerCase()))
+        throw Error("Nepodporovaný obrázek nebo obsazená cesta: " + path);
+      if (file.size > maxAssetBytes) throw Error("Obrázek je větší než 2 MB: " + path);
+      occupied.add(path.toLowerCase());
+    }
+    if (await ask({
+      title: "Přidat obrázky do projektu",
+      detail: incoming.map(({ path }) => path).join("\n"),
+      accept: "Přidat",
+    }) === null) return;
+    for (const { file, path } of incoming)
+      data[path] = encodeRaster(path, new Uint8Array(await file.arrayBuffer()));
+    const checked = webAssets.parse(data);
+    if (!alive.current || a.rev !== revision)
+      throw Error("Projekt se mezitím změnil. Zopakuj přidání obrázků.");
+    edit({ assets: checked }, true);
+  }
+  function chooseImages() {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = ".png,.jpg,.jpeg,.webp,.gif";
+    picker.multiple = true;
+    picker.addEventListener("change", () => {
+      const selected = Array.from(picker.files ?? []);
+      void attempt(() => addImages(selected));
+    }, { once: true });
+    picker.click();
   }
   return (
     <>
@@ -1449,7 +1497,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
             key={k}
             className={mode === k ? "accent" : ""}
             onClick={() => {
-              if (k === "Rozdělit" && !syntaxError) U(preview(files));
+              if (k === "Rozdělit" && !syntaxError) U(preview(files, undefined, page, assets));
               M(k);
             }}
           >
@@ -1482,6 +1530,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
           </button>
         )}
         <button onClick={() => change()}>+ Soubor</button>
+        <button onClick={chooseImages}>Přidat obrázky</button>
         <button onClick={() => change(false, true)}>+ Složka</button>
         <button disabled={!file} onClick={() => change(true)}>
           Přejmenovat
@@ -1507,6 +1556,12 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
         </button>
         <button onClick={() => attempt(() => save(a, "zip"))}>ZIP</button>
       </div>
+      {!!Object.keys(assets ?? {}).length && (
+        <details className="paths">
+          <summary>Obrázky projektu</summary>
+          <ul>{Object.keys(assets!).map((path) => <li key={path}>{path}</li>)}</ul>
+        </details>
+      )}
       {debug && (
         <div className="issues scroll">
           <small>

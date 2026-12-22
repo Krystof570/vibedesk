@@ -2,6 +2,10 @@ import { create, safePath, sensitive, type Item } from "./core";
 import { download, notify } from "./client";
 import Papa from "papaparse";
 import { unzipSync, zipSync, strToU8, strFromU8 } from "fflate";
+import {
+  encodedAssetLength, encodeRaster, maxAssetBytes, maxTotalBase64Length,
+  rasterMime, webAssets, type WebAssets,
+} from "./web-assets";
 export async function read(f: File) {
   if (f.size > 8000000) throw Error("Limit 8 MB");
   const ext = f.name.split(".").pop()!.toLowerCase(),
@@ -21,7 +25,8 @@ export async function read(f: File) {
     );
   if (["docx", "xlsx", "zip", "pptx"].includes(ext)) {
     let total = 0,
-      count = 0;
+      count = 0,
+      encodedImages = 0;
     const zip = unzipSync(new Uint8Array(buf), {
       filter: (entry) => {
         if ((total += entry.originalSize) > 24000000 || ++count > 1500)
@@ -33,9 +38,13 @@ export async function read(f: File) {
               entry.name,
             )
           );
-        return (
-          ext === "zip" && safePath(entry.name) && entry.originalSize < 200000
-        );
+        if (ext !== "zip" || !safePath(entry.name)) return false;
+        if (!rasterMime(entry.name)) return entry.originalSize < 200000;
+        if (entry.originalSize > maxAssetBytes)
+          throw Error("Obrázek je větší než 2 MB: " + entry.name);
+        encodedImages += encodedAssetLength(entry.originalSize);
+        if (encodedImages > maxTotalBase64Length) throw Error("ZIP obsahuje příliš velkou sadu obrázků.");
+        return true;
       },
     });
     if (ext === "pptx") {
@@ -44,12 +53,26 @@ export async function read(f: File) {
     }
     if (ext === "zip") {
       d.files = {};
+      const assets: WebAssets = {};
       for (const [k, v] of Object.entries(zip)) {
+        if (rasterMime(k)) {
+          assets[k] = encodeRaster(k, v);
+          continue;
+        }
         const s = strFromU8(v);
         if (!s.includes("\0") && !sensitive(s) && !s.includes("�"))
           d.files[k] = s;
       }
       if (!Object.keys(d.files).length) throw Error("Bez textových souborů");
+      if (Object.keys(assets).length) {
+        const paths = new Set(Object.keys(d.files).map((path) => path.toLowerCase()));
+        for (const path of Object.keys(assets)) {
+          if (paths.has(path.toLowerCase()))
+            throw Error("Obrázek koliduje s jiným souborem projektu: " + path);
+          paths.add(path.toLowerCase());
+        }
+        d.assets = webAssets.parse(assets);
+      }
       return a;
     }
   }
@@ -127,9 +150,12 @@ export async function save(a: Item, ext: string, sheet = "List1") {
       new Blob([
         new Uint8Array(
           zipSync(
-            Object.fromEntries(
-              Object.entries(d.files).map(([k, v]) => [k, strToU8(v)]),
-            ),
+            Object.fromEntries([
+              ...Object.entries(d.files).map(([k, v]) => [k, strToU8(v)]),
+              ...Object.entries(d.assets ?? {}).map(([k, v]) => [
+                k, [Uint8Array.from(atob(v), (byte) => byte.charCodeAt(0)), { level: 0 }],
+              ]),
+            ]),
           ),
         ),
       ]),

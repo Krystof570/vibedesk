@@ -587,6 +587,21 @@ test("upgrade 1.1 project, review point and reject broken history", () => {
   expect(copy.points.length).toBe(1);
   expect(project.safeParse({ ...copy, pool: [] }).success).toBe(false);
 });
+test("backups restore the same raster bytes and keep text proposals separate", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9E8AAAAASUVORK5CYII=";
+  const p = fresh();
+  const app = create("Aplikace", "Galerie");
+  app.data.assets = { "media/logo.png": png };
+  p.items = [app];
+  snapshot(p, "Před úpravou");
+  const copy = project.parse(JSON.parse(JSON.stringify(p)));
+  expect(copy.items[0].data.assets).toEqual({ "media/logo.png": png });
+  expect(() => propose({
+    type: "file", id: app.id, rev: app.rev, path: "MEDIA/logo.png", value: "text",
+  }, [app])).toThrow();
+  app.data.assets["media/logo.png"] = btoa("This is not a PNG image.");
+  expect(project.safeParse(p).success).toBe(false);
+});
 test("Groq catalog is available but an unknown price blocks generation even after opt-in", async () => {
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 130000);
   const cookie = await login();

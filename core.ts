@@ -4,6 +4,7 @@ import { visualReview } from "./visual-review";
 import { previewTests } from "./preview-test";
 import { relocateReferences } from "./project-index";
 import { changePath, fileChange, safePath } from "./project-files";
+import { webAssets } from "./web-assets";
 export { safePath } from "./project-files";
 export const uid = () => crypto.randomUUID() as string;
 export const kinds = ["Dokumenty", "Tabulky", "Grafy", "Aplikace"] as const;
@@ -26,6 +27,7 @@ const content = z.object({
   theme: z.enum(["34306E", "123F3B", "252634"]).optional(),
   text: z.string(),
   files,
+  assets: webAssets.optional(),
   previewTests: previewTests.optional(),
   sheets: z
     .record(
@@ -35,7 +37,16 @@ const content = z.object({
     .refine((v) => Object.keys(v).length > 0),
   bold: z.array(z.string()),
   graph: chart.optional(),
-});
+}).refine(({ assets, files }) => {
+  if (!assets) return true;
+  const paths = new Set(Object.keys(files).map((path) => path.toLowerCase()));
+  return Object.keys(assets).every((path) => {
+    const key = path.toLowerCase();
+    if (paths.has(key)) return false;
+    paths.add(key);
+    return true;
+  });
+}, "Obrázek koliduje s jiným souborem projektu");
 export type Content = z.infer<typeof content>;
 const item = z
   .object({
@@ -480,7 +491,11 @@ export function githubCommand(input: string) {
   return { repo, generate };
 }
 export function githubFiles(item: Item): Record<string, string> {
-  if (item.kind === "Aplikace") return item.data.files;
+  if (item.kind === "Aplikace") {
+    if (Object.keys(item.data.assets ?? {}).length)
+      throw Error("Tento projekt obsahuje obrázky. Pro úplný export použij ZIP.");
+    return item.data.files;
+  }
   const base =
     item.name.replace(/[^\p{L}\d_-]+/gu, "-").slice(0, 100) || "soubor";
   if (item.kind === "Dokumenty") return { [base + ".md"]: item.data.text };
