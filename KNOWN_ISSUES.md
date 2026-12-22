@@ -1,5 +1,12 @@
 # Otevřené problémy
 
+## Stav ve větvi 2.2
+
+- Přínos pro kvalitu výstupu skutečných modelů zatím není změřen. Testy používají simulované odpovědi.
+- Kontrola zadání hledá jen prokazatelné chyby (chybějící hodnota, neúčinný styl, skryté potvrzení, chybějící překladové atributy). Prázdný výsledek neprokazuje splnění a nález neblokuje přijetí.
+- Tlačítko „Nechat AI opravit“ je u běžných úprav. Kroky agenta používají dosavadní opravu podle funkčních testů.
+- Uložený web Studio Pramen se sám neopravil. Kontrola jeho chyby nyní hlásí.
+
 ## Aktuální stav v 2.0.0-rc.1
 
 - Denní bezplatná kvóta OpenRouteru zablokovala živý Nemotron. Tvorba ordinace a firemní aplikace, hodnocení Vision a párové porovnání modelové kvality proto čekají na ověření.

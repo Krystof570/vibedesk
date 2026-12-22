@@ -1,5 +1,9 @@
 # Navázání na 2.1
 
+# Navázání na 2.2
+
+Pracovní větev je `release/v2.2-ai-quality`. Nejdřív proveď živý test s bezplatným modelem: import Studio Pramen, zadání na přepínač jazyka, potvrzení formuláře a vzhled. Porovnej úspěšnost a spotřebu s reportem 2.1.
+
 Pracovní větev je `release/v2.1-complete-integration`. Integrační merge obsahuje ovládání náhledu od Claude. Studio Pramen má uložených 15 souborů, deset vyzkoušených následných zadání, funkční položku ceníku a přeložitelnou kartu týmu. Navazuj z importovatelného projektu. Zbývá opravit anglickou navigaci a kontakt, viditelnost potvrzení formuláře a konzistenci stylů a galerie. [Report 2.1](VIBEDESK_2.1_REPORT.md) · [Pracovní projekt Studio Pramen](docs/v2.1/studio-pramen/pracovni-projekt.json)
 
 # Navázání na 2.0

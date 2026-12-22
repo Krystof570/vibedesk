@@ -1,5 +1,9 @@
 # VibeDesk 2.1 · Real Intelligence
 
+## Větev release/v2.2-ai-quality (22. 12. 2026)
+
+Kotvení oprav lišících se jen odsazením, rozklad složených zadání, výběr propojených úryvků, kontrola návrhu proti zadání s omezenou opravou a krátká pravidla kvality webu. Ověřeno: lint, typecheck, build, Vitest 80/80, Playwright 64/64 s locale C.UTF-8 (bez něj padají tři testy na názvu staženého souboru). Živý model nebyl zkoušen, klíče nejsou k dispozici.
+
 Kandidát `2.1.0-rc.1` z větve `release/v2.1-complete-integration` integruje ovládání z větve Claude, ověřování bezplatných modelů, llama.cpp a cílené úpravy kontextu. Živý Qwen zvládl vytvořit interaktivní HTML. Studio Pramen prošlo generováním s obnovou dokončených souborů, deseti navazujícími zadáními a importem projektu po reloadu. Překlad navigace a potvrzení kontaktního formuláře zůstávají nedokončené. Čistá instalace, lint, typecheck a build prošly. Vitest 70/70, Playwright 63/63, audit závislostí bez nálezu. Soukromý náhled běží z commitu `dec5483`. [Report 2.1](VIBEDESK_2.1_REPORT.md)
 
 # VibeDesk 2.0 · Advanced Intelligence & Autonomous Workspace
