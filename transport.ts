@@ -98,14 +98,25 @@ export async function readJson(
   }
   return value;
 }
-export async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>) {
+export async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>, idleMs?: number) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "",
     data: string[] = [],
     frameSize = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const { done, value } = await (
+        idleMs === undefined ? reader.read() : Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new ResponseError(
+              "Přenos se zastavil. Rozpracovanou odpověď můžeš obnovit.",
+              504,
+            )), idleMs);
+          }),
+        ]).finally(() => clearTimeout(timeout))
+      );
       pending += value ?? "";
       if (pending.length > 2_000_000) throw Error("Příliš velká událost SSE.");
       const lines = pending.split(/\r?\n/);
@@ -128,7 +139,8 @@ export async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>) {
                 "Poškozená událost SSE. Zkontroluj uloženou část odpovědi.",
               );
             }
-            if (!event || typeof event !== "object")
+            if (!event || typeof event !== "object" || Array.isArray(event) ||
+                (event.choices != null && !Array.isArray(event.choices)))
               throw Error("Neplatná událost SSE.");
             yield event;
           }
@@ -142,6 +154,7 @@ export async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>) {
       if (done) throw Error("Přenos skončil před dokončením odpovědi.");
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }

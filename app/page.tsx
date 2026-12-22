@@ -17,6 +17,7 @@ import { chatHistory, olderEvidence } from "./chat-history";
 import { events, ResponseError, retryDelay } from "../transport";
 import {
   useCallback,
+  memo,
   useId,
   useEffect,
   useRef,
@@ -33,7 +34,6 @@ import {
   Table2,
   ChartColumn,
   CodeXml,
-  GitBranch,
   History,
   Settings,
   ChevronDown,
@@ -68,7 +68,6 @@ import {
   create,
   kinds,
   uid,
-  operation,
   propose,
   backup,
   project,
@@ -87,8 +86,9 @@ import {
   notify,
   listenForNotice,
 } from "../client";
-import { read } from "../formats";
-import { Doc, Sheet, Plot, Code, graph, MD } from "./editors";
+import dynamic from "next/dynamic";
+import { MD } from "./markdown-view";
+import { createChartItem } from "../chart-item";
 import { ConnectGithub, GithubSave } from "./github-save";
 import { githubCommand, sensitive } from "../core";
 import { Studio, pages, demo } from "./studio";
@@ -151,6 +151,15 @@ import { problems } from "./diagnostics";
 import { codeExcerpt, indexedItem, searchIndex } from "../project-index";
 import { outputRoom, promptTokens, sourceBudget } from "../context-window";
 import { readVisualFindings, visualReviewInstruction } from "../visual-review";
+const Doc = dynamic(() => import("./editors").then((m) => m.Doc), { loading: EditorLoading });
+const Sheet = dynamic(() => import("./editors").then((m) => m.Sheet), { loading: EditorLoading });
+const Plot = dynamic(() => import("./editors").then((m) => m.Plot), { loading: EditorLoading });
+const Code = dynamic(() => import("./editors").then((m) => m.Code), { loading: EditorLoading });
+
+function EditorLoading() {
+  return <p role="status">Načítám editor…</p>;
+}
+
 function fileProgress(source: string) {
   const files = new Map<string, { path: string; closed: boolean }>();
   let current: { path: string; closed: boolean } | undefined;
@@ -165,6 +174,30 @@ function fileProgress(source: string) {
     }
   }
   return [...files.values()];
+}
+const FileProgress = memo(function FileProgress({ text, state }: {
+  text: string;
+  state?: "ověřeno" | "uloženo";
+}) {
+  return fileProgress(text).map(({ path, closed }) => (
+    <div key={path} className={closed ? "completedBlock" : "workingBlock"}>
+      {path} · {state ?? (closed ? "dokončený blok" : "rozpracováno")}
+    </div>
+  ));
+});
+
+function matchesSearch(value: Item | Project["chats"][number], query: string) {
+  const includes = (text: string) => text.toLowerCase().includes(query);
+  if (!query || includes(value.name)) return true;
+  if ("messages" in value)
+    return includes(value.draft) || includes(value.summary) ||
+      value.messages.some(({ text }) => includes(text));
+  const { text, files, sheets, assets } = value.data;
+  return includes(text) ||
+    Object.entries(files).some(([path, source]) => includes(path) || includes(source)) ||
+    Object.keys(assets ?? {}).some(includes) ||
+    Object.entries(sheets).some(([name, rows]) =>
+      includes(name) || rows.some((row) => row.some(includes)));
 }
 type AgentRun = {
   job: string;
@@ -185,6 +218,19 @@ const db = new Dexie("VibeDesk");
 db.version(1).stores({ desk: "id" });
 const icons = [FileText, Table2, ChartColumn, CodeXml],
   names = ["Dokument", "Tabulka", "Graf", "Aplikace"];
+const modeLabels: Record<(typeof modes)[number], string> = {
+  ASK: "Dotaz",
+  PLAN: "Plán",
+  EDIT: "Úpravy",
+  AGENT: "Agent",
+  REVIEW: "Kontrola",
+  DEBUG: "Oprava",
+};
+const intelligenceLabels = {
+  Instant: "Rychle",
+  Thinking: "S rozvahou",
+  "Deep Work": "Do hloubky",
+};
 const stringify = (v: unknown) => JSON.stringify(v, null, 2);
 type Status = {
   version?: string;
@@ -196,6 +242,7 @@ type Status = {
   enabled: boolean;
   auth: boolean;
 };
+const localOnly: Status = { ai: false, git: false, enabled: false, auth: false };
 const free = "openrouter/free";
 function Logo() {
   const id = useId();
@@ -275,7 +322,8 @@ export default function Page() {
     [status, statusSet] = useState<Status>(),
     [password, P] = useState(""),
     [signingIn, setSigningIn] = useState(false),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [workspaceEpoch, setWorkspaceEpoch] = useState(0);
   const revision = useRef(0);
   const queued = useRef<State | undefined>(undefined);
   const writing = useRef(false);
@@ -364,14 +412,18 @@ export default function Page() {
     queued.current = next;
     void saveQueued();
   }
+  const offlineLocal = !status && !!connectionError &&
+    typeof location !== "undefined" && ["127.0.0.1", "localhost"].includes(location.hostname);
+  const activeStatus = status ?? (offlineLocal ? localOnly : undefined);
   const connection = connectionError && (
     <div className="deskNotice" role="status">
-      {connectionError} <button onClick={check}>Obnovit připojení</button>
+      {connectionError} {offlineLocal && "Místní projekty můžeš používat dál."}{" "}
+      <button onClick={check}>Obnovit připojení</button>
     </div>
   );
-  if (!s || !status)
+  if (!s || !activeStatus)
     return <center>{startupError || connection || "VibeDesk…"}</center>;
-  if (status.enabled && !status.auth)
+  if (activeStatus.enabled && !activeStatus.auth)
     return (
       <form
         className="login"
@@ -433,7 +485,7 @@ export default function Page() {
           <button onClick={() => setNotice("")}>Zavřít oznámení</button>
         </div>
       )}
-      <ActionDialogs>
+      <ActionDialogs key={workspaceEpoch}>
         <Desk
           refresh={check}
           saved={
@@ -442,7 +494,11 @@ export default function Page() {
           key={s.current}
           s={s}
           update={update}
-          status={status}
+          restoreWorkspace={(next) => {
+            setWorkspaceEpoch((epoch) => epoch + 1);
+            update(next);
+          }}
+          status={activeStatus}
         />
       </ActionDialogs>
     </>
@@ -500,10 +556,12 @@ function Desk({
   saved,
   s,
   update,
+  restoreWorkspace,
   status,
 }: {
   s: State;
   update: (s: State) => void;
+  restoreWorkspace: (s: State) => void;
   status: Status;
   refresh: () => void;
   saved: string;
@@ -536,6 +594,7 @@ function Desk({
     [version, J] = useState(0),
     [warning, Z] = useState(""),
     [phone, O] = useState(false);
+  const searchQuery = query.trim().toLowerCase();
   const input = useRef<HTMLTextAreaElement>(null),
     file = useRef<HTMLInputElement>(null),
     screenshotPair = useRef(false),
@@ -574,8 +633,10 @@ function Desk({
     model = models.find((m) => m.id === s.model),
     proposal = c.messages[index]?.op;
   const latest = useRef(s);
+  const alive = useRef(true);
   latest.current = s;
   function commit(patch: Partial<State> = {}) {
+    if (!alive.current) return;
     p.time = new Date().toISOString();
     if (patch.model !== undefined && !patch.current) u.model = patch.model;
     Object.assign(latest.current, patch);
@@ -611,6 +672,14 @@ function Desk({
   }, [generating]);
   const pendingDebug = useRef("");
   const execution = useRef<AgentRun>(undefined);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      execution.current = undefined;
+      abort.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     const run = execution.current;
     if (!run?.pending || busy || saved !== "Uloženo lokálně" || abort.current)
@@ -690,7 +759,7 @@ function Desk({
         notify("Nejdřív vyplň tabulku a vyber oblast pro graf.");
         return make("Tabulky");
       }
-      return add(graph(src));
+      return add(createChartItem(src));
     }
     add(
       create(
@@ -835,10 +904,18 @@ function Desk({
       modal === "AI modely" &&
       !models.length &&
       !u.disabled.includes(provider)
-    )
-      api("models", { provider })
-        .then(B)
-        .catch(() => Z("Katalog modelů je nedostupný."));
+    ) {
+      const lookup = new AbortController();
+      void api("models", { provider }, lookup.signal)
+        .then((catalogue) => {
+          if (!lookup.signal.aborted && u.provider === provider) B(catalogue);
+        })
+        .catch(() => {
+          if (!lookup.signal.aborted && u.provider === provider)
+            Z("Katalog modelů je nedostupný. Zkus okno otevřít znovu.");
+        });
+      return () => lookup.abort();
+    }
   }, [modal, provider]);
   useEffect(() => {
     following.current = true;
@@ -1969,7 +2046,7 @@ function Desk({
           ? activity + " · čekám na výstup"
           : "Model zpracovává požadavek",
       );
-      for await (const v of events(r.body)) {
+      for await (const v of events(r.body, 45000)) {
         if (v.error)
           throw new ResponseError(
             v.error.message || "Poskytovatel přerušil odpověď.",
@@ -2917,6 +2994,9 @@ function Desk({
               <ChevronRight />
             </button>
           ))}
+          <button onClick={() => open("GitHub")}>
+            GitHub <ChevronRight />
+          </button>
           <button disabled={busy} onClick={() => switchTo(demo(), true)}>
             Vyzkoušet ukázkový projekt
           </button>
@@ -2964,14 +3044,19 @@ function Desk({
                   <Pencil />
                 </button>
                 <button
+                  aria-label={"Odstranit " + v.name}
+                  disabled={busy}
                   onClick={async () => {
+                    const revision = v.rev;
                     if (
                       (await ask({
                         title: "Odstranit položku",
                         detail: v.name,
                         accept: "Odstranit",
-                      })) !== null
+                      })) !== null && alive.current && !abort.current &&
+                      p.items.includes(v) && v.rev === revision
                     ) {
+                      snapshot(p, "Před odstraněním · " + v.name);
                       p.items = p.items.filter((i) => i !== v);
                       if (v === a) {
                         p.panel = "";
@@ -2979,6 +3064,7 @@ function Desk({
                       }
                       A([]);
                       commit();
+                      notify("Položka byla odstraněna. Vrátíš ji v Nástroje Pro → Body obnovy.");
                     }
                   }}
                 >
@@ -3007,31 +3093,19 @@ function Desk({
             <button disabled={busy} onClick={() => switchTo(demo(), true)}>
               Vyzkoušet ukázkový projekt
             </button>
-            <p>
-              Založ projekt nebo vyzkoušej plán, tabulku, graf, prezentaci a
-              aplikaci Výdaje v ukázce.
-            </p>
             <button onClick={() => show("Projekty")}>
               Vytvořit nebo importovat projekt
             </button>
             <button onClick={() => show(pages[1])}>
               Připojit AI pro FREE ONLY
             </button>
-            <p>
-              Na Windows otevři Nastavit-AI.cmd. Po uložení nastavení spusť
-              VibeDesk znovu.
-            </p>
-            <button onClick={() => show(pages[0])}>
-              Otevřít frontu agenta
-            </button>
-            <button onClick={() => open("GitHub")}>Připojit GitHub</button>
-            <button onClick={() => show("Nastavení")}>Zálohovat data</button>
-            <p>
-              Otevři editor z nabídky nebo nahraj soubor přes sponku. Výběr
-              přidej do kontextu.
-            </p>
-            <p>Návrhy AI nejdřív porovnej a pak potvrď.</p>
-            {settings}
+            <p>Přidej soubor sponkou v chatu. Návrh AI zkontroluj před přijetím.</p>
+            <details>
+              <summary>Další možnosti</summary>
+              <button onClick={() => show(pages[0])}>Otevřít frontu agenta</button>
+              <button onClick={() => open("GitHub")}>Připojit GitHub</button>
+              <button onClick={() => show("Nastavení")}>Zálohovat data</button>
+            </details>
             <button
               className="primary"
               onClick={() => {
@@ -3215,9 +3289,8 @@ function Desk({
                 <h3>{v.name}</h3>
                 {[...v.chats, ...v.items]
                   .filter((x) =>
-                    JSON.stringify([v.name, x])
-                      .toLowerCase()
-                      .includes(query.toLowerCase()),
+                      v.name.toLowerCase().includes(searchQuery) ||
+                      matchesSearch(x, searchQuery),
                   )
                   .map((x) => (
                     <div className="row" key={x.id}>
@@ -3664,25 +3737,37 @@ function Desk({
           }
           importing.current = true;
           const sameWorkspace = () =>
-            latest.current.current === p.id &&
+            alive.current && latest.current.current === p.id &&
             p.active === c.id &&
             !abort.current;
           void attempt(async () => {
             try {
               if (["Projekty", "Nastavení"].includes(modal)) {
                 if (f.size > 80000000) throw Error("Limit 80 MB");
-                const v = JSON.parse(await f.text());
+                const text = await f.text();
+                let v: unknown;
+                try {
+                  v = JSON.parse(text);
+                } catch {
+                  throw Error(modal === "Nastavení"
+                    ? "Zálohu se nepodařilo načíst. Vyber nepoškozený soubor JSON."
+                    : "Projekt se nepodařilo načíst. Vyber soubor JSON vyexportovaný z VibeDesku.");
+                }
                 if (!sameWorkspace())
                   throw Error(
                     "Pracovní prostor se změnil. Otevři import znovu.",
                   );
                 if (modal === "Projekty") {
-                  if (v.version !== 1) throw Error("Jiná verze");
-                  const imported = project.parse(v.project);
+                  if (!v || typeof v !== "object" || !("version" in v) || v.version !== 1 || !("project" in v))
+                    throw Error("Vyber podporovaný soubor projektu z VibeDesku.");
+                  const restored = project.safeParse(v.project);
+                  if (!restored.success) throw Error("Soubor neobsahuje platný projekt VibeDesku.");
+                  const imported = restored.data;
                   snapshot(p, "Před importem projektu");
                   switchTo({ ...imported, id: uid() }, true);
                 } else {
-                  const data = backup.parse(v);
+                  const restored = backup.safeParse(v);
+                  if (!restored.success) throw Error("Soubor neobsahuje platnou zálohu VibeDesku.");
                   if (
                     (await ask({
                       title: "Obnovit zálohu",
@@ -3692,10 +3777,7 @@ function Desk({
                     })) !== null &&
                     sameWorkspace()
                   ) {
-                    A([]);
-                    show();
-                    setPhoto("");
-                    update(data);
+                    restoreWorkspace(restored.data);
                   }
                 }
               } else {
@@ -3710,7 +3792,7 @@ function Desk({
                   }
                   return;
                 }
-                const v = await read(f);
+                const v = await (await import("../formats")).read(f);
                 if (!sameWorkspace())
                   throw Error(
                     "Pracovní prostor se změnil. Otevři import znovu.",
@@ -3771,8 +3853,8 @@ function Desk({
             <ChevronRight />
           </button>
           <h4>Pracovní prostor</h4>
-          {["Projekty", ...kinds, "GitHub", "Historie"].map((k, i) => {
-            const Icon = [FolderClosed, ...icons, GitBranch, History][i];
+          {["Projekty", ...kinds, "Historie"].map((k, i) => {
+            const Icon = [FolderClosed, ...icons, History][i];
             const count =
               k === "Projekty"
                 ? s.projects.length
@@ -3783,7 +3865,7 @@ function Desk({
               <button
                 key={k}
                 className={k === a?.kind || k === p.panel ? "accent" : ""}
-                onClick={() => (k === "GitHub" ? open(k) : show(k))}
+                onClick={() => show(k)}
               >
                 <Icon />
                 <span>{k}</span>
@@ -3878,21 +3960,13 @@ function Desk({
                   <h1>S čím ti dnes pomůžu?</h1>
                   <div className="homeMeta">
                     <button onClick={() => show(pages[1])}>
-                      {providerReady ? provider : "Lokální režim"}
-                    </button>{" "}
-                    ·{" "}
-                    <button onClick={() => show(pages[2])}>
-                      {u.usage.length} požadavků
-                    </button>{" "}
-                    ·{" "}
-                    <button onClick={() => show(pages[0])}>
-                      {
-                        u.tasks.filter(
-                          (t) => !["Zrušeno", "Dokončeno"].includes(t.status),
-                        ).length
-                      }{" "}
-                      úkolů
+                      {providerReady ? provider : "Nastavit AI"}
                     </button>
+                    {s.guide && !p.items.length && (
+                      <button disabled={busy} onClick={() => switchTo(demo(), true)}>
+                        Vyzkoušet ukázku
+                      </button>
+                    )}
                   </div>
                   {!panel && (
                     <div className="homeMeta">
@@ -3985,25 +4059,8 @@ function Desk({
                               )}
                             </span>
                           )}
-                          {fileProgress(
-                            m === partialMessage() ? stream : m.text,
-                          ).map(({ path, closed }) => (
-                            <div
-                              key={path}
-                              className={
-                                closed ? "completedBlock" : "workingBlock"
-                              }
-                            >
-                              {path} ·{" "}
-                              {m.op
-                                ? "ověřeno"
-                                : m.target
-                                  ? "uloženo"
-                                  : closed
-                                    ? "dokončený blok"
-                                    : "rozpracováno"}
-                            </div>
-                          ))}
+                          <FileProgress text={m === partialMessage() ? stream : m.text}
+                            state={m.op ? "ověřeno" : m.target ? "uloženo" : undefined} />
                           {m.recovery && m !== partialMessage() && (
                             <p role={canResume(m) ? "alert" : undefined}>
                               {m.recovery.reason}
@@ -4330,7 +4387,7 @@ function Desk({
                   }}
                 >
                   {intelligence.options.map((mode) => (
-                    <option key={mode}>{mode}</option>
+                    <option key={mode} value={mode}>{intelligenceLabels[mode]}</option>
                   ))}
                 </select>
                 <select
@@ -4343,13 +4400,10 @@ function Desk({
                   }}
                 >
                   {modes.map((m) => (
-                    <option key={m}>{m}</option>
+                    <option key={m} value={m}>{modeLabels[m]}</option>
                   ))}
                 </select>
-                <button onClick={() => show(pages[5])}>
-                  {assistant?.name || "Asistenti"}
-                </button>
-                <button onClick={() => show(pages[4])}>Body obnovy</button>
+                {assistant && <button onClick={() => show(pages[5])}>{assistant.name}</button>}
               </div>
               <div className="box">
                 <textarea

@@ -16,14 +16,12 @@ import {
 import { compilePreview, scriptEntry } from "./compile";
 import { problems, pretty } from "./diagnostics";
 import { webAudit } from "../web-audit";
-import { memo, useMemo } from "react";
-import { highlightTree, classHighlighter } from "@lezer/highlight";
-import type { ReactNode } from "react";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { MD } from "./markdown-view";
+import { createChartItem } from "../chart-item";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { diffLines } from "diff";
-import { type Item, type Content, type Graph, create, safePath } from "../core";
+import { type Item, type Content, type Graph, safePath } from "../core";
 import { engine, letter, bounds, point } from "../formula";
 import { attempt, download, notify } from "../client";
 import { save } from "../formats";
@@ -37,146 +35,6 @@ const CM = dynamic(() => import("@uiw/react-codemirror"), {
 import { javascript } from "@codemirror/lang-javascript";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
-function highlighted(source: string, language: string) {
-  const parser =
-    language === "html"
-      ? html().language.parser
-      : language === "css"
-        ? css().language.parser
-        : /^(js|javascript|ts|typescript|json)$/.test(language)
-          ? javascript({ typescript: true }).language.parser
-          : null;
-  if (!parser || source.length > 50000) return source;
-  const nodes: ReactNode[] = [];
-  let pos = 0;
-  highlightTree(parser.parse(source), classHighlighter, (start, end, style) => {
-    nodes.push(
-      source.slice(pos, start),
-      <span className={style} key={start}>
-        {source.slice(start, end)}
-      </span>,
-    );
-    pos = end;
-  });
-  return [...nodes, source.slice(pos)];
-}
-export const MD = memo(function MD({ text }: { text: string }) {
-  return (
-    <div className="md">
-      <Markdown
-        remarkPlugins={[gfm]}
-        components={{
-          code: ({ className, children }) => (
-            <code className={className}>
-              {className && typeof children === "string"
-                ? highlighted(children, className.replace(/^language-/, ""))
-                : children}
-            </code>
-          ),
-          pre: ({ children }) => (
-            <details open className="snippet">
-              <summary>Zdrojový kód</summary>
-              <button
-                onClick={(e) =>
-                  attempt(() =>
-                    navigator.clipboard.writeText(
-                      e.currentTarget.nextElementSibling?.textContent || "",
-                    ),
-                  )
-                }
-              >
-                Kopírovat kód
-              </button>
-              <pre>{children}</pre>
-            </details>
-          ),
-          img: ({ alt }) => <span>{alt}</span>,
-          a: ({ href, children }) => (
-            <a target="_blank" rel="noopener noreferrer" href={href}>
-              {children}
-            </a>
-          ),
-        }}
-      >
-        {text}
-      </Markdown>
-    </div>
-  );
-});
-export function Diff({ before, after }: { before: string; after: string }) {
-  const hunks = useMemo(() => {
-    const parts = diffLines(before, after, { timeout: 300 });
-    let oldLine = 1,
-      newLine = 1;
-    return parts?.map((part) => {
-      const kind = part.added ? "add" : part.removed ? "del" : "ctx";
-      const lines = part.value
-        .replace(/\n$/, "")
-        .split("\n")
-        .map((text) => {
-          const number = kind === "del" ? oldLine : newLine;
-          if (kind !== "add") oldLine++;
-          if (kind !== "del") newLine++;
-          return { number, text };
-        });
-      return { kind, lines };
-    });
-  }, [before, after]);
-  if (!hunks) return <p>Příliš velká změna</p>;
-  const added = hunks.reduce(
-    (total, hunk) => total + (hunk.kind === "add" ? hunk.lines.length : 0),
-    0,
-  );
-  const removed = hunks.reduce(
-    (total, hunk) => total + (hunk.kind === "del" ? hunk.lines.length : 0),
-    0,
-  );
-  return (
-    <>
-      <div className="diffStat" aria-label="Souhrn změn">
-        {added || removed ? (
-          <>
-            <b className="plus">+{added}</b>
-            <b className="minus">−{removed}</b>
-            <span>řádků</span>
-          </>
-        ) : (
-          "Beze změn"
-        )}
-      </div>
-      <div className="diff" aria-label="Řádkové změny" tabIndex={0}>
-        {hunks.map(({ kind, lines }, i) => {
-          const marker = kind === "add" ? "+" : kind === "del" ? "−" : "";
-          const render = (rows: typeof lines) =>
-            rows.map(({ number, text }) => (
-              <span className="ln" key={number} data-n={number} data-m={marker}>
-                {text + "\n"}
-              </span>
-            ));
-          const head = i ? 3 : 0;
-          const tail = i === hunks.length - 1 ? 0 : 3;
-          const hidden = lines.length - head - tail;
-          if (kind !== "ctx" || hidden < 5)
-            return (
-              <span key={i} className={kind}>
-                {render(lines)}
-              </span>
-            );
-          return (
-            <div key={i}>
-              {render(lines.slice(0, head))}
-              <details className="fold">
-                <summary>{hidden} nezměněných řádků</summary>
-                {render(lines.slice(head, head + hidden))}
-              </details>
-              {render(lines.slice(head + hidden))}
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
 export type Props = {
   a: Item;
   projectId?: string;
@@ -565,31 +423,13 @@ export function Doc({ a, edit, attach, documentAction }: Props) {
     </>
   );
 }
-export function graph(
-  a: Item,
-  sheet = Object.keys(a.data.sheets)[0],
-  range = "A1:B5",
-) {
-  const g = create("Grafy", "Nový graf");
-  g.data.graph = {
-    source: a.id,
-    sheet,
-    range,
-    type: "bar",
-    color: "#5564ef",
-    legend: true,
-    x: "",
-    y: "",
-  };
-  return g;
-}
 export function Sheet({ a, edit, add, attach }: Props) {
   const ask = useActionDialog();
   const d = a.data,
     [key, K] = useState(""),
     sheet = d.sheets[key] ? key : Object.keys(d.sheets)[0],
     rows = d.sheets[sheet],
-    calc = engine(rows),
+    calc = useMemo(() => engine(rows), [rows]),
     [start, S] = useState("A1"),
     [end, E] = useState("A1"),
     [filter, F] = useState(""),
@@ -694,7 +534,7 @@ export function Sheet({ a, edit, add, attach }: Props) {
           value={filter}
           onChange={(e) => F(e.target.value)}
         />
-        <button onClick={() => add(graph(a, sheet, range))}>
+        <button onClick={() => add(createChartItem(a, sheet, range))}>
           Vytvořit graf
         </button>
         <button
@@ -735,7 +575,8 @@ export function Sheet({ a, edit, add, attach }: Props) {
                   <th>{j + 1}</th>
                   {list(w).map((i) => {
                     const k = letter(i) + (j + 1),
-                      on = i >= l && i <= r && j >= t && j <= b;
+                      on = i >= l && i <= r && j >= t && j <= b,
+                      input = rows[j]?.[i] ?? "";
                     return (
                       <td key={k}>
                         <input
@@ -751,7 +592,7 @@ export function Sheet({ a, edit, add, attach }: Props) {
                               ? 700
                               : 400,
                           }}
-                          value={focus === k ? rows[j]?.[i] || "" : calc(k)}
+                          value={focus === k || !input.startsWith("=") ? input : calc(k)}
                           onMouseDown={(e) => {
                             if (e.shiftKey) {
                               e.preventDefault();

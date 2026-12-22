@@ -27,7 +27,9 @@ export async function read(f: File) {
     let total = 0,
       count = 0,
       encodedImages = 0;
-    const zip = unzipSync(new Uint8Array(buf), {
+    let zip: ReturnType<typeof unzipSync>;
+    try {
+      zip = unzipSync(new Uint8Array(buf), {
       filter: (entry) => {
         if ((total += entry.originalSize) > 24000000 || ++count > 1500)
           throw Error("Velký archiv");
@@ -46,7 +48,14 @@ export async function read(f: File) {
         if (encodedImages > maxTotalBase64Length) throw Error("ZIP obsahuje příliš velkou sadu obrázků.");
         return true;
       },
-    });
+      });
+    } catch (error) {
+      if (error instanceof Error && "code" in error)
+        throw Error(ext === "zip"
+          ? "ZIP se nepodařilo načíst. Vyber nepoškozený archiv."
+          : "Soubor Office se nepodařilo načíst. Zkus ho znovu uložit v původní aplikaci.");
+      throw error;
+    }
     if (ext === "pptx") {
       d.text = (await import("./presentation")).slidesFromOffice(zip);
       return a;
@@ -93,31 +102,47 @@ export async function read(f: File) {
   } else if (ext === "pdf") {
     const pdf = await import("pdfjs-dist");
     pdf.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-    const task = pdf.getDocument({ data: buf }),
-      doc = await task.promise;
-    if (doc.numPages > 150) throw Error("Max. 150 stran");
-    for (let i = 1; i <= doc.numPages; i++) {
-      const p = await doc.getPage(i);
-      d.text +=
-        (await p.getTextContent()).items
-          .map((v) => ("str" in v ? v.str + (v.hasEOL ? "\n" : " ") : ""))
-          .join("") + "\n\n";
+    const task = pdf.getDocument({ data: buf });
+    try {
+      const doc = await task.promise;
+      if (doc.numPages > 150) throw Error("PDF má více než 150 stran. Nahraj kratší část.");
+      for (let i = 1; i <= doc.numPages; i++) {
+        const p = await doc.getPage(i);
+        try {
+          d.text +=
+            (await p.getTextContent()).items
+              .map((v) => ("str" in v ? v.str + (v.hasEOL ? "\n" : " ") : ""))
+              .join("") + "\n\n";
+        } finally {
+          p.cleanup();
+        }
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "InvalidPDFException")
+        throw Error("PDF se nepodařilo načíst. Vyber nepoškozený soubor.");
+      if (error instanceof Error && error.name === "PasswordException")
+        throw Error("PDF je chráněné heslem. Nahraj odemčenou kopii.");
+      throw error;
+    } finally {
+      await task.destroy().catch(() => {});
     }
-    await task.destroy();
-    if (!d.text.trim()) throw Error("PDF bez textu");
+    if (!d.text.trim()) throw Error("PDF neobsahuje čitelný text. U skenu použij nejdřív rozpoznání textu.");
   } else if (ext === "xlsx") {
     const E = await import("exceljs/dist/exceljs.min.js"),
       w = new E.Workbook();
     await w.xlsx.load(buf);
     d.sheets = {};
+    const supported = (name: string) => /^[\p{L}\d _-]{1,31}$/u.test(name) &&
+      !Object.hasOwn(Object.prototype, name);
+    const reserved = new Set(w.worksheets.filter((s) => supported(s.name)).map((s) => s.name));
     w.eachSheet((s, i) => {
       if (s.rowCount > 500 || s.columnCount > 26) throw Error("Limit Z500");
-      const name =
-        /^[\p{L}\d _-]+$/u.test(s.name) &&
-        !Object.hasOwn(Object.prototype, s.name)
-          ? s.name
-          : "List" + i;
-      if (d.sheets[name]) throw Error("Duplicitní list");
+      let n = i;
+      let name = s.name;
+      if (!supported(name)) {
+        do name = "List" + n++; while (reserved.has(name));
+        reserved.add(name);
+      }
       d.sheets[name] = Array.from({ length: s.rowCount }, (_, y) =>
         Array.from({ length: s.columnCount }, (_, x) => {
           const c = s.getCell(y + 1, x + 1);
@@ -179,7 +204,8 @@ export async function save(a: Item, ext: string, sheet = "List1") {
               v.replace(/\b(sum|average|min|max|count|if)\s*\(/gi, "("),
             )
               ? { formula: v.slice(1) }
-              : v.trim() && Number.isFinite(+v)
+              : Number.isFinite(+v) && String(+v) === v &&
+                  (!Number.isInteger(+v) || Math.abs(+v) < 1e15)
                 ? +v
                 : v,
           ),

@@ -4,24 +4,27 @@ export async function request(
   data: object = {},
   signal?: AbortSignal,
 ) {
-  const r = await fetch("/api", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...data }),
-    signal:
-      action === "chat"
-        ? signal
-        : AbortSignal.any(
-            signal
-              ? [signal, AbortSignal.timeout(45000)]
-              : [AbortSignal.timeout(45000)],
-          ),
-  });
-  if (!r.ok || (action === "chat" && media(r) !== "text/event-stream")) {
-    await readJson(r, "VibeDesk", true);
-    throw Error("Chat očekával stream SSE. Server vrátil JSON.");
+  const headers = action === "chat" ? new AbortController() : undefined;
+  const timeout = headers?.signal ?? AbortSignal.timeout(action === "status" ? 7000 : 45000);
+  const timer = headers && setTimeout(
+    () => headers.abort(new DOMException("Server neodpověděl včas.", "TimeoutError")),
+    45000,
+  );
+  try {
+    const r = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...data }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!r.ok || (action === "chat" && media(r) !== "text/event-stream")) {
+      await readJson(r, "VibeDesk", true);
+      throw Error("Chat očekával stream SSE. Server vrátil JSON.");
+    }
+    return r;
+  } finally {
+    clearTimeout(timer);
   }
-  return r;
 }
 export async function api(
   action: string,

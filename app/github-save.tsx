@@ -2,7 +2,7 @@ import { useActionDialog } from "./action-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../client";
 import { githubFiles, safePath, sensitive, type Item } from "../core";
-import { Diff } from "./editors";
+import { Diff } from "./diff-view";
 import { ResponseError } from "../transport";
 
 export function ConnectGithub({ refresh }: { refresh: () => void }) {

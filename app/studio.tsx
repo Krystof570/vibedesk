@@ -11,7 +11,7 @@ import {
 } from "../project-index";
 
 import { Research, Deploy } from "./services";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { api, download, attempt, notify } from "../client";
 import { type Project, type State, type Item, create, fresh } from "../core";
 import {
@@ -26,7 +26,7 @@ import {
   type Job,
   type Usage,
 } from "../studio";
-import { Diff } from "./editors";
+import { Diff } from "./diff-view";
 export const pages = [
   "Agent Studio",
   "Poskytovatelé AI",
@@ -761,6 +761,7 @@ export function Studio(props: Props) {
     u = p.studio,
     c = p.chats.find((x) => x.id === p.active)!;
   const [status, S] = useState<Record<string, string>>({});
+  const activeTests = useRef(new Set<string>());
   const [promptText, set] = useState("");
   return (
     <div className="studio">
@@ -794,34 +795,41 @@ export function Studio(props: Props) {
         <Agent {...props} />
       ) : view === pages[1] ? (
         <>
-          <p>
-            Klíče patří do .env.local na serveru. Po změně restartuj server.
-            Neznámá cena je v režimu FREE ONLY blokována.
-          </p>
+          <p>Vyber připojenou službu a bezplatný model.</p>
+          <details>
+            <summary>Nastavení pro správce</summary>
+            <p>Klíče patří do .env.local na serveru. Po změně restartuj server.</p>
+            <ul>{providers.map(({ name, env }) => (
+              <li key={name}>{name} · {env + (["Ollama", "LMStudio", "LlamaCpp"].includes(name) ? "_ENABLED" : "_API_KEY")}</li>
+            ))}</ul>
+          </details>
           {providers.map((v) => (
             <article key={v.name}>
               <h3>
                 {v.name} {u.provider === v.name ? "· vybráno" : ""}
               </h3>
               <small>
-                {v.enabled ? "Nakonfigurováno" : "Nenastaveno"} ·{" "}
-                {v.env + (["Ollama", "LMStudio", "LlamaCpp"].includes(v.name) ? "_ENABLED" : "_API_KEY")}
+                {v.enabled ? "Připojeno" : "Nenastaveno"}
               </small>
               <p>{status[v.name] || "Kvóta neznámá"}</p>
               <button
-                disabled={!v.enabled || busy}
+                disabled={!v.enabled || busy || status[v.name] === "Testuji…"}
                 onClick={() =>
                   attempt(async () => {
-                    S({ ...status, [v.name]: "Testuji…" });
+                    if (activeTests.current.has(v.name)) return;
+                    activeTests.current.add(v.name);
+                    S((previous) => ({ ...previous, [v.name]: "Testuji…" }));
                     try {
                       const m = await api("providerTest", { provider: v.name });
-                      S({
-                        ...status,
+                      S((previous) => ({
+                        ...previous,
                         [v.name]: m.models + " modelů · " + m.free + " zdarma" +
                           (typeof m.note === "string" ? " · " + m.note : ""),
-                      });
+                      }));
                     } catch (e) {
-                      S({ ...status, [v.name]: String(e) });
+                      S((previous) => ({ ...previous, [v.name]: String(e) }));
+                    } finally {
+                      activeTests.current.delete(v.name);
                     }
                   })
                 }

@@ -313,13 +313,27 @@ test("SSE split bytes, multiline, keepalive and malformed tail", async () => {
   const values = [];
   for await (const v of events(body)) values.push(v.text);
   expect(values).toEqual(["ž"]);
-  for (const tail of ["data: <html>", "data: {", ""]) {
+  for (const tail of ["data: <html>", "data: {", "data: []\n\n", 'data: {"choices":false}\n\n', ""]) {
     const stream = events(
       new Response('data: {"text":"safe"}\n\n' + tail).body!,
     );
     expect((await stream.next()).value.text).toBe("safe");
     await expect(stream.next()).rejects.toThrow();
   }
+});
+test("a silent SSE connection releases its reader and keeps the accepted first frame", async () => {
+  const cancelled = vi.fn();
+  const body = new ReadableStream({
+    start(output) {
+      output.enqueue(new TextEncoder().encode('data: {"text":"První část"}\n\n'));
+    },
+    cancel: cancelled,
+  });
+  const stream = events(body, 25);
+  expect((await stream.next()).value.text).toBe("První část");
+  await expect(stream.next()).rejects.toMatchObject({ status: 504 });
+  await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+  expect(body.locked).toBe(false);
 });
 test("HTML instead of a catalog or GitHub data becomes a Czech JSON error", async () => {
   const cookie = await login();

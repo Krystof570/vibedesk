@@ -1,7 +1,36 @@
 import { useActionDialog } from "./action-dialog";
-import { useState } from "react";
-import { type Props, MD } from "./editors";
+import { useRef, useState } from "react";
+import type { Props } from "./editors";
+import { MD } from "./markdown-view";
 import { attempt } from "../client";
+
+type Pptx = typeof import("pptxgenjs").default;
+let runtime: Promise<Pptx> | undefined;
+function deckRuntime() {
+  const host = window as unknown as Window & { PptxGenJS?: Pptx };
+  if (typeof host.PptxGenJS === "function") return Promise.resolve(host.PptxGenJS);
+  runtime ??= new Promise<Pptx>((resolve, reject) => {
+    const script = document.createElement("script");
+    const finish = (result?: Pptx) => {
+      clearTimeout(timer);
+      script.onload = null;
+      script.onerror = null;
+      script.remove();
+      if (result) resolve(result);
+      else reject(Error("Export PPTX se nenačetl. Zkontroluj připojení a zkus to znovu."));
+    };
+    const timer = setTimeout(finish, 15000);
+    script.src = "/pptx.js";
+    script.onload = () => finish(typeof host.PptxGenJS === "function" ? host.PptxGenJS : undefined);
+    script.onerror = () => finish();
+    document.head.append(script);
+  }).catch((error) => {
+    runtime = undefined;
+    throw error;
+  });
+  return runtime;
+}
+
 // Markdown is the canonical, diffable slide format.
 export default function Slides({
   a,
@@ -9,6 +38,8 @@ export default function Slides({
   attach,
 }: Pick<Props, "a" | "edit" | "attach">) {
   const ask = useActionDialog();
+  const exporting = useRef(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [index, set] = useState(0),
     [present, P] = useState(false),
     theme = a.data.theme ?? "34306E";
@@ -26,18 +57,18 @@ export default function Slides({
     save(n);
   }
   async function exportDeck() {
-    const host = window as unknown as Window & {
-      PptxGenJS?: typeof import("pptxgenjs").default;
-    };
-    if (!host.PptxGenJS)
-      await new Promise<void>((ok, fail) => {
-        const s = document.createElement("script");
-        s.src = "/pptx.js";
-        s.onload = () => ok();
-        s.onerror = () => fail(Error("Nelze načíst export PPTX"));
-        document.head.append(s);
-      });
-    const d = new host.PptxGenJS!();
+    if (exporting.current) return;
+    exporting.current = true;
+    setExportBusy(true);
+    try {
+      const Deck = await deckRuntime();
+      await writeDeck(new Deck());
+    } finally {
+      exporting.current = false;
+      setExportBusy(false);
+    }
+  }
+  async function writeDeck(d: InstanceType<Pptx>) {
     d.layout = "LAYOUT_WIDE";
     for (const text of slides) {
       const [heading, ...rest] = text.split("\n"),
@@ -147,7 +178,9 @@ export default function Slides({
             <button onClick={() => attach(slides[i])}>
               Připojit snímek AI
             </button>
-            <button onClick={() => attempt(exportDeck)}>PPTX</button>
+            <button disabled={exportBusy} onClick={() => attempt(exportDeck)}>
+              {exportBusy ? "Exportuji…" : "PPTX"}
+            </button>
           </>
         )}
       </div>

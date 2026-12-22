@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { create, safePath, type Item } from "../core";
 import { api, attempt, notify } from "../client";
 import { ResponseError } from "../transport";
-import { Diff } from "./editors";
+import { Diff } from "./diff-view";
 type Node = {
   path: string;
   sha: string;

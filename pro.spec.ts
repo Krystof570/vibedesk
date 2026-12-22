@@ -483,6 +483,7 @@ test("autonomous job checkpoints safe local writes, stops on quota and resumes t
   expect(planning).toBe(1);
   expect(edits).toBe(3);
   await p.keyboard.press("Escape");
+  await click(p, "Nástroje Pro");
   await click(p, "Body obnovy");
   await expect(p.getByRole("dialog")).toContainText("Před AI · Výsledný návrh");
 });

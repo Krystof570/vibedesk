@@ -1,5 +1,5 @@
 import type { Item } from "../core";
-import { Diff } from "./editors";
+import { Diff } from "./diff-view";
 
 export function ProposalDiff({
   before,

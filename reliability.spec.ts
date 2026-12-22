@@ -120,6 +120,7 @@ test("desktop, tablet and phone, both themes", async ({ page: p }) => {
   await p.getByText("Nastavení", { exact: true }).click();
   await shot(p, "nastaveni");
   await p.keyboard.press("Escape");
+  await p.getByText("Nástroje Pro", { exact: true }).click();
   await p.getByText("GitHub", { exact: true }).click();
   await shot(p, "github");
 });
