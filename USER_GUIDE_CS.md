@@ -13,11 +13,21 @@ Pokud používáš místní instalaci, dvakrát klikni na **Spustit-VibeDesk.cmd
 - V **Nástroje Pro → Poskytovatelé AI** otestuj klíč a vyber službu. **FREE ONLY** filtruje modely s ověřenou nulovou cenou. V okně modelů si můžeš vybrat model nebo účel. Při výpadku otevři v chatu **Najít alternativu zdarma**. Přenos k dalším připojeným službám si zapni ve výběru modelů a potvrď volbu.
 - V **Kontextu** vidíš připojené úryvky a historii, která se odešle. Podklady můžeš odebrat. Rozpočet historie zkracuje odesílané zprávy. Původní chat zůstává uložený.
 
+Při úpravě většího webu otevři správný projekt a v zadání uveď názvy stránek nebo souborů. VibeDesk nabídne relevantní úryvky s cestami. U rozsáhlého zadání použij **Agent Studio**, kde můžeš zkontrolovat plán a vrátit se k pozastavenému úkolu. FREE ONLY platí pro celou aplikaci. Při limitu počkej nebo použij nabídku **Najít alternativu zdarma**. Před pokračováním zkontroluj poskytovatele, kterému odešleš podklady.
+
 ## Dokument a aplikace
 
 Otevři dokument a myší nebo klávesnicí označ text uvnitř editoru. Vyber **Zkrátit**, **Opravit** nebo jinou akci, zkontroluj zadání v chatu a odešli ho. V návrhu uvidíš rozdíl. **Přijmout** uloží změnu do vybrané části, **Odmítnout** ji zahodí. Bod obnovy vznikne před přijetím. Vizuální úpravy dokumentu ukládají koncept, který pro export převeď do Markdownu.
 
 Pro aplikaci zkus v režimu EDIT zadat „Vytvoř evidenci výdajů z index.html, style.css a script.js.“ Přijmi zkontrolovaný návrh a otevři **Náhled**. Pro změnu části vzhledu použij **Vybrat prvek**, najeď na něj a klikni. Doplň pokyn v chatu a prohlédni diff před přijetím. Běhové a syntaktické potíže jsou v **Problémy**. U opravy zkontroluj, že funguje původní scénář. Ukázkové soubory TypeScriptu a Reactu můžeš sestavit uvnitř prohlížeče s lokálními importy a vestavěným Reactem. Balíčky a backend otevři v samostatném vývojovém prostředí.
+
+Při otevření běžného návrhu změny webu VibeDesk zkusí spustit úvodní stránku v izolovaném náhledu. Výsledek najdeš pod diffem v **Testy aplikace**. Pokud úprava mění formulář, navigaci nebo výpočet, zkus tuto akci v náhledu nebo jí přidej vlastní funkční test.
+
+## Fotky a logo na webu
+
+V editoru aplikace použij **Přidat obrázky**. Podporované formáty jsou PNG, JPEG, WebP a GIF do 2 MB na soubor, celkem přibližně 4,5 MB na projekt. Obrázek `logo.png` najdeš po importu v `media/logo.png`. V HTML použij `<img src="/media/logo.png" alt="Logo">`, v CSS můžeš použít `url("/media/logo.png")`. V Reactu použij relativní import obrázku. Také můžeš nahrát ZIP s existujícími obrázky a složkami.
+
+Webový ZIP i záloha uchovávají původní obrazové soubory. Pro zveřejnění projektu s obrázky použij úplný ZIP. Panely GitHub a nasazení statického webu pracují s textovými soubory.
 
 ## Agent a obnovení
 

@@ -2,7 +2,7 @@
 
 ## Vánoční vydání na Vercelu
 
-Hostovaná varianta se otevírá přímo v prohlížeči. Pro vánoční vydání použij samostatný projekt VibeDesku a jako produkční větev nastav `codex/final-christmas-release`. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
+Hostovaná varianta se otevírá přímo v prohlížeči. Pro vánoční vydání použij samostatný projekt VibeDesku a jako produkční větev nastav `release/v3.0-christmas`. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
 
 1. Na Vercelu zvol Next.js, kořen repozitáře, Node.js 24, instalaci `npm ci` a build `npm run build`.
 2. Připrav stálou HTTPS adresu. V produkčním prostředí nastav `DESK_ORIGIN` přesně na tuto adresu bez koncového lomítka. Přidej vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků. Vydání 3.0 povoluje pouze FREE ONLY.
@@ -22,7 +22,7 @@ Až projde ověření, nastav ve **vánočním projektu** na Vercelu produkční
 
 ## Windows bez hostingu
 
-1. Přihlas se na GitHubu, otevři větev `release/v2.1-complete-integration` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj Node.js 24 LTS včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`. [Node.js](https://nodejs.org/)
+1. Přihlas se na GitHubu, otevři větev `release/v3.0-christmas` a vyber **Code → Download ZIP**. Rozbal ji do vlastní složky, například `Dokumenty\VibeDesk`. Nainstaluj Node.js 24 LTS včetně npm. Ve složce hledej `package.json` a `Spustit-VibeDesk.cmd`. [Node.js](https://nodejs.org/)
 2. Dvakrát klikni na **Spustit-VibeDesk.cmd**. První spuštění potřebuje internet pro instalaci uzamčených závislostí a sestavení. Po hlášení `Ready` otevři `http://127.0.0.1:3000/`. S Windows konzolí pracuj jako běžný uživatel. Pro ukončení stiskni Ctrl+C v okně spouštěče.
 3. Dokumenty a editory fungují ihned. Pro AI dvakrát klikni na **Nastavit-AI.cmd**. Otevře místní `.env.local` v Poznámkovém bloku a případně ho vytvoří ze šablony. Nastav vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků a `OPENROUTER_API_KEY`. `DESK_ORIGIN` ponech prázdný. Ulož, restartuj VibeDesk a přihlas se. FREE ONLY je výchozí. Složka zůstává připravená na další spuštění.
 4. Při obsazeném portu nejdřív zkus otevřít původní adresu, protože tam může běžet stejný VibeDesk. Jestli port používá jiný program, uvolni ho. Pokud potřebuješ jiný port, otevři Příkazový řádek ve složce VibeDesku, spusť `set VIBEDESK_PORT=3001` a pak `Spustit-VibeDesk.cmd`. Každá kombinace adresy, portu a profilu má vlastní projekty. K přechodu použij zálohu.
