@@ -117,6 +117,7 @@ import {
   relevantContext,
 } from "../agent";
 import { subtasks } from "../understanding";
+import { originalRequest, repairPrompt, verifyChange } from "../verify";
 import { ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
   contractProblems,
@@ -2513,6 +2514,23 @@ function Desk({
         : projectJob?.plan?.checks;
       const destructive =
         proposal.changes?.filter((change) => change.type !== "add") ?? [];
+      const asked =
+        c.messages
+          .slice(0, index)
+          .findLast((message) => message.role === "user")?.text ?? "";
+      // A whole new project has no earlier files to compare the request against.
+      const findings =
+        next.kind === "Aplikace" && old && !visualPatch
+          ? verifyChange(
+              originalRequest(projectJob?.description ?? asked),
+              old.data.files,
+              next.data.files,
+            )
+          : [];
+      const retry =
+        findings.length && !projectJob && asked
+          ? repairPrompt(asked, findings, u.execution.repairs)
+          : undefined;
       return (
         <>
           <h3>{next.name}</h3>
@@ -2532,6 +2550,27 @@ function Desk({
                 </li>
               ))}
             </ul>
+          )}
+          {!!findings.length && (
+            <div role="alert" aria-label="Kontrola zadání">
+              <p>Automatická kontrola našla možné nesplnění zadání:</p>
+              <ul>
+                {findings.map((finding) => (
+                  <li key={finding}>{finding}</li>
+                ))}
+              </ul>
+              {retry && (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    show();
+                    void send(retry);
+                  }}
+                >
+                  Nechat AI opravit
+                </button>
+              )}
+            </div>
           )}
           <ProposalDiff before={old} after={next} />
           {(visualPatch || projectJob?.plan || projectJob?.edit) && (

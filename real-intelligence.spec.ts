@@ -179,3 +179,50 @@ test("a Czech edit beginning with a file location sends a revision-scoped reques
   await page.getByLabel("Stránka náhledu").selectOption("cenik.html");
   await expect(page.frameLocator('iframe[title="Živý náhled"]').getByText("800 Kč")).toBeVisible();
 });
+
+test("an ineffective result is reported and one explicit repair fixes it", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "models") return route.fulfill({ json: [model] });
+    if (body.action !== "chat") return route.fulfill({ json: status });
+    expect(body.targetedEdit).toBe(true);
+    expect(body.paid).toBe(false);
+    const source = body.messages.at(-1).content.split("\n")
+      .filter((line: string) => line.startsWith('{"id":')).map((line: string) => JSON.parse(line))
+      .find((entry: { path?: string }) => entry.path === "cenik.html");
+    expect(source.text).toContain("<p>900 Kč</p>");
+    return route.fulfill(stream(JSON.stringify({
+      type: "replace", id: source.id, rev: source.rev, path: source.path,
+      before: "<p>900 Kč</p>", value: ++calls === 1 ? "<p>850 Kč</p>" : "<p>800 Kč</p>",
+    })));
+  });
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "Fiktivní ceník.zip", mimeType: "application/zip",
+    buffer: Buffer.from(zipSync({
+      "index.html": strToU8('<a href="cenik.html">Ceník</a>'),
+      "cenik.html": strToU8("<!doctype html><h1>Ceník</h1><p>900 Kč</p>"),
+    })),
+  });
+  await expect(page.getByRole("dialog", { name: "Kontext" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Pracovní režim").selectOption("EDIT");
+  await page.locator(".box textarea").fill("V souboru cenik.html změň cenu na 800 Kč.");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await page.getByRole("dialog", { name: "Odeslat zadání k AI" })
+    .getByRole("button", { name: "Odeslat k AI", exact: true }).click();
+  await page.getByText("Zkontrolovat změnu", { exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Návrh změny" });
+  await expect(review.getByLabel("Kontrola zadání")).toContainText("800 Kč");
+  await review.getByRole("button", { name: "Nechat AI opravit" }).click();
+  await page.getByRole("dialog", { name: "Odeslat zadání k AI" })
+    .getByRole("button", { name: "Odeslat k AI", exact: true }).click();
+  await page.getByText("Zkontrolovat změnu", { exact: true }).last().click();
+  await expect(review.getByLabel("Kontrola zadání")).toHaveCount(0);
+  await review.getByRole("button", { name: "Přijmout", exact: true }).click();
+  expect(calls).toBe(2);
+  await page.getByText("Náhled", { exact: true }).click();
+  await page.getByLabel("Stránka náhledu").selectOption("cenik.html");
+  await expect(page.frameLocator('iframe[title="Živý náhled"]').getByText("800 Kč")).toBeVisible();
+});

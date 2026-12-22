@@ -3,6 +3,10 @@ import { create } from "./core";
 import { anchorPatch } from "./anchor";
 import { contextualChange, focusedContext } from "./agent";
 import { subtasks } from "./understanding";
+import { repairPrompt, originalRequest, verifyChange } from "./verify";
+import { problems } from "./app/diagnostics";
+import { unzipSync, strFromU8 } from "fflate";
+import { readFileSync } from "node:fs";
 import { parseProposal } from "./generation";
 
 const app = () => {
@@ -95,4 +99,57 @@ test("form and language requests receive the page, script and style that coopera
       (v) => JSON.parse(v).path,
     ),
   ).toContain("app.js");
+});
+
+test("the saved Studio Pramen output is now reported as broken", () => {
+  const files = Object.fromEntries(
+    Object.entries(
+      unzipSync(readFileSync("docs/v2.1/studio-pramen/po-benchmarku.zip")),
+    ).map(([path, data]) => [path, strFromU8(data)]),
+  );
+  const found = JSON.stringify(problems(files));
+  expect(found).toContain("#form-confirmation zůstane skrytý");
+  expect(found).toContain("nemá co přeložit na 12 stránkách");
+});
+
+test("verification catches missing values and styles that match nothing", () => {
+  const before = {
+    "index.html": '<h1 class="title">Ahoj</h1><p>500 Kč</p>',
+    "s.css": ".title { color: red }",
+  };
+  expect(
+    verifyChange("Udělej stránku elegantnější", before, {
+      ...before,
+      "s.css": ".title { color: red }\n.hero-elegant { padding: 2.5rem }",
+    }),
+  ).toEqual([expect.stringContaining(".hero-elegant")]);
+  expect(
+    verifyChange("Změň cenu na 800 Kč", before, {
+      ...before,
+      "index.html": '<h1 class="title">Ahoj</h1><p>600 Kč</p>',
+    }),
+  ).toEqual([expect.stringContaining("800 Kč")]);
+  expect(
+    verifyChange("Změň cenu na 800 Kč a nadpis „Ahoj“ na „Vítejte“", before, {
+      ...before,
+      "index.html": '<h1 class="title">Vítejte</h1><p>800&nbsp;Kč</p>',
+    }),
+  ).toEqual([]);
+});
+
+test("repair attempts keep the original request and stop at the limit", () => {
+  const first = repairPrompt("Změň cenu na 800 Kč", ["Chybí cena."], 2)!;
+  const second = repairPrompt(first, ["Stále chybí."], 2)!;
+  expect(originalRequest(second)).toBe("Změň cenu na 800 Kč");
+  expect(contextualChange(first)).toBe(true);
+  expect(repairPrompt(second, ["x"], 2)).toBeUndefined();
+});
+
+test("a batched build is not rejected for attributes of pages not written yet", () => {
+  expect(
+    problems({
+      "index.html": "",
+      "app.js": 'document.querySelectorAll("[data-i18n]");',
+    }),
+  ).toEqual([]);
 });

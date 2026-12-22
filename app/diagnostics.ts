@@ -118,7 +118,13 @@ function siteContracts(files: Record<string, string>) {
   const scripts = Object.entries(files).filter(([path]) =>
     /\.(m?js|jsx|ts|tsx)$/.test(path),
   );
-  if (!pages.length || !scripts.length) return found;
+  // While a batched build still has unwritten pages nothing can be concluded.
+  if (
+    !pages.length ||
+    !scripts.length ||
+    pages.some(([, text]) => !text.trim())
+  )
+    return found;
   const markup = pages.map(([, text]) => text).join("\n");
   const declared = (name: string) =>
     new RegExp("\\s" + name + "(?=[\\s=>/])", "i").test(markup);
@@ -134,6 +140,31 @@ function siteContracts(files: Record<string, string>) {
       wanted.add(
         "data-" + m[1].replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()),
       );
+    const translation = [...wanted].filter(
+      (name) => /^data-(?:i18n|lang|en$|cs$)/.test(name) && declared(name),
+    );
+    if (translation.length) {
+      const file = path.split("/").at(-1)!;
+      const bare = pages
+        .filter(
+          ([, html]) =>
+            html.includes(file) &&
+            /<nav\b/i.test(html) &&
+            !translation.some((name) =>
+              new RegExp("\\s" + name + "(?=[\\s=>/])", "i").test(html),
+            ),
+        )
+        .map(([page]) => page);
+      if (bare.length)
+        found.push({
+          path,
+          detail:
+            "Přepínač jazyka nemá co přeložit na " +
+            bare.length +
+            " stránkách: " +
+            bare.slice(0, 4).join(", "),
+        });
+    }
     for (const name of wanted)
       if (!declared(name))
         found.push({
@@ -160,6 +191,51 @@ function siteContracts(files: Record<string, string>) {
       detail:
         "Prvek má atribut hidden, který styl vynucuje a žádný skript ho neodebírá",
     });
+  found.push(...stuckClasses(files, markup, scripts));
+  return found;
+}
+// An element hidden by a forced utility class stays invisible when its script
+// only adds another class, e.g. "visible" next to "hidden !important".
+function stuckClasses(
+  files: Record<string, string>,
+  markup: string,
+  scripts: [string, string][],
+) {
+  const found: { path: string; detail: string }[] = [];
+  const hiding = Object.entries(files)
+    .filter(([path]) => path.endsWith(".css"))
+    .flatMap(([, css]) => [
+      ...css.matchAll(
+        /(?:^|[}\s,])\.([\w-]+)\s*\{[^}]*display\s*:\s*none\s*!important/gi,
+      ),
+    ])
+    .map((match) => match[1]);
+  for (const name of new Set(hiding))
+    for (const [tag] of markup.matchAll(/<[a-z][^>]*>/gi)) {
+      const classes = /\sclass\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1];
+      const id = /\sid\s*=\s*["']([\w-]+)["']/i.exec(tag)?.[1];
+      if (!id || !classes?.split(/\s+/).includes(name)) continue;
+      for (const [path, text] of scripts) {
+        const uses = new RegExp("[\"'`#]" + id + "[\"'`]").test(text);
+        const bound = new RegExp(
+          "([\\w$]+)\\s*=\\s*document\\.\\w+\\(\\s*[\"'`]#?" + id + "[\"'`]",
+        ).exec(text)?.[1];
+        const removes =
+          new RegExp(
+            "(?:remove|toggle|replace)\\([^)]*[\"'`]" + name + "[\"'`]",
+          ).test(text) ||
+          (!!bound && text.includes(bound + ".className"));
+        if (uses && !removes && /classList\.add\(/.test(text))
+          found.push({
+            path,
+            detail:
+              "Prvek #" +
+              id +
+              " zůstane skrytý, protože skript neodebírá třídu " +
+              name,
+          });
+      }
+    }
   return found;
 }
 export async function pretty(path: string, text: string) {
