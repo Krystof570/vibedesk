@@ -2,7 +2,7 @@
 
 **Vítej ve VibeDesku. Tvoje vlastní AI pracovní prostředí. Vytvořeno pro tebe. Veselé Vánoce!**
 
-Ve vánočním přání klikni na **Spustit VibeDesk**. Hostovaná verze se otevře v prohlížeči. Po přihlášení od správce si v chatu vyber model označený **FREE ONLY**. Při vyčerpání kvóty můžeš dál pracovat s uloženými dokumenty a k úkolu se vrátit později.
+Ve vánočním přání klikni na **Spustit VibeDesk**. Hostovaná verze se otevře v prohlížeči. Přihlas se heslem od správce a v chatu si vyber model označený **FREE ONLY**. Při vyčerpání kvóty můžeš dál pracovat s uloženými dokumenty a k úkolu se vrátit později.
 
 Pokud používáš místní instalaci, dvakrát klikni na **Spustit-VibeDesk.cmd** a po spuštění otevři http://127.0.0.1:3000/. První instalaci a nastavení AI popisuje [návod k provozu](DEPLOYMENT_GUIDE.md).
 

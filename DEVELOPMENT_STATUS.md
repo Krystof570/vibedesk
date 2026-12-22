@@ -1,3 +1,13 @@
+# Vánoční kandidát · `codex/final-christmas-release`
+
+Základ je integrační commit `8ffe39f`. Větev s nasazovacím postupem a kontrolními skripty je na GitHubu.
+
+- Node 24, čistá instalace, lint, typecheck a produkční build prošly. Vitest 88/88. Audit produkčních závislostí hlásí 0 známých zranitelností.
+- Kontrola produkčního buildu prošla přes místní HTTP i místní HTTPS proxy. Zahrnuje ochranu API, přihlášení, cookie a vypnutí placených požadavků. Režim vyžadující poskytovatele očekávaně odmítl místní konfiguraci bez AI.
+- První běh Playwrightu měl 63/64. Test opravy návrhu někdy otevřel původní návrh před zobrazením opraveného. Po přidání čekání na druhý návrh prošel samostatný test 15/15 a celá sada 64/64 v Chromium s locale C.UTF-8. Scénáře s AI používaly simulované odpovědi.
+- Studio Pramen má na mobilu 0/3 podle nových kritérií. Kontakt v anglické navigaci zůstal česky, potvrzení formuláře zůstalo skryté a hlavní sekce nemá požadované pozadí. Ručně upravená testovací kopie prošla 3/3. Kontrola nepoužila žádný AI model.
+- Vercel a OpenRouter z této relace odmítl síťový proxy server. V prostředí nebyl nastaven klíč k poskytovateli a místní poskytovatelé neposlouchali. Produkční nasazení, přístup z druhého zařízení, živý model a propojení vánočního přání zbývají ověřit. Pokračování popisuje [NEXT_SESSION.md](NEXT_SESSION.md).
+
 # VibeDesk 2.3 · integrace AI a webové kvality
 
 Větev `release/v2.3-integration`, merge `0079277` zachovává oba rodiče. Čistá instalace, lint, typecheck a build prošly. Vitest 88/88, Playwright 64/64 (Chromium 158, C.UTF-8), audit produkčních závislostí 0 nálezů. Živé modely, Windows a produkční nasazení neověřeny. [Report 2.3](VIBEDESK_2.3_REPORT.md)

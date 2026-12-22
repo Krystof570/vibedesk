@@ -1,3 +1,7 @@
+# Navázání na vánoční vydání
+
+Pracovní větev `codex/final-christmas-release` navazuje na ověřenou integraci `8ffe39f`. Postup nasazení a propojení přání je v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Po získání přístupu k projektu Vercel ověř skutečnou HTTPS adresu pomocí `checks/deployment-smoke.mjs` a otevři nasazení z druhého zařízení. S dostupným bezplatným modelem proveď živé úpravy podle [TESTING.md](TESTING.md) a porovnej výsledek se třemi kontrolami referenčního ZIPu Studio Pramen. `VIBEDESK_URL` nastav až po kontrole nasazeného VibeDesku.
+
 # Navázání na 2.3
 
 Navazuj z `release/v2.3-integration`, merge `0079277`, obě Claude větve již sloučeny. Neopakuj integraci. Prošly všechny regresní testy. Priorita: živý FREE ONLY benchmark Studio Pramen, bezpečné a jednoduché první spuštění, produkční nasazení a ověření na druhém zařízení. Podrobnosti viz [Report 2.3](VIBEDESK_2.3_REPORT.md).
