@@ -1,4 +1,5 @@
 import type { Intelligence } from "./agent-settings";
+import { anchorPatch } from "./anchor";
 import { operation, propose, safePath, type Item, type Op } from "./core";
 export class ProposalError extends Error {}
 
@@ -12,6 +13,7 @@ export function parseProposal(
   const trimmed = text.trim().replace(/^\uFEFF/, "");
   const source =
     trimmed.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i)?.[1].trim() ??
+    (strict ? undefined : fencedOperation(trimmed)) ??
     trimmed;
   let op: Op;
   if (source.startsWith("@@APP ")) {
@@ -99,6 +101,29 @@ export function parseProposal(
     throw new ProposalError(
       "Pro označený text je povolena jedna cílená náhrada.",
     );
+  const reanchor = (edit: {
+    path?: string;
+    before?: string;
+    value?: string;
+  }) => {
+    const { before, value } = edit;
+    if (!before || value === undefined) return;
+    const own = refs.filter(
+      (ref) =>
+        ref.id === op.id &&
+        ref.rev === op.rev &&
+        (ref.path || "") === (edit.path || "") &&
+        typeof ref.text === "string",
+    );
+    if (own.some((ref) => ref.text.includes(before))) return;
+    const found = own
+      .map((ref) => anchorPatch(ref.text, before, value))
+      .filter((match) => !!match);
+    if (new Set(found.map((match) => match.before)).size === 1)
+      Object.assign(edit, found[0]);
+  };
+  if (op.type === "replace") reanchor(op);
+  if (op.type === "replaceBatch") op.edits?.forEach(reanchor);
   if (op.type === "replace") {
     const ref = refs.find(
       (ref) =>
@@ -140,6 +165,24 @@ export function parseProposal(
   }
   if (!staged) propose(op, items);
   return op;
+}
+// A short explanation around one fenced operation is a common model habit.
+// Accept it only when exactly one block is a complete, valid operation.
+function fencedOperation(text: string) {
+  if (text.startsWith("{") || text.startsWith("@@APP ")) return;
+  const blocks = [
+    ...text.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gim),
+  ].flatMap((match) => {
+    try {
+      const value = JSON.parse(match[1]);
+      return typeof value?.id === "string" && operation.safeParse(value).success
+        ? [match[1].trim()]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  return blocks.length === 1 ? blocks[0] : undefined;
 }
 export function finishError(reason: string) {
   switch (reason) {

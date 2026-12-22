@@ -9,9 +9,11 @@ export default defineConfig({
   use: {
     baseURL: local,
     launchOptions: {
-      executablePath: existsSync("/usr/bin/chromium")
-        ? "/usr/bin/chromium"
-        : undefined,
+      executablePath: [
+        process.env.VIBEDESK_CHROMIUM,
+        "/usr/bin/chromium",
+        "/opt/pw-browsers/chromium",
+      ].find((path) => path && existsSync(path)),
     },
   },
   webServer: {
