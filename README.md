@@ -1,4 +1,6 @@
-# VibeDesk 2.1 Real Intelligence · kandidát vydání
+# VibeDesk 3.0 · vánoční kandidát
+
+Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací popisuje [česká příručka](USER_GUIDE_CS.md), nastavení hostingu [návod k nasazení](DEPLOYMENT_GUIDE.md) a výsledky ověření [stav vývoje](DEVELOPMENT_STATUS.md).
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 

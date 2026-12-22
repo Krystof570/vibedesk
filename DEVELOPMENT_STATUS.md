@@ -1,4 +1,16 @@
-# Vánoční kandidát · `codex/final-christmas-release`
+# VibeDesk 3.0 · vánoční kandidát `3.0.0-rc.1`
+
+Integrační větev `release/v3.0-christmas` vychází z kandidáta `9829995` a integrace `8ffe39f`. Kód vydání je v revizi `827db58`.
+
+- Na Node 24 prošly čistá instalace, lint, typecheck a produkční build. Vitest 92/92, Playwright 67/67 v Chromium s locale C.UTF-8. Prohlížečové testy používaly simulované odpovědi AI.
+- Cílené změny mohou vybírat až deset souborů při rozpočtu 12 000 bajtů pro serializované úryvky. Jednoduché požadavky mají nižší rozpočet. Plán více kroků upřednostňuje relevantní cesty a projektová paměť zachovává stálé požadavky a významné poznámky.
+- Nové ověření mění šest stránek jedním simulovaným požadavkem, kontroluje diff a schválení a ověřuje výsledek ve všech stránkách. Běžný návrh změny webu se při otevření ověří v izolovaném prohlížeči. Doložené opravy a obnovení nadále používají revize a schválení.
+- PNG, JPEG, WebP a GIF mají samostatné místní úložiště v datech projektu. V prohlížeči byl ověřen obrázek ve statickém HTML, relativní cesta z CSS, import v Reactu, zachování po reloadu a shoda bajtů v ZIPu. V aplikaci je limit 2 MB na obrázek, 64 obrázků a přibližně 4,5 MB celkem. Obrazová data se neodesílají s textovým kontextem. GitHub a statický deploy v aplikaci vyžadují textový projekt.
+- Server odmítá známé placené i cenově neověřené modely včetně požadavků se starým povolením. Na místním produkčním buildu přes HTTPS prošla kontrola přihlášení, ochrany API a FREE ONLY. Audit produkčních závislostí hlásí 0 známých zranitelností.
+- Studio Pramen zůstává reprodukovatelným výchozím měřením. Původní archiv má 0/3 a ručně upravená testovací kopie má 3/3. Živé funkční scénáře s AI nebylo možné spustit. Cloudový proxy server vrací 403 pro Vercel a OpenRouter a v prostředí není nastavený klíč k poskytovateli. Ostré nasazení, přístup z druhého zařízení a propojení vánočního přání čekají.
+- Převody Wordu, Excelu, PowerPointu a PDF mají dosavadní omezení formátování. SVG a další typy binárních příloh zatím nejsou součástí podpory webových obrázků.
+
+# Vánoční kandidát 2.3 · `codex/final-christmas-release`
 
 Základ je integrační commit `8ffe39f`. Větev s nasazovacím postupem a kontrolními skripty je na GitHubu.
 

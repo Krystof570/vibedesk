@@ -1,4 +1,12 @@
-# Navázání na vánoční vydání
+# Navázání na VibeDesk 3.0
+
+Větev `release/v3.0-christmas` vychází z `9829995` a obsahuje kandidáta `3.0.0-rc.1`. Změny a ověření jsou v [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+
+1. Připoj projekt Vercel k větvi 3.0 a ověř produkční adresu podle [návodu k nasazení](DEPLOYMENT_GUIDE.md). Současný cloudový proxy server vrací pro Vercel a OpenRouter 403, takže tento krok potřebuje přístup k těmto službám.
+2. S bezpečně nastaveným klíčem k bezplatnému modelu spusť [živý benchmark Studio Pramen](TESTING.md). Přidej vícestránkový web, interaktivní aplikaci, následnou úpravu, dokument a obnovení přerušeného generování. Zaznamenej skutečně účtovanou cenu a výsledek. Referenční ZIP zůstává reprodukovatelným výchozím stavem.
+3. Na druhém zařízení ověř otevření VibeDesku, přihlášení, krátký FREE ONLY dotaz a obnovu práce. Po kontrole nastav `VIBEDESK_URL` ve vánočním projektu.
+
+# Navázání na vánoční vydání 2.3
 
 Pracovní větev `codex/final-christmas-release` navazuje na ověřenou integraci `8ffe39f`. Postup nasazení a propojení přání je v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Po získání přístupu k projektu Vercel ověř skutečnou HTTPS adresu pomocí `checks/deployment-smoke.mjs` a otevři nasazení z druhého zařízení. S dostupným bezplatným modelem proveď živé úpravy podle [TESTING.md](TESTING.md) a porovnej výsledek se třemi kontrolami referenčního ZIPu Studio Pramen. `VIBEDESK_URL` nastav až po kontrole nasazeného VibeDesku.
 

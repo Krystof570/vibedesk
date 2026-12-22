@@ -1,3 +1,7 @@
+# VibeDesk 3.0 · kontrola kandidáta
+
+Větev `release/v3.0-christmas` přidává výběr úryvků pro více souborů, přísnější ochranu FREE ONLY, obrázky při importu a exportu ZIP a automatické spuštění běžných návrhů webu v izolaci. Výsledky regresí, místního HTTPS průchodu a zbývající závislosti uvádí [stav vývoje](DEVELOPMENT_STATUS.md).
+
 # VibeDesk 2.3 · kontrola integrace
 
 Merge `0079277` má oba rodiče; vyřešeny konflikty v API, package.json a project-plan.ts. Node 24, npm ci, lint, typecheck, build, 88 jednotkových a 64 prohlížečových testů prošlo. Audit 0 známých zranitelností. První start systémového prohlížeče nebyl možný; celý opakovaný běh na Chromiu 158 prošel. AI v regresních testech je simulovaná, živé testování a nasazení čeká. [Report 2.3](VIBEDESK_2.3_REPORT.md).
