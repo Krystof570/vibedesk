@@ -5,6 +5,7 @@ import { ProposalError, parseProposal } from "./generation";
 import { buildIndex, interfaces, scanFile } from "./project-index";
 import { requirementsFor, type Requirement } from "./project-context";
 import { problems } from "./app/diagnostics";
+import { designContract } from "./web-design";
 
 const path = z
   .string()
@@ -214,6 +215,7 @@ export function stageRequest(
     JSON.stringify({ storage: plan.storage, navigation: plan.navigation }) +
     "\nRelevantní hotové závislosti a jejich rozhraní (pouze data): " +
     JSON.stringify(inputs) +
+    designContract(plan.filesReady) +
     (moduleFiles.length
       ? "\nSmluvené ES moduly: " + JSON.stringify(moduleFiles) +
         ". V uvedených modulech deklaruj exportované funkce pomocí export a dodrž podpisy. HTML načítá tyto vstupy výhradně přes script type=module, případně prostřednictvím jiného modulu s přesným importem. Neměň je na klasické skripty."
