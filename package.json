@@ -3,7 +3,7 @@
   "version": "2.1.0-rc.1",
   "description": "Osobní pracovní prostředí VibeDesk",
   "scripts": {
-    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts",
+    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

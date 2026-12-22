@@ -90,7 +90,11 @@ addEventListener('message',e=>{
    .filter(el=>el.childElementCount===0&&el.textContent.trim()).map(textContrast);
  const contrastSamples=contrasts.filter(v=>typeof v==='boolean').length;
  const lowContrast=contrasts.filter(v=>v===true).length;
- parent.postMessage({kind:'preview-layout',session,id:t.id,overflow:Math.max(0,root.scrollWidth-root.clientWidth),headings,unlabelled,missingAlt,contrastSamples,lowContrast,viewport:root.clientWidth},'*')
+ const shown=el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+ const brokenImages=[...document.images].filter(el=>el.complete&&!el.naturalWidth).length;
+ const deadAnchors=[...document.querySelectorAll('a[href^="#"]')].filter(a=>{const h=a.getAttribute('href').slice(1);if(!h)return !a.id&&!a.className;try{return !document.getElementById(decodeURIComponent(h))&&!document.getElementsByName(h).length}catch{return true}}).length;
+ const smallTargets=root.clientWidth<=480?[...document.querySelectorAll('button,input:not([type=hidden]),select,nav a')].slice(0,500).filter(el=>{const r=el.getBoundingClientRect();return shown(el)&&r.width>0&&(r.height<32||r.width<32)&&el.type!=='checkbox'&&el.type!=='radio'}).length:0;
+ parent.postMessage({kind:'preview-layout',session,id:t.id,brokenImages,deadAnchors,smallTargets,overflow:Math.max(0,root.scrollWidth-root.clientWidth),headings,unlabelled,missingAlt,contrastSamples,lowContrast,viewport:root.clientWidth},'*')
 });
 let picking=false, hover;
 const clearHover=()=>{if(hover){hover[0].style.outline=hover[1];hover=null}};
