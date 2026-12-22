@@ -1,5 +1,21 @@
 # Ověření vánočního kandidáta
 
+## Stejné scénáře na 3.0 a 3.1
+
+Připrav dvě izolované sestavené kopie s Node 24, `npm ci` a `npm run build`. Výchozí verze 3.0 je commit `167a592`. V kořeni kandidáta spusť
+
+```sh
+node checks/v3.1-benchmark.mjs /cesta/k/sestavene-kopii-3.0
+```
+
+Skript spustí sedm stejných scénářů v Chromium za sebou na portu 3049. Používá místní projekty nebo simulovaná volání modelu. Výstup JSON obsahuje výsledky obou verzí a tam, kde to test zveřejňuje, velikosti odeslaných vstupů a další měření. Doba jednoho běhu závisí na zatížení stroje.
+
+Nový scénář pro 3.1 zvlášť ověřuje dohledání souboru při plánu, automatickou opravu numerické chyby na podstránce a opakovaný test při 375 px. Také porovnává výsledek s původním kódem a po obnovení čeká na schválení.
+
+```sh
+npm run test:e2e -- unified-workspace.spec.ts -g 'inspects one extra file'
+```
+
 ## Živý benchmark Studio Pramen
 
 Spusť sestavený VibeDesk v čistém prohlížečovém profilu. Připoj poskytovatele s ověřeným bezplatným modelem a zkontroluj **FREE ONLY**. Importuj ZIP `docs/v2.1/studio-pramen/po-benchmarku.zip` jako nový projekt. Pro srovnání spusť prohlížečové kontroly nad původním ZIPem příkazem `node checks/studio-pramen.mjs`.

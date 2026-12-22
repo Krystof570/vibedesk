@@ -1,4 +1,4 @@
-# VibeDesk 3.0 · vánoční kandidát
+# VibeDesk 3.1 · vánoční kandidát
 
 Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací popisuje [česká příručka](USER_GUIDE_CS.md), nastavení hostingu [návod k nasazení](DEPLOYMENT_GUIDE.md) a výsledky ověření [stav vývoje](DEVELOPMENT_STATUS.md).
 

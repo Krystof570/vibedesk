@@ -31,6 +31,10 @@ Webový ZIP i záloha uchovávají původní obrazové soubory. Pro zveřejněn�
 
 ## Agent a obnovení
 
+Pro složitější úpravu zvol **Deep Work** a potvrď běh pro aktuální projekt a poskytovatele. Pokud v plánu chybí informace, agent si může jednou dohledat až čtyři soubory. Po sestavení návrhu spustí funkční kontrolu v izolovaném prohlížeči. Při zjištěné chybě může podle rozpočtu vyzkoušet omezenou opravu a spustit stejnou sadu znovu. Před uložením zkontroluj diff a výsledky.
+
+V návrhu s funkčními testy můžeš spustit stejné kontroly i nad původní verzí. Po obnovení karty otevři uložený návrh nebo pokračuj v úkolu přes Agent Studio. Kvůli obnovení se samostatně neodešle další AI požadavek.
+
 Otevři **Agent Studio → Pravidla běhu**. Pokud chceš automaticky pokračovat, zapni přepínač a případně povol ověřené místní úpravy. Vyber **AGENT**, zadej úkol a potvrď rozsah odeslaných dat. Před uložením agent kontroluje návrh a revizi. Vyčerpání kvóty nebo neúspěšná kontrola práci pozastaví. Po návratu otevři úkol ve frontě a zvol **Pokračovat v úkolu**. Změny na GitHubu dál vyžadují kontrolu a samostatné schválení.
 
 ## Soubory a zálohy
