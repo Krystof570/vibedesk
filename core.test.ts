@@ -613,6 +613,27 @@ test("Groq catalog is available but an unknown price blocks generation even afte
   expect(r.status).toBe(403);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+test("FREE ONLY rejects known paid models with the legacy flag and opt-in set", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 130000);
+  vi.stubEnv("DESK_ALLOW_PAID", "1");
+  vi.stubEnv("OPENROUTER_API_KEY", "fake");
+  const cookie = await login();
+  const fetcher = vi.fn(async (url: string) => {
+    expect(url).toBe("https://openrouter.ai/api/v1/models");
+    return Response.json({
+      data: [{ id: "sample", pricing: { prompt: "0.001", completion: "0.002" } }],
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const response = await call({
+    action: "chat",
+    model: "sample",
+    paid: true,
+    messages: [{ role: "user", content: "Fiktivní zadání" }],
+  }, cookie);
+  expect(response.status).toBe(403);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
 test("request size is checked against bytes, including requests without Content-Length", async () => {
   const request = (body: string, length?: string) =>
     new NextRequest(origin + "/api", {

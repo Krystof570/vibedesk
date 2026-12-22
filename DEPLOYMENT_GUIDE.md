@@ -5,7 +5,7 @@
 Hostovaná varianta se otevírá přímo v prohlížeči. Pro vánoční vydání použij samostatný projekt VibeDesku a jako produkční větev nastav `codex/final-christmas-release`. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
 
 1. Na Vercelu zvol Next.js, kořen repozitáře, Node.js 24, instalaci `npm ci` a build `npm run build`.
-2. Připrav stálou HTTPS adresu. V produkčním prostředí nastav `DESK_ORIGIN` přesně na tuto adresu bez koncového lomítka. Přidej vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků. `DESK_ALLOW_PAID` ponech na `0`.
+2. Připrav stálou HTTPS adresu. V produkčním prostředí nastav `DESK_ORIGIN` přesně na tuto adresu bez koncového lomítka. Přidej vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků. Vydání 3.0 povoluje pouze FREE ONLY.
 3. Pro AI přidej serverový `OPENROUTER_API_KEY` a na účtu ověř dostupnost bezplatných modelů a kvótu. Klíč vlož přímo do nastavení projektu a připoj ho pouze k potřebnému prostředí. Pro první spuštění stačí jeden poskytovatel. K otevření editorů externí klíč nepotřebuješ.
 4. Pro kontrolu původu sestavení nastav `VIBEDESK_RELEASE` na skutečný Git SHA nasazení nebo ho předej jako proměnnou při sestavení. Po změně nastavení vytvoř nové nasazení. Nastav ochranu nasazení a omezení požadavků podle tarifu a ověř přístup zamýšleného uživatele. Limity uvnitř procesu se mohou mezi instancemi lišit.
 5. Z čistého profilu na druhém zařízení otevři stálou adresu. Přihlas se, ověř štítek **FREE ONLY** a pošli krátký požadavek vybranému bezplatnému modelu. Po obnovení stránky ověř uložený dokument. Projekty a chaty jsou uložené v prohlížeči pro danou adresu. Pro přenos použij zálohu.

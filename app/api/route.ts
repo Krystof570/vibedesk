@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
           : undefined,
         enabled,
         auth,
-        paidEnabled: auth && process.env.DESK_ALLOW_PAID === "1",
+        paidEnabled: false,
         ai: auth && providers().some((p) => p.enabled),
         providers: auth
           ? providers().map(({ name, enabled, env }) => ({
@@ -189,22 +189,8 @@ export async function POST(req: NextRequest) {
         .parse(b);
       const m = models.find((x) => x.id === model);
       if (!m) return fail("Model v aktuálním katalogu není dostupný.", 404);
-      const knownRouterPrice =
-        router &&
-        ["prompt", "completion"].every(
-          (key) =>
-            Number.isFinite(Number(m.pricing[key])) &&
-            /^\d+(\.\d+)?$/.test(String(m.pricing[key])),
-        ) &&
-        Object.values(m.pricing).every(
-          (rate) =>
-            Number.isFinite(Number(rate)) && /^\d+(\.\d+)?$/.test(String(rate)),
-        );
-      if (
-        !m.free &&
-        (!knownRouterPrice || !paid || process.env.DESK_ALLOW_PAID !== "1")
-      )
-        return fail("Cena neznámá nebo placený model blokován", 403);
+      if (paid || !m.free)
+        return fail("FREE ONLY vyžaduje ověřený bezplatný model.", 403);
       if (
         containsSecret(JSON.stringify(messages)) ||
         messages.some((m) => containsSecret(m.content))
@@ -245,8 +231,8 @@ export async function POST(req: NextRequest) {
         return fail("Zkrať kontext nebo zvol model s větším oknem.");
       }
       if (
-        (stage && (!outputLimit || paid || image)) ||
-        (outputLimit && (!m.free || (!service.local && !m.params.includes("max_tokens"))))
+        (stage && (!outputLimit || image)) ||
+        (outputLimit && !service.local && !m.params.includes("max_tokens"))
       )
         return fail("Agent vyžaduje bezplatný model s omezením výstupu.", 403);
       const localTimeout = Number(process.env.DESK_LOCAL_STREAM_SECONDS || 270);
@@ -326,7 +312,7 @@ export async function POST(req: NextRequest) {
                   },
                 }
               : {}),
-            ...(router && m.free
+            ...(router
               ? {
                   provider: {
                     max_price: { prompt: 0, completion: 0, request: 0 },

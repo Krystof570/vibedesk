@@ -180,7 +180,6 @@ const stringify = (v: unknown) => JSON.stringify(v, null, 2);
 type Status = {
   version?: string;
   revision?: string;
-  paidEnabled?: boolean;
   providers?: { name: string; env: string; enabled: boolean }[];
   temporary?: boolean;
   ai: boolean;
@@ -518,7 +517,6 @@ function Desk({
     [width, R] = useState(51),
     [side, L] = useState(244),
     [models, B] = useState<Model[]>([]),
-    [paid, F] = useState(false),
     [photo, setPhoto] = useState(""),
     [paired, setPaired] = useState<string[]>(),
     [context, A] = useState<string[]>([]),
@@ -890,7 +888,6 @@ function Desk({
   function selectProvider(name: string, id: string) {
     stopAgent();
     B([]);
-    F(false);
     u.provider = name;
     u.route = "Manual";
     commit({ model: id || (name === "OpenRouter" ? free : "") });
@@ -1567,8 +1564,6 @@ function Desk({
       return;
     }
     const today = u.usage.filter((r) => r.time > Date.now() - 86400000);
-    const paidAllowed =
-      paid && status.paidEnabled !== false && !u.budget && !job && !draftRepair;
     if (
       (u.limit && today.length >= u.limit) ||
       (u.budget &&
@@ -1602,7 +1597,7 @@ function Desk({
                   JSON.stringify(history).length) /
                   3,
               ),
-              paidAllowed,
+              false,
               "",
               {
                 mode,
@@ -1648,7 +1643,7 @@ function Desk({
       return;
     }
     const chosen = pick?.id || s.model;
-    if (!chosen || (!paidAllowed && pick && !pick.free)) {
+    if (!chosen || (pick && !pick.free)) {
       if (job) waitForProvider("Vyber ověřený bezplatný model.");
       show("AI modely");
       return;
@@ -1710,19 +1705,6 @@ function Desk({
               "."
             : ""),
         accept: "Odeslat k AI",
-      })) === null
-    )
-      return;
-    if (
-      paidAllowed &&
-      (await ask({
-        title: "Povolit případné poplatky",
-        detail:
-          provider +
-          " / " +
-          chosen +
-          ". Souhlas se vztahuje na tento požadavek.",
-        accept: "Povolit poplatky",
       })) === null
     )
       return;
@@ -1940,7 +1922,7 @@ function Desk({
           provider,
           strictEdit: strict && selected.length === 1,
           ...(targetedEdit ? { targetedEdit: true } : {}),
-          paid: paidAllowed,
+          paid: false,
           image: image || undefined,
           messages: outgoing,
           outputLimit: maxOutput,
@@ -2757,7 +2739,6 @@ function Desk({
         setPaired(files.map(({ name }) => name.slice(0, 120)));
         u.mode = "ASK";
         u.route = "Vision";
-        F(false);
         commit();
         show();
         O(window.innerWidth < 900);
@@ -2783,7 +2764,6 @@ function Desk({
     u.active = -1;
     u.mode = "ASK";
     u.route = "Vision";
-    F(false);
     c.draft = (compare ? "Porovnej předchozí a nový snímek" : "Zhodnoť skutečný snímek") +
       " náhledu stránky " + path + ".";
     commit();
@@ -3160,28 +3140,6 @@ function Desk({
             >
               Automaticky • openrouter/free
             </button>
-            <label>
-              <input
-                type="checkbox"
-                checked={!paid}
-                disabled={status.paidEnabled === false}
-                onChange={async () => {
-                  if (paid) {
-                    F(false);
-                    selectProvider("OpenRouter", free);
-                  } else if (
-                    (await ask({
-                      title: "Povolit placené modely",
-                      detail:
-                        "Povolení platí do obnovení stránky. Každý placený požadavek vyžaduje souhlas.",
-                      accept: "Povolit",
-                    })) !== null
-                  )
-                    F(true);
-                }}
-              />{" "}
-              FREE ONLY
-            </label>
             <button onClick={() => show(pages[1])}>
               {provider} · změnit službu
             </button>
@@ -3213,7 +3171,6 @@ function Desk({
             </label>
             <p>
               {s.requests} požadavků · {provider} · ruční režim nepřepíná model.
-              Aktivní rozpočet povoluje jen bezplatné modely.
             </p>
             <div className="presets">
               {["Chat", "Dokumenty", "Kód", "Tabulky", "Dlouhý kontext"].map(
@@ -3269,7 +3226,7 @@ function Desk({
             {models
               .filter(
                 (v) =>
-                  (v.free || paid) &&
+                  v.free &&
                   (v.name + v.id).toLowerCase().includes(query.toLowerCase()),
               )
               .sort(
@@ -3608,7 +3565,6 @@ function Desk({
                     sameWorkspace()
                   ) {
                     A([]);
-                    F(false);
                     show();
                     setPhoto("");
                     update(data);
@@ -3764,12 +3720,12 @@ function Desk({
               <button onClick={() => O(false)}>Editor</button>
             )}
             <button
-              className={"free " + (paid ? "paid" : "")}
-              title={paid ? "Placené povoleny" : "Free only"}
+              className="free"
+              title="Free only"
               onClick={() => show("AI modely")}
             >
               <ShieldCheck />
-              {paid ? "Placené povoleny" : "Free only"}
+              Free only
             </button>
             <button
               title="Změnit motiv"

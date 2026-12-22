@@ -68,7 +68,7 @@ Konfiguraci přidávej na server do `.env.local` podle `.env.example`. Po restar
 | Ollama | OLLAMA_ENABLED=1 a OLLAMA_LOCAL_MODELS | Pouze lokálně nainstalovaná ID oddělená čárkou. Server na 127.0.0.1:11434 musí běžet na stejném stroji jako VibeDesk |
 | Custom | CUSTOM_BASE_URL a CUSTOM_API_KEY | Důvěryhodný základ HTTPS včetně verze, např. končící /v1/. Požaduje models a chat/completions se SSE |
 
-U vzdálených služeb mimo OpenRouter nemáme ověřenou cenu jednotlivých modelů. FREE ONLY je proto blokuje i při případném tarifu zdarma. Neznámá cena blokuje generování. Jen OpenRouter se známou cenou lze povolit příznakem DESK_ALLOW_PAID a potvrdit na jeden požadavek. Nikdy nezapojuj cizí endpoint bez ověření provozovatele.
+Cenu vzdálených modelů musí VibeDesk ověřit před generováním. Starý přepínač `DESK_ALLOW_PAID` ve vydání 3.0 nemá účinek. Bezplatné modely mají vlastní kvóty a omezenou dostupnost.
 
 ### Práce v projektu
 
