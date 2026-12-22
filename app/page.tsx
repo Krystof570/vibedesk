@@ -118,7 +118,7 @@ import {
 } from "../agent";
 import { subtasks, topics } from "../understanding";
 import { originalRequest, repairPrompt, verifyChange } from "../verify";
-import { ProposalChecks, type PreviewResult } from "./preview-tests";
+import { BaselineChecks, ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
   contractProblems,
   largeProject,
@@ -141,6 +141,7 @@ import {
   editTarget,
   localFileChange,
   readEditPlan,
+  readEditInspection,
   repairPatches,
   stageEdit,
   stageFileChange,
@@ -148,6 +149,7 @@ import {
 } from "../project-edit";
 import { problems } from "./diagnostics";
 import { codeExcerpt, indexedItem, searchIndex } from "../project-index";
+import { outputRoom, promptTokens, sourceBudget } from "../context-window";
 import { readVisualFindings, visualReviewInstruction } from "../visual-review";
 function fileProgress(source: string) {
   const files = new Map<string, { path: string; closed: boolean }>();
@@ -164,6 +166,12 @@ function fileProgress(source: string) {
   }
   return [...files.values()];
 }
+type AgentRun = {
+  job: string;
+  provider: string;
+  pending: boolean;
+  limits: Project["studio"]["execution"];
+};
 type DraftRepair = {
   job: Job;
   message: State["projects"][number]["chats"][number]["messages"][number];
@@ -171,6 +179,7 @@ type DraftRepair = {
   candidate: Item;
   path: string;
   source: string;
+  automatic?: AgentRun;
 };
 const db = new Dexie("VibeDesk");
 db.version(1).stores({ desk: "id" });
@@ -547,6 +556,7 @@ function Desk({
   const previewEdit = useRef<{ target: string; rev: number; prompt: string }>(undefined);
   const pendingPreview = useRef<{ project: string; chat: string; target: string; path: string; width: string; rev: number }>(undefined);
   const [visualTest, setVisualTest] = useState<{ op: Op; ok: boolean }>();
+  const [agentReview, setAgentReview] = useState<{ op: Op; ok: boolean; note: string; results: string[] }>();
   const cooldown = useRef<Record<string, number>>({});
   function modelDelay(service: string, id: string) {
     const key = modelCooldownKey(service, id);
@@ -600,15 +610,7 @@ function Desk({
     return () => clearInterval(timer);
   }, [generating]);
   const pendingDebug = useRef("");
-  const execution = useRef<
-    | {
-        job: string;
-        provider: string;
-        pending: boolean;
-        limits: typeof u.execution;
-      }
-    | undefined
-  >(undefined);
+  const execution = useRef<AgentRun>(undefined);
   useEffect(() => {
     const run = execution.current;
     if (!run?.pending || busy || saved !== "Uloženo lokálně" || abort.current)
@@ -958,7 +960,11 @@ function Desk({
               Math.max(0, u.execution.requests - used) +
               " požadavků zdarma. Celkový limit je " +
               u.execution.tokens.toLocaleString("cs") +
-              " tokenů odhadem. Lokální úpravy: " +
+              " tokenů odhadem." +
+              (job.intelligence === "Deep Work"
+                ? " Po dokončení může agent návrh otestovat a podle výsledku poslat omezenou opravu stejné službě."
+                : "") +
+              " Lokální úpravy: " +
               (u.execution.write
                 ? "povolené v projektu."
                 : "s jednotlivým potvrzením."),
@@ -1056,6 +1062,10 @@ function Desk({
         if (files)
           job.requirements = assignRequirements(job.requirements, files);
       }
+      const stepBudget = Math.min(limits.steps,
+        limits.requests - u.usage.filter((entry) => entry.task === job.id).length - 1);
+      if (job.edit && !job.edit.files && stepBudget < 1)
+        throw Error("Po plánování by nezbyl požadavek na úpravu. Zvyš rozpočet úkolu.");
       instruction = job.edit
         ? job.edit.files
           ? job.steps[job.step]
@@ -1063,7 +1073,9 @@ function Desk({
               editTarget(p.items, job.edit),
               job.description,
               job.requirements!,
-              Math.min(limits.steps, limits.requests - 1),
+              stepBudget,
+              job.edit.inspection,
+              sourceBudget(model?.context_length),
             )
         : job.engine
           ? job.plan
@@ -1146,6 +1158,7 @@ function Desk({
     draftRepair?: DraftRepair,
   ) {
     if (abort.current || (recover && !canResume(recover))) return;
+    if (draftRepair?.automatic && draftRepair.automatic !== execution.current) return;
     const image = draftRepair ? "" : photo;
     const visualCheck = image && previewShot.current?.image === image
       ? previewShot.current
@@ -1155,15 +1168,20 @@ function Desk({
       ? previewEdit.current
       : undefined;
     job ??= u.tasks.find((t) => t.id === recover?.job);
-    const run =
+    const run = draftRepair?.automatic ?? (
       job &&
       execution.current?.job === job.id &&
       execution.current.provider === provider
         ? execution.current
-        : undefined;
+        : undefined
+    );
     if (job && ["Zrušeno", "Dokončeno"].includes(job.status)) return;
     function waitForProvider(note: string) {
-      if (job) {
+      if (draftRepair?.automatic) {
+        execution.current = undefined;
+        record(draftRepair.job, "Čeká na potvrzení", "Oprava pozastavena · " + note);
+        commit();
+      } else if (job) {
         execution.current = undefined;
         record(job, "Čeká na dostupnost poskytovatele", note);
         commit();
@@ -1198,6 +1216,7 @@ function Desk({
             job.edit,
             job.step,
             job.requirements ?? [],
+            sourceBudget(model?.context_length),
           );
       } catch (error) {
         record(job, "Pozastaveno", (error as Error).message);
@@ -1233,7 +1252,7 @@ function Desk({
       editing && !context.length && !linked.length
         ? conversationTarget(p.items, p.panel, c.messages, text)
         : undefined;
-    const inferred = target ? focusedContext(target, text) : [];
+    const inferred = target ? focusedContext(target, text, sourceBudget(model?.context_length)) : [];
     const askedContext = context.length ? context : inferred;
     const strict =
       (recover?.recovery?.strict ?? strictEdit) &&
@@ -1579,6 +1598,36 @@ function Desk({
       Z("Denní limit projektu byl dosažen.");
       return;
     }
+    const outgoing = [
+      ...(recover && history.at(-1)?.content === task
+        ? history.slice(0, -1)
+        : history),
+      {
+        role: "user" as const,
+        content:
+          instructions +
+          "\nPožadavek: " +
+          task +
+          resume +
+          (recover?.recovery?.reason
+            ? "\nPředchozí pokus skončil (diagnostický podklad): " +
+              JSON.stringify(recover.recovery.reason.slice(0, 360))
+            : "") +
+          "\n" +
+          (stage ? "" : rules[mode]) +
+          targetHint,
+      },
+    ];
+    const requestSize = new TextEncoder().encode(
+      JSON.stringify(outgoing),
+    ).length;
+    if (requestSize + (image?.length ?? 0) > 798000) {
+      Z(
+        "Kontext je příliš velký. Odeber některé přílohy nebo vyber menší část souboru.",
+      );
+      return;
+    }
+    const inputTokens = promptTokens(JSON.stringify(outgoing).length, !!image);
     let pick = model;
     const autoModel =
       u.route !== "Manual" ||
@@ -1597,14 +1646,7 @@ function Desk({
               image ? pool.filter((m) => m.vision) : pool,
               p,
               text,
-              Math.ceil(
-                (instructions.length +
-                  text.length +
-                  resume.length +
-                  JSON.stringify(history).length) /
-                  3,
-              ),
-              false,
+              inputTokens,
               "",
               {
                 mode,
@@ -1720,43 +1762,15 @@ function Desk({
       latest.current.current !== p.id ||
       p.active !== c.id ||
       provider !== u.provider ||
+      (draftRepair?.automatic && execution.current !== draftRepair.automatic) ||
       u.disabled.includes(provider)
     )
       return;
-    const outgoing = [
-      ...(recover && history.at(-1)?.content === task
-        ? history.slice(0, -1)
-        : history),
-      {
-        role: "user" as const,
-        content:
-          instructions +
-          "\nPožadavek: " +
-          task +
-          resume +
-          (recover?.recovery?.reason
-            ? "\nPředchozí pokus skončil (diagnostický podklad): " +
-              JSON.stringify(recover.recovery.reason.slice(0, 360))
-            : "") +
-          "\n" +
-          (stage ? "" : rules[mode]) +
-          targetHint,
-      },
-    ];
-    const requestSize = new TextEncoder().encode(
-      JSON.stringify(outgoing),
-    ).length;
-    if (requestSize + (image?.length ?? 0) > 798000) {
-      Z(
-        "Kontext je příliš velký. Odeber některé přílohy nebo vyber menší část souboru.",
-      );
-      return;
-    }
-    const inputReservation = requestSize + 3500;
+    const inputReservation = inputTokens + 900;
     if (
       stage &&
       pick?.context_length &&
-      Math.ceil(requestSize / 2) + 1156 >= pick.context_length
+      outputRoom(pick.context_length, inputTokens) < 256
     ) {
       const note =
         "Povinné požadavky se nevejdou do kontextu modelu. Vyber větší kontext nebo rozděl úkol.";
@@ -2135,27 +2149,28 @@ function Desk({
         }
         task.retest = true;
         record(task, "Čeká na potvrzení", "Oprava návrhu připravena · " + path);
-        I(c.messages.indexOf(message));
-        show("Návrh změny");
+        if (!draftRepair.automatic) {
+          I(c.messages.indexOf(message));
+          show("Návrh změny");
+        }
       }
       if (job) {
         if (stage === "edit-plan" && job.edit) {
-          const plan = readEditPlan(
-            result,
-            editTarget(p.items, job.edit),
-            Math.min(limits.steps, limits.requests - 1),
-          );
-          Object.assign(job.edit, plan);
-          job.requirements = assignRequirements(
-            job.requirements ?? [],
-            plan.files,
-          );
-          job.steps = plan.files.map(({ path }) => path);
-          record(
-            job,
-            run ? "Čeká" : "Pozastaveno",
-            "Plán úprav · " + job.steps.length + " souborů",
-          );
+          const item = editTarget(p.items, job.edit);
+          const remaining = limits.requests - u.usage.filter((entry) => entry.task === job.id).length;
+          const inspected = readEditInspection(result, item, job.edit.inspection);
+          if (inspected) {
+            if (remaining < 2)
+              throw new ProposalError("Po prohlídce by nezbyl požadavek na plán i úpravu.");
+            job.edit.inspection = inspected;
+            record(job, run ? "Čeká" : "Pozastaveno", "Prohlédnuté soubory · " + inspected.map(({ path }) => path).join(", "));
+          } else {
+            const plan = readEditPlan(result, item, Math.min(limits.steps, remaining));
+            Object.assign(job.edit, plan);
+            job.requirements = assignRequirements(job.requirements ?? [], plan.files);
+            job.steps = plan.files.map(({ path }) => path);
+            record(job, run ? "Čeká" : "Pozastaveno", "Plán úprav · " + job.steps.length + " souborů");
+          }
         } else if (stage === "edit-files" && job.edit) {
           const target = editTarget(p.items, job.edit);
           const next =
@@ -2366,6 +2381,8 @@ function Desk({
       checkpoint();
       if (draftRepair) {
         partial.info += " • " + reason;
+        if (draftRepair.automatic)
+          record(draftRepair.job, "Čeká na potvrzení", "Automatická oprava zastavena · " + reason);
         notify(reason);
       }
       Z("");
@@ -2440,20 +2457,32 @@ function Desk({
     } else if (automatic) p.items.unshift(next);
     else add(next);
   }
-  function repairFromTest(job: Job, candidate: Item, test: PreviewResult) {
-    if (busy || (job.testRepairs ?? 0) >= u.execution.repairs) return;
-    const message = c.messages[index];
+  function repairFromTest(
+    job: Job,
+    candidate: Item,
+    test: PreviewResult,
+    message = c.messages[index],
+    automatic?: AgentRun,
+  ) {
+    const limits = automatic?.limits ?? u.execution;
+    if (busy || (job.testRepairs ?? 0) >= limits.repairs) return;
     if (!message?.op || job.status !== "Čeká na potvrzení") return;
+    if (automatic && (execution.current !== automatic || automatic.provider !== provider))
+      return;
     const indexed = indexedItem(candidate);
-    const search = [test.selector, test.click, test.actual].join(" ");
+    const search = [test.page, test.selector, test.click, test.actual].filter(Boolean).join(" ");
     let errorPath = "";
     try {
       errorPath = decodeURIComponent(test.path ?? "");
     } catch {}
-    const ranked = searchIndex(indexed, search);
+    const scoped = automatic && job.edit
+      ? new Set(job.edit.files?.flatMap((file) => file.action === "delete" ? [] : [file.to ?? file.path]))
+      : undefined;
+    const allowed = (path: string) => !scoped || scoped.has(path);
+    const ranked = searchIndex(indexed, search).filter(({ path }) => allowed(path));
     const plausible =
       ranked.find(({ path }) => /\.[cm]?[jt]sx?$/.test(path)) ?? ranked[0];
-    const path = indexed.entries.has(errorPath)
+    const path = indexed.entries.has(errorPath) && allowed(errorPath)
       ? errorPath
       : (plausible?.path ?? "");
     const entry = indexed.entries.get(path);
@@ -2462,7 +2491,7 @@ function Desk({
       return;
     }
     const text = codeExcerpt(entry, search, 6600);
-    if (sensitive(text)) {
+    if (sensitive(text) || sensitive(test.actual)) {
       notify("Úryvek může obsahovat citlivý údaj.");
       return;
     }
@@ -2475,6 +2504,7 @@ function Desk({
     });
     const diagnostic = JSON.stringify({
       test: test.name,
+      page: test.page,
       selector: test.selector,
       click: test.click,
       expected: test.expected,
@@ -2488,8 +2518,63 @@ function Desk({
       undefined,
       false,
       undefined,
-      { job, message, before: message.op, candidate, path, source },
+      { job, message, before: message.op, candidate, path, source, automatic },
     );
+  }
+  function plannedChecks(job: Job, candidate: Item) {
+    return job.edit
+      ? [...(candidate.data.previewTests ?? []), ...job.edit.checks].slice(0, 20)
+      : (job.plan?.checks ?? []);
+  }
+  function reviewPending() {
+    const run = execution.current;
+    if (!run || run.provider !== provider) return;
+    const job = u.tasks.find(({ id }) => id === run.job);
+    if (!job || job.chat !== c.id || job.status !== "Čeká na potvrzení" ||
+        job.intelligence !== "Deep Work" || !(job.plan || job.edit)) return;
+    const message = c.messages.findLast((entry) => entry.job === job.id && entry.op);
+    const op = message?.op;
+    if (!message || !op || agentReview?.op === op) return;
+    try {
+      const candidate = propose(op, p.items);
+      const pages = Object.keys(candidate.data.files).filter((path) => /\.html$/i.test(path));
+      if (!pages.length) return;
+      const tests = plannedChecks(job, candidate);
+      return { run, job, message, op, candidate, tests: tests.length ? tests :
+        pages.sort((a, b) => Number(b === "index.html") - Number(a === "index.html"))
+          .slice(0, 4).map((page) => ({
+          page, name: "Spuštění bez výjimky · " + page, selector: "body",
+          expected: "", click: "", fill: "", value: "", visible: true, restart: false,
+        })) };
+    } catch {
+      // The review still shows the revision conflict from propose().
+      return;
+    }
+  }
+  const pendingReview = reviewPending();
+  function finishAgentReview(
+    pending: NonNullable<typeof pendingReview>,
+    ok: boolean,
+    error?: string,
+    failure?: PreviewResult,
+  ) {
+    const { run, message, job, op, candidate, tests } = pending;
+    if (execution.current !== run || message.op !== op || provider !== run.provider ||
+        latest.current.current !== p.id || p.active !== c.id || job.status !== "Čeká na potvrzení")
+      return;
+    const note = ok
+      ? "Automatické ověření prošlo · " + tests.length + " kontrol"
+      : failure ? "Automatické ověření selhalo · " + failure.name.slice(0, 80)
+      : "Automatické ověření přerušeno" + (error ? " · " + error.slice(0, 180) : "");
+    const results = ok ? tests.map(({ name }) => "Prošlo · " + name)
+      : failure ? ["Selhalo · " + failure.name + " · očekáváno „" + failure.expected +
+        "“ · skutečnost „" + failure.actual + "“"] : [];
+    setAgentReview({ op, ok, note, results });
+    const metric = u.usage.findLast((entry) => entry.task === job.id && entry.ok);
+    if (metric && (ok || failure)) metric.browserTest = ok ? "passed" : "failed";
+    record(job, "Čeká na potvrzení", note);
+    commit();
+    if (failure) repairFromTest(job, candidate, failure, message, run);
   }
   function review() {
     if (!proposal) return;
@@ -2507,6 +2592,8 @@ function Desk({
       );
       const visualPatch = c.messages[index].visualEdit;
       const checked = visualTest?.op === proposal && visualTest.ok;
+      const testing = pendingReview?.op === proposal;
+      const autoResult = agentReview?.op === proposal ? agentReview : undefined;
       const tests = visualPatch ? next.data.previewTests : projectJob?.edit
         ? [...(next.data.previewTests ?? []), ...projectJob.edit.checks].slice(
             0,
@@ -2575,6 +2662,11 @@ function Desk({
             </div>
           )}
           <ProposalDiff before={old} after={next} />
+          {testing && <p role="status">Agent ověřuje návrh v prohlížeči…</p>}
+          {autoResult && <div role="status">
+            <p>{autoResult.note}</p>
+            {autoResult.results.map((result, i) => <p key={i}>{result}</p>)}
+          </div>}
           {(visualPatch || projectJob?.plan || projectJob?.edit ||
             Object.keys(next.data.files).some((path) => /\.html$/i.test(path))) && (
             <ProposalChecks
@@ -2583,7 +2675,8 @@ function Desk({
               assets={next.data.assets}
               tests={tests ?? []}
               autoRun={
-                !projectJob || visualPatch || projectJob.retest || projectJob.intelligence === "Deep Work"
+                !testing && !autoResult &&
+                (!projectJob || visualPatch || projectJob.retest || projectJob.intelligence === "Deep Work")
               }
               onComplete={visualPatch ? (ok) => setVisualTest({ op: proposal, ok }) : undefined}
               repair={
@@ -2594,12 +2687,25 @@ function Desk({
             />
           )}
           {visualPatch && !checked && <p>Přijetí vizuální úpravy vyžaduje úspěšnou kontrolu v náhledu.</p>}
+          {old && tests?.length && <BaselineChecks
+            key={index}
+            files={old.data.files}
+            assets={old.data.assets}
+            tests={tests}
+          />}
           <button
             className="primary"
-            disabled={busy || (visualPatch && !checked)}
+            disabled={busy || testing || (visualPatch && !checked)}
             onClick={() =>
               attempt(async () => {
                 const msg = c.messages[index];
+                if (autoResult && !autoResult.ok && (await ask({
+                  title: "Přijmout bez úspěšného ověření",
+                  detail: autoResult.note,
+                  accept: "Přijmout návrh",
+                })) === null) return;
+                if (latest.current.current !== p.id || p.active !== c.id || msg.op !== proposal)
+                  return;
                 if (destructive.length) {
                   const approved = await ask({
                     title: "Potvrdit přesunutí nebo odebrání",
@@ -3511,6 +3617,18 @@ function Desk({
   const Editor = editor;
   return (
     <main className={s.dark ? "dark" : ""} style={{ fontSize: s.size }}>
+      {pendingReview && !busy && saved === "Uloženo lokálně" && (
+        <div aria-hidden="true" inert style={{ position: "fixed", left: -10000, width: 1000 }}>
+          <ProposalChecks
+            key={pendingReview.job.id + ":" + (pendingReview.job.testRepairs ?? 0)}
+            files={pendingReview.candidate.data.files}
+            assets={pendingReview.candidate.data.assets}
+            tests={pendingReview.tests}
+            autoRun
+            onComplete={(ok, error, failure) => finishAgentReview(pendingReview, ok, error, failure)}
+          />
+        </div>
+      )}
       <input
         hidden
         ref={file}
@@ -4015,7 +4133,9 @@ function Desk({
                                     pool = await api("models", {
                                       provider: name,
                                     });
-                                  } catch {
+                                  } catch (error) {
+                                    if (error instanceof ResponseError && error.status === 429 && error.retryAfter)
+                                      cooldown.current[name] = rememberCooldown(name, cooldown.current[name] ?? 0, error.retryAfter);
                                     continue;
                                   }
                                   const alt = rank(
@@ -4031,7 +4151,6 @@ function Desk({
                                           2,
                                       ),
                                     ),
-                                    false,
                                     name === (m.recovery!.provider ?? provider)
                                       ? m.recovery!.model || s.model
                                       : "",

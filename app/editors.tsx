@@ -5,7 +5,7 @@ import {
   previewPage,
   Sandbox,
 } from "./preview-frame";
-import { PreviewTests } from "./preview-tests";
+import { PreviewTests, renderCheckPage } from "./preview-tests";
 import { capturePreview } from "./preview-capture";
 import { useActionDialog } from "./action-dialog";
 import {
@@ -1940,6 +1940,7 @@ export function Code({ a, projectId, edit, attach, inspect, attachPreview, choos
               </div>
             )}
             <PreviewTests
+              loadPage={(path) => renderCheckPage(files, assets, path)}
               source={
                 syntaxError ||
                 (entry && (bundle?.files !== files || bundle?.error))

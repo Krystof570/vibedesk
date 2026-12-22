@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { backup, create, fresh, propose } from "./core";
+import { backup, create, fresh, project as projectSchema, propose } from "./core";
 import { enqueue } from "./studio";
 import {
   buildIndex,
@@ -14,6 +14,7 @@ import {
 } from "./project-context";
 import {
   editPlanRequest,
+  readEditInspection,
   editProposal,
   editStep,
   editTarget,
@@ -662,7 +663,6 @@ test("intelligence profiles migrate the project and apply measured routing witho
     workspace,
     "Vytvoř aplikaci",
     100,
-    false,
     "",
     { mode: "AGENT", stage: "files" },
   );
@@ -671,6 +671,27 @@ test("intelligence profiles migrate the project and apply measured routing witho
     "marketed-fast-code",
   ]);
   expect(workspace.studio.tasks).toHaveLength(0);
+});
+
+test("the planner reads revision-bound excerpts once and never returns a secret file", () => {
+  const item = create("Aplikace", "Projekt");
+  item.data.files = {
+    "src/view.js": "export const total = 10;",
+    "src/example.js": "const password = 'fiktivni-tajne-heslo';",
+  };
+  const request = JSON.stringify({ inspect: [{ path: "src/view.js", query: "total" }] });
+  const instructions = readEditInspection(request, item)!;
+  expect(editPlanRequest(item, "Uprav součet.", [], 4, instructions)).toContain("export const total = 10;");
+  expect(() => readEditInspection(request, item, instructions)).toThrow();
+  for (const path of ["src/example.js", "src/missing.js", "../outside.js"])
+    expect(() => readEditInspection(JSON.stringify({ inspect: [{ path, query: "total" }] }), item)).toThrow();
+
+  const project = fresh();
+  project.items.push(item);
+  const task = enqueue(project, "Uprav součet.");
+  task.edit = { id: item.id, rev: item.rev, edits: [], inspection: instructions, checks: [] };
+  const restored = projectSchema.parse(JSON.parse(JSON.stringify(project)));
+  expect(restored.studio.tasks[0].edit?.inspection).toEqual(instructions);
 });
 
 test("local website navigation is resolved and renamed but external links stay outside the preview", async () => {

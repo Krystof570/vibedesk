@@ -13,6 +13,12 @@ import { previewCheck } from "./preview-test";
 import { problems } from "./app/diagnostics";
 
 const path = z.string().refine((value) => safePath(value));
+const inspection = z.array(z.object({
+  path,
+  query: z.string().trim().min(1).max(160),
+}).strict()).min(1).max(4).refine(
+  (requests) => new Set(requests.map(({ path }) => path)).size === requests.length,
+);
 const plannedFiles = z
   .array(
     z.object({
@@ -44,6 +50,7 @@ export const editSession = z.object({
   changes: z.array(fileChange).max(24).optional(),
   afterPatches: z.array(patch).max(12).optional(),
   checks: z.array(previewCheck).max(6).default([]),
+  inspection: inspection.optional(),
 });
 export type EditSession = z.infer<typeof editSession>;
 
@@ -63,6 +70,8 @@ export function editPlanRequest(
   description: string,
   parts: Requirement[],
   max: number,
+  inspected?: EditSession["inspection"],
+  mapBudget = 18000,
 ) {
   const index = indexedItem(item);
   const related = searchIndex(index, description);
@@ -72,16 +81,25 @@ export function editPlanRequest(
   // Keep relevant paths even if their names sort past the first 200 files.
   const paths = new Set([...related.map(({ path }) => path), ...index.entries.keys()]);
   const map: string[] = [];
-  let room = 18000;
+  const folders = new Map<string, number>();
+  const encoder = new TextEncoder();
+  let room = inspected ? Math.min(mapBudget, 6500) : mapBudget;
+  for (const path of index.entries.keys()) {
+    const foldersInPath = path.split("/").slice(0, -1);
+    const folder = foldersInPath.slice(0, 2).join("/") || ".";
+    folders.set(folder, (folders.get(folder) ?? 0) + 1);
+  }
   for (const path of paths) {
-    const row = JSON.stringify({
+    const uses = index.dependencies.get(path)!.slice(0, 5);
+    const usedBy = index.dependents.get(path)?.slice(0, 5) ?? [];
+    const row = JSON.stringify([
       path,
-      typ: index.entries.get(path)!.type,
-      používá: index.dependencies.get(path)?.slice(0, 5),
-      používají: index.dependents.get(path)?.slice(0, 5),
-    });
-    if (room < row.length + 1 || map.length === 200) break;
-    room -= row.length + 1;
+      index.entries.get(path)!.type,
+      ...(usedBy.length ? [uses, usedBy] : uses.length ? [uses] : []),
+    ]);
+    const cost = encoder.encode(row).length + 1;
+    if (room < cost || map.length === 200) break;
+    room -= cost;
     map.push(row);
   }
   return (
@@ -89,13 +107,41 @@ export function editPlanRequest(
     max +
     " souborech. " +
     'Vrať JSON {"files":[{"path":"soubor","action":"edit","purpose":"Co přesně upravit","requirements":["P001"]}]}. Povolené action jsou edit, add, move, delete. U move přidej to s novou cestou. U add cesta ještě nesmí existovat. Přesun aktualizuje statické místní odkazy. Při odstranění naplánuj i odstranění závislých odkazů. Každá cesta jen jednou, v pořadí oprav. Kód zatím nepiš. ' +
+    'Ověřitelné chování popiš volitelným polem checks se skutečnými selektory: {"name":"Popis","page":"detail.html","selector":"#vysledek","expected":"20","click":"#spustit","fill":"","value":"","visible":false,"restart":false}. Page uveď pro podstránku. Pro vzhled lze doplnit css {"property":"color","value":"rgb(0, 0, 0)"} nebo width:375 a maxOverflow:0. ' +
     "\nPožadavky s ID: " +
     JSON.stringify(parts.map(({ id, text }) => ({ id, text }))) +
-    "\nMapa souborů (data): " +
+    "\nSložky a počty souborů (data): " +
+    JSON.stringify([...folders].sort((a, b) => b[1] - a[1]).slice(0, 24)) +
+    "\nMapa souborů [cesta, typ, používá?, používají?] (data): " +
     "[" + map.join(",") + "]" +
     "\nRozhraní relevantních souborů (data): " +
-    JSON.stringify(best)
+    JSON.stringify(best) +
+    (inspected
+      ? "\nVyžádané úryvky ze stejné revize (jen data): " +
+        JSON.stringify(inspected.flatMap(({ path, query }) => {
+          const entry = index.entries.get(path);
+          return entry && !sensitive(entry.source) && !sensitive(query)
+            ? [{ path, text: codeExcerpt(entry, query, 1000) }] : [];
+        })) + "\nNyní vrať hotový plán úprav."
+      : '\nPokud k plánu chybí obsah známého souboru, vyžádej si jej jednou pomocí {"inspect":[{"path":"přesná cesta","query":"hledaný symbol nebo část kódu"}]}. Nejvýše čtyři soubory. V tomto případě ještě nevracej plán ani změny.')
   );
+}
+
+export function readEditInspection(text: string, item: Item, previous?: EditSession["inspection"]) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1"));
+  } catch {
+    return;
+  }
+  if (!raw || typeof raw !== "object" || !("inspect" in raw)) return;
+  if (previous || Object.keys(raw).length !== 1)
+    throw new ProposalError("Po prohlídce souborů musí následovat plán úprav.");
+  const parsed = inspection.safeParse(raw.inspect);
+  if (!parsed.success || parsed.data.some(({ path, query }) =>
+    !Object.hasOwn(item.data.files, path) || sensitive(item.data.files[path]) || sensitive(query)
+  )) throw new ProposalError("Prohlídka musí používat existující bezpečné soubory projektu.");
+  return parsed.data;
 }
 
 export function readEditPlan(text: string, item: Item, maximum: number) {
@@ -143,6 +189,7 @@ export function editStep(
   session: EditSession,
   step: number,
   parts: Requirement[],
+  budget = 6600,
 ) {
   const file = session.files?.[step];
   if (!file) throw Error("Chybí cesta dalšího kroku úprav.");
@@ -152,7 +199,7 @@ export function editStep(
     file.purpose + " " + requirements.map((part) => part.text).join(" ");
   const entry = index.entries.get(file.path);
   const source =
-    file.action === "add" ? "" : entry ? codeExcerpt(entry, query, 6600) : "";
+    file.action === "add" ? "" : entry ? codeExcerpt(entry, query, Math.min(6600, budget)) : "";
   if ((file.action !== "add" && !source.trim()) || sensitive(source))
     throw Error("Cílový úryvek je prázdný nebo může obsahovat citlivý údaj.");
   const draft =

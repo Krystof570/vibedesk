@@ -101,6 +101,12 @@ export function UsagePanel({ p, s, commit }: Props) {
             503
           </p>
         )}
+        {rows.some((v) => v.browserTest) && (
+          <p>
+            Funkční ověření · {rows.filter((v) => v.browserTest === "passed").length} úspěšných
+            {" · "}{rows.filter((v) => v.browserTest === "failed").length} neúspěšných
+          </p>
+        )}
         <p>
           Tokeny {sum(rows, "input")} vstup / {sum(rows, "output")} výstup
           <br />

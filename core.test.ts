@@ -529,7 +529,7 @@ test("router and deduplicated points", () => {
     free: true,
   };
   expect(
-    rank([m, { ...m, id: "b", free: false }], p, "", 10, false, "a"),
+    rank([m, { ...m, id: "b", free: false }], p, "", 10, "a"),
   ).toHaveLength(0);
 });
 import { deployment, research } from "./services";
@@ -1402,7 +1402,7 @@ test("project routing rejects tiny and opaque aliases and learns from measured r
     time: 1, provider: "OpenRouter", model: slow.id, mode: "AGENT", stage: "files",
     ms: 24677, ok: false, finish: "length", output: 8192, reasoning: 8192,
   }] }) } as Parameters<typeof rank>[1];
-  expect(rank([small, model("openrouter/free", 200000), slow, fast], p, "Vytvoř aplikaci", 100, false, "", { stage: "files" }))
+  expect(rank([small, model("openrouter/free", 200000), slow, fast], p, "Vytvoř aplikaci", 100, "", { stage: "files" }))
     .toEqual([fast, slow]);
   expect(outputOptions(fast, 300, true)).toMatchObject({ reasoning: { enabled: false } });
 });

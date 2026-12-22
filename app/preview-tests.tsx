@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { previewCheck, type PreviewCheck } from "../preview-test";
 import { previewEntries } from "./preview-data";
-import { preview, previewDocument } from "./preview-frame";
+import { preview, previewDocument, previewPage } from "./preview-frame";
 import { compilePreview, scriptEntry } from "./compile";
+import type { WebAssets } from "../web-assets";
 
 export type PreviewResult = {
   selector: string;
@@ -12,9 +13,12 @@ export type PreviewResult = {
   actual: string;
   ok: boolean;
   path?: string;
+  page?: string;
 };
 type Run = {
   source: string;
+  pages: Record<string, string>;
+  pageLoader?: (path: string) => Promise<string>;
   steps: PreviewCheck[];
   session: string;
   html: string;
@@ -38,6 +42,8 @@ const initial: PreviewCheck = {
 
 export function PreviewTests({
   source,
+  pages,
+  loadPage,
   tests,
   save,
   repair,
@@ -45,11 +51,13 @@ export function PreviewTests({
   onComplete,
 }: {
   source: string | undefined;
+  pages?: Record<string, string>;
+  loadPage?: (path: string) => Promise<string>;
   tests: PreviewCheck[];
   save?: (tests: PreviewCheck[]) => void;
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
-  onComplete?: (ok: boolean, error?: string) => void;
+  onComplete?: (ok: boolean, error?: string, failure?: PreviewResult) => void;
 }) {
   const [form, formSet] = useState(initial);
   const [frameSource, frameSet] = useState("");
@@ -61,25 +69,43 @@ export function PreviewTests({
   const completed = useRef(onComplete);
   completed.current = onComplete;
 
-  function stop(message = "") {
+  function stop(message = "", failure?: PreviewResult) {
     const run = active.current;
     clearTimeout(run?.timer);
     active.current = undefined;
     frameSet("");
     errorSet(message);
-    if (run) completed.current?.(!message && run.passed && run.index === run.steps.length, message);
+    if (run) completed.current?.(!message && run.passed && run.index === run.steps.length, message, failure);
   }
 
   function load(run: Run) {
     run.id = "";
-    run.session = crypto.randomUUID();
-    run.html = previewDocument(run.source, {
-      enabled: true,
-      entries: run.entries,
-      session: run.session,
+    const page = run.steps[run.index].page;
+    function mount(html: string) {
+      if (active.current !== run) return;
+      clearTimeout(run.timer);
+      run.session = crypto.randomUUID();
+      run.html = previewDocument(html, {
+        enabled: true,
+        entries: run.entries,
+        session: run.session,
+      });
+      frameSet(run.html);
+      run.timer = setTimeout(() => stop("Testovací náhled se nenačetl."), 4500);
+    }
+    if (!page) return mount(run.source);
+    if (Object.hasOwn(run.pages, page)) return mount(run.pages[page]);
+    if (!run.pageLoader) return stop("Stránka uvedená v testu chybí: " + page);
+    run.session = "";
+    run.html = "";
+    frameSet("");
+    run.timer = setTimeout(() => stop("Náhled stránky se nepodařilo sestavit včas."), 8000);
+    void run.pageLoader(page).then((html) => {
+      run.pages[page] = html;
+      mount(html);
+    }, (error) => {
+      if (active.current === run) stop(String(error?.message ?? error).slice(0, 300));
     });
-    frameSet(run.html);
-    run.timer = setTimeout(() => stop("Testovací náhled se nenačetl."), 4500);
   }
 
   function step(run: Run) {
@@ -132,26 +158,26 @@ export function PreviewTests({
         return;
       clearTimeout(run.timer);
       const current = run.steps[run.index];
-      resultsSet((list) => [
-        ...list,
-        {
+      const result: PreviewResult = {
           name: current.name,
           selector: current.selector,
           click: current.click,
-          expected: current.visible ? "viditelný" : current.expected,
+          expected: current.css?.value ?? (current.maxOverflow !== undefined
+            ? "nejvýše " + current.maxOverflow + " px"
+            : current.visible ? "viditelný" : current.expected),
           actual: data.actual,
           ok: data.ok,
-          path:
-            typeof data.path === "string" ? data.path.slice(0, 230) : undefined,
-        },
-      ]);
+          path: typeof data.path === "string" && data.path ? data.path.slice(0, 230) : undefined,
+          page: current.page,
+      };
+      resultsSet((list) => [...list, result]);
       run.id = "";
       run.index++;
       run.passed = run.passed && data.ok;
       if (!data.ok || run.index === run.steps.length) {
         testedSet(run.source);
-        stop();
-      } else if (run.steps[run.index].restart) load(run);
+        stop("", result.ok ? undefined : result);
+      } else if (run.steps[run.index].restart || run.steps[run.index].page !== current.page) load(run);
       else step(run);
     }
 
@@ -159,6 +185,7 @@ export function PreviewTests({
     return () => {
       window.removeEventListener("message", receive);
       clearTimeout(active.current?.timer);
+      active.current = undefined;
     };
   }, []);
 
@@ -166,6 +193,8 @@ export function PreviewTests({
     if (!source || active.current || !tests.length) return;
     const run = {
       source,
+      pages: { ...pages },
+      pageLoader: loadPage,
       steps: [...tests],
       session: "",
       html: "",
@@ -184,7 +213,7 @@ export function PreviewTests({
     if (autoRun) start();
   }, [autoRun, source]);
 
-  const running = !!frameSource;
+  const running = !!active.current;
   return (
     <details className="functionalChecks" open={autoRun || undefined}>
       <summary>Testy aplikace · {tests.length}</summary>
@@ -237,6 +266,13 @@ export function PreviewTests({
                 />
               </label>
             ))}
+            {loadPage && (
+              <label>
+                Stránka testu
+                <input maxLength={219} value={form.page ?? ""} placeholder="např. detail.html"
+                  onChange={(e) => formSet({ ...form, page: e.target.value || undefined })} />
+              </label>
+            )}
             <label>
               <input
                 type="checkbox"
@@ -309,7 +345,7 @@ export function PreviewTests({
           )}
         </p>
       ))}
-      {running && (
+      {frameSource && (
         <iframe
           title="Izolovaný testovací náhled"
           ref={frame}
@@ -336,6 +372,29 @@ export function PreviewTests({
     </details>
   );
 }
+export async function renderCheckPage(files: Record<string, string>, assets: WebAssets | undefined, page: string) {
+  if (page && !Object.hasOwn(files, page)) throw Error("Stránka uvedená v testu chybí: " + page);
+  const entry = scriptEntry(files, page);
+  const output = entry ? await compilePreview(files, entry, assets) : undefined;
+  return preview(files, output, page, assets);
+}
+export function BaselineChecks({
+  files, assets, tests,
+}: {
+  files: Record<string, string>;
+  assets?: WebAssets;
+  tests: PreviewCheck[];
+}) {
+  const [active, activate] = useState(false);
+  return active ? (
+    <section aria-label="Kontrola původní verze">
+      <h4>Původní verze · stejné funkční kontroly</h4>
+      <ProposalChecks files={files} assets={assets} tests={tests} autoRun />
+    </section>
+  ) : (
+    <button onClick={() => activate(true)}>Ověřit stejnými testy původní verzi</button>
+  );
+}
 
 export function ProposalChecks({
   files,
@@ -346,32 +405,43 @@ export function ProposalChecks({
   onComplete,
 }: {
   files: Record<string, string>;
-  assets?: import("../web-assets").WebAssets;
+  assets?: WebAssets;
   tests: PreviewCheck[];
   repair?: (result: PreviewResult) => void;
   autoRun?: boolean;
-  onComplete?: (ok: boolean, error?: string) => void;
+  onComplete?: (ok: boolean, error?: string, failure?: PreviewResult) => void;
 }) {
   const [active, activate] = useState(!!autoRun);
   const contents = JSON.stringify(files);
   const sources = useMemo(() => JSON.parse(contents) as Record<string, string>, [contents]);
+  const imageContents = JSON.stringify(assets);
+  const images = useMemo(() => imageContents ? JSON.parse(imageContents) as typeof assets : undefined, [imageContents]);
+  const paths = JSON.stringify([...new Set(tests.flatMap(({ page }) => page ? [page] : []))]);
   const completed = useRef(onComplete);
   completed.current = onComplete;
   const [built, setBuilt] = useState<{
     files: Record<string, string>;
     source?: string;
+    pages?: Record<string, string>;
     error?: string;
   }>();
   useEffect(() => {
     if (!active) return;
     let current = true;
-    const entry = scriptEntry(sources);
-    void (
-      entry ? compilePreview(sources, entry, assets) : Promise.resolve(undefined)
-    ).then(
-      (output) => {
-        if (current) setBuilt({ files: sources, source: preview(sources, output, undefined, assets) });
-      },
+    const main = previewPage(sources);
+    async function prepare() {
+      const pages: Record<string, string> = {};
+      let source = "";
+      for (const page of new Set([main, ...JSON.parse(paths) as string[]])) {
+        if (!current) return;
+        if (page && !Object.hasOwn(sources, page)) continue;
+        const html = await renderCheckPage(sources, images, page);
+        if (page === main) source = html;
+        if (page) pages[page] = html;
+      }
+      if (current) setBuilt({ files: sources, source, pages });
+    }
+    void prepare().catch(
       (error) => {
         if (current) {
           const message = String(error.message || error).slice(0, 300);
@@ -386,7 +456,7 @@ export function ProposalChecks({
     return () => {
       current = false;
     };
-  }, [sources, active, assets]);
+  }, [sources, active, images, paths]);
 
   if (!active)
     return (
@@ -398,7 +468,9 @@ export function ProposalChecks({
     return <p role="status">Sestavení návrhu selhalo. {built.error}</p>;
   return (
     <PreviewTests
+      key={paths}
       source={built.source}
+      pages={built.pages}
       repair={repair}
       autoRun={autoRun}
       onComplete={onComplete}

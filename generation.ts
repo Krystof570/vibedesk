@@ -1,3 +1,4 @@
+import { outputRoom, promptTokens } from "./context-window";
 import type { Intelligence } from "./agent-settings";
 import { anchorPatch } from "./anchor";
 import { operation, propose, safePath, type Item, type Op } from "./core";
@@ -207,8 +208,7 @@ export function outputOptions(
   simpleAnswer = false,
 ) {
   const params = model.params || [];
-  const room =
-    (model.context_length || 32768) - Math.ceil(characters / 2) - 900;
+  const room = outputRoom(model.context_length, promptTokens(characters));
   if (room < 256) throw Error("Příliš dlouhý kontext.");
   const limit = Math.min(room, model.max || 8192, profile === "Instant" && simpleAnswer ? 2048 : 16384);
   return {

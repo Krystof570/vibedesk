@@ -4,6 +4,7 @@ import { largeProject, projectPlan } from "./project-plan";
 import { editSession } from "./project-edit";
 import { requirement } from "./project-context";
 import { z } from "zod";
+import { outputRoom } from "./context-window";
 import type { Project, Item } from "./core";
 export const modes = [
   "ASK",
@@ -171,6 +172,7 @@ const usage = z.object({
   outcome: z
     .enum(["validated", "text", "rejected", "stopped", "upstream"])
     .optional(),
+  browserTest: z.enum(["passed", "failed"]).optional(),
   http: z.number().int().optional(),
   input: z.number().optional(),
   output: z.number().optional(),
@@ -253,7 +255,6 @@ export function rank(
   p: Project,
   text: string,
   tokens: number,
-  paid: boolean,
   exclude = "",
   options: {
     provider?: string;
@@ -329,7 +330,8 @@ export function rank(
       records.reduce(
         (n, r) =>
           n +
-          (r.outcome === "validated" ? 7 : r.ok ? 2 : -6) -
+          (r.browserTest === "passed" ? 10 : r.browserTest === "failed" ? -8 :
+            r.outcome === "validated" ? 5 : r.ok ? 2 : -6) -
           (r.finish === "length" ? 5 : 0) -
           (r.output && r.reasoning ? (r.reasoning / r.output) * 4 : 0) -
           Math.min(3, r.ms / (style === "Fast" || profile === "Instant" ? 9000 : 60000)),
@@ -337,8 +339,6 @@ export function rank(
       ) / (records.length + 2);
     return (
       quality + benchmarkScore +
-      (m.free ? 10 : 0) -
-      Number(m.pricing?.prompt || 0) * 1e6 +
       (complex
         ? Math.min(3, (m.max || 0) / 12000)
         : Math.min(2, (m.max || 0) / 8000)) +
@@ -360,7 +360,7 @@ export function rank(
       (m) =>
         m.id !== exclude &&
         !options.unavailable?.(m) &&
-        (m.free || paid) &&
+        m.free &&
         (!complex ||
           ((parameters(m) === 0 || parameters(m) >= 7) &&
             m.id !== "openrouter/free")) &&
@@ -368,8 +368,8 @@ export function rank(
           (m.free &&
             (!m.max || m.max >= 2048) &&
             (["Ollama", "LMStudio", "LlamaCpp"].includes(provider) || m.params?.includes("max_tokens")))) &&
-        (!m.context_length || m.context_length > tokens + 500) &&
-        (style !== "Vision" || m.vision),
+        outputRoom(m.context_length, tokens) >= (options.stage ? 1024 : 256) &&
+        ((!options.vision && style !== "Vision") || m.vision),
     )
     .map((model) => ({ model, score: score(model) }))
     .sort((a, b) => b.score - a.score)

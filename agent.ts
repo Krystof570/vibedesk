@@ -165,7 +165,7 @@ function topicFiles(
   return [...new Set(found)].sort((a, b) => order(a) - order(b));
 }
 
-export function focusedContext(item: Item, query: string) {
+export function focusedContext(item: Item, query: string, contextBudget = 12000) {
   const index = item.kind === "Aplikace" ? indexedItem(item) : undefined;
   if (index) {
     const text = query.toLowerCase();
@@ -218,12 +218,12 @@ export function focusedContext(item: Item, query: string) {
       ? []
       : topicFiles(index, wanted, [...new Set([...namedPages, ...pages.filter((p) => /\.html?$/i.test(p))])], sitewide);
     const candidates = [...new Set([...explicit, ...linked, ...pages, ...ranked.map(({ path }) => path)])];
-    const paths = candidates.slice(0, wide ? 10 : 4);
+    const paths = candidates.slice(0, Math.min(wide ? 10 : 4, Math.max(1, Math.floor(contextBudget / 700))));
     if (!paths.length && index.entries.size)
       paths.push(index.entries.keys().next().value!);
     // Include JSON escaping and metadata in the source budget. Split the
     // budget across the selected files before large sources can consume it.
-    let room = wide ? 12000 : 7200;
+    let room = Math.min(contextBudget, wide ? 12000 : 7200);
     const encoder = new TextEncoder();
     return paths.flatMap((path, position) => {
       const source = index.entries.get(path)!;

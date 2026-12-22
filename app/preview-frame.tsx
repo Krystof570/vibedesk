@@ -152,6 +152,15 @@ addEventListener('message',e=>{
     }
     const el=document.querySelector(t.selector);
     if(!el){reportCheck(t.id,false,"Kontrolovaný prvek chybí.");return}
+    if(t.css){
+     const value=getComputedStyle(el).getPropertyValue(t.css.property).trim();
+     reportCheck(t.id,value===t.css.value,value);return
+    }
+    if(Number.isInteger(t.maxOverflow)){
+     const root=document.documentElement;
+     const extra=Math.max(0,root.scrollWidth-root.clientWidth);
+     reportCheck(t.id,extra<=t.maxOverflow,extra+" px");return
+    }
     if(t.visible){const visible=el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});reportCheck(t.id,visible,visible?"viditelný":"skrytý");return}
     const value=("value" in el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)?el.value:el.textContent)||"";
     reportCheck(t.id,String(value).trim()===t.expected,String(value).trim())
