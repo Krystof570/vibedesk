@@ -1,3 +1,7 @@
+# VibeDesk 2.3 · kontrola integrace
+
+Merge `0079277` má oba rodiče; vyřešeny konflikty v API, package.json a project-plan.ts. Node 24, npm ci, lint, typecheck, build, 88 jednotkových a 64 prohlížečových testů prošlo. Audit 0 známých zranitelností. První start systémového prohlížeče nebyl možný; celý opakovaný běh na Chromiu 158 prošel. AI v regresních testech je simulovaná, živé testování a nasazení čeká. [Report 2.3](VIBEDESK_2.3_REPORT.md).
+
 # VibeDesk 2.1 · integrační ověření
 
 Dva rodiče merge `df71fa8` zachovávají práci VibeDesku 2.1 i Claude `1bd9bdf`. Studio Pramen prošlo deseti následnými zadáními. V prohlížeči se ověřila nová položka ceníku, překlad nové karty týmu a obnova zdrojů po změně. Překlad hlavní navigace a potvrzení kontaktního formuláře zůstávají nedokončené. [Report 2.1](VIBEDESK_2.1_REPORT.md)

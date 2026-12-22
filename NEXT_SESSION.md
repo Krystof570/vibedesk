@@ -1,3 +1,7 @@
+# Navázání na 2.3
+
+Navazuj z `release/v2.3-integration`, merge `0079277`, obě Claude větve již sloučeny. Neopakuj integraci. Prošly všechny regresní testy. Priorita: živý FREE ONLY benchmark Studio Pramen, bezpečné a jednoduché první spuštění, produkční nasazení a ověření na druhém zařízení. Podrobnosti viz [Report 2.3](VIBEDESK_2.3_REPORT.md).
+
 # Navázání na 2.1
 
 # Navázání na 2.2

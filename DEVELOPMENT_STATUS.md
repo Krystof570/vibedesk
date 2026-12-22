@@ -1,3 +1,7 @@
+# VibeDesk 2.3 · integrace AI a webové kvality
+
+Větev `release/v2.3-integration`, merge `0079277` zachovává oba rodiče. Čistá instalace, lint, typecheck a build prošly. Vitest 88/88, Playwright 64/64 (Chromium 158, C.UTF-8), audit produkčních závislostí 0 nálezů. Živé modely, Windows a produkční nasazení neověřeny. [Report 2.3](VIBEDESK_2.3_REPORT.md)
+
 # VibeDesk 2.1 · Real Intelligence
 
 ## Větev release/v2.2-ai-quality (22. 12. 2026)
