@@ -116,7 +116,7 @@ import {
   localChange,
   relevantContext,
 } from "../agent";
-import { subtasks } from "../understanding";
+import { subtasks, topics } from "../understanding";
 import { originalRequest, repairPrompt, verifyChange } from "../verify";
 import { ProposalChecks, type PreviewResult } from "./preview-tests";
 import {
@@ -1254,7 +1254,11 @@ function Desk({
       ...attachments,
       ...(run && !stage ? relevantContext(p.items, text, attachments) : []),
     ];
-    const targetedEdit = !stage && mode === "EDIT" && !!selected.length && (editing || !!visualPatch);
+    const targetedEdit =
+      !stage &&
+      (mode === "EDIT" || (mode === "DEBUG" && editing)) &&
+      !!selected.length &&
+      (editing || !!visualPatch);
     const history = stage ? [] : targetedEdit
       ? chatHistory(c.messages, p.items, Math.min(s.window, 7), Math.min(u.historyBudget, 3500))
       : messages;
@@ -1272,10 +1276,15 @@ function Desk({
       stage === "architecture" || stage === "edit-plan"
         ? (job?.requirements ?? [])
         : requirementsFor(job?.requirements ?? [], scope);
-    const targets = selected.map((entry) => {
-      const { id, rev, path } = JSON.parse(entry);
-      return JSON.stringify({ id, rev, path });
-    });
+    // Several excerpts of one file share a single target.
+    const targets = [
+      ...new Set(
+        selected.map((entry) => {
+          const { id, rev, path } = JSON.parse(entry);
+          return JSON.stringify({ id, rev, path });
+        }),
+      ),
+    ];
     const targetHint =
       targets.length && !["ASK", "PLAN", "REVIEW"].includes(mode)
         ? "\nPři úpravě existujícího obsahu zkopíruj přesně id, rev a případnou path z odpovídajícího cíle. Neměň číslo revize. Povolené cíle (data): " +
@@ -1309,6 +1318,9 @@ function Desk({
           subtasks(text)
             .map((task, index) => index + 1 + ") " + task)
             .join(" ")
+        : "",
+      editing && topics(text).includes("visual")
+        ? "Vzhled musí být po změně vidět: uprav pravidla, která stránka skutečně používá, a každou novou třídu přidej i do HTML."
         : "",
       targetedEdit
         ? "Proveď pouze vyžádanou cílenou změnu. Vrať jednu samostatnou místní operaci jako JSON. Pro náhradu úryvků použij replace nebo replaceBatch. Pokud změnu z podkladů nelze připravit, polož jednu krátkou upřesňující otázku."

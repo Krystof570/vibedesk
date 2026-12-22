@@ -5,6 +5,7 @@ import { ProposalError, parseProposal } from "./generation";
 import { buildIndex, interfaces, scanFile } from "./project-index";
 import { requirementsFor, type Requirement } from "./project-context";
 import { problems } from "./app/diagnostics";
+import { withViewport } from "./site-guidance";
 
 const path = z
   .string()
@@ -342,6 +343,6 @@ export function releaseProposal(plan: ProjectPlan): Op {
     id: "new",
     rev: 0,
     name: plan.name,
-    files: plan.filesReady,
+    files: withViewport(plan.filesReady),
   });
 }

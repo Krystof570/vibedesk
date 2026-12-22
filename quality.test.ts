@@ -3,6 +3,7 @@ import { create } from "./core";
 import { anchorPatch } from "./anchor";
 import { contextualChange, focusedContext } from "./agent";
 import { subtasks } from "./understanding";
+import { withViewport } from "./site-guidance";
 import { repairPrompt, originalRequest, verifyChange } from "./verify";
 import { problems } from "./app/diagnostics";
 import { unzipSync, strFromU8 } from "fflate";
@@ -152,4 +153,15 @@ test("a batched build is not rejected for attributes of pages not written yet", 
       "app.js": 'document.querySelectorAll("[data-i18n]");',
     }),
   ).toEqual([]);
+});
+
+test("released pages always declare a mobile viewport, exactly once", () => {
+  const out = withViewport({
+    "index.html": "<html><head></head><body></body></html>",
+    "a.html": '<head><meta name="viewport" content="width=device-width"></head>',
+    "a.js": "<head>",
+  });
+  expect(out["index.html"]).toContain('name="viewport"');
+  expect(out["a.html"].match(/viewport/g)).toHaveLength(1);
+  expect(out["a.js"]).toBe("<head>");
 });
