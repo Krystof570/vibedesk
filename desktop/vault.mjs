@@ -1,7 +1,7 @@
 import { lstat, open, readFile, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 
-export const providerNames = ["OpenRouter", "Gemini", "Groq"];
+export const providerNames = ["OpenRouter", "Gemini", "Groq", "Anthropic"];
 export function validCredential(value) {
   return !!value && typeof value === "object" &&
     typeof value.key === "string" && /^[A-Za-z0-9._~+\/=-]{12,512}$/.test(value.key) &&

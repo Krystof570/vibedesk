@@ -13,7 +13,7 @@ export type DesktopProject = {
   git?: string[];
 };
 
-export type AgentHandoff = { name: string; detected: boolean; url: string };
+export type AgentHandoff = { name: string; detected?: boolean; url: string };
 
 export type DesktopPlatform = {
   info: () => Promise<{ vaultReady: boolean; vaultError: string; platform: string }>;
@@ -21,6 +21,7 @@ export type DesktopPlatform = {
   connectProvider: (name: string, value: { key: string; resource?: string }) => Promise<DesktopProviderResult>;
   disconnectProvider: (name: string) => Promise<{ ok: true; stored: boolean }>;
   agentStatus: () => Promise<AgentHandoff[]>;
+  copyHandoff: (prompt: string) => Promise<void>;
 };
 
 declare global {

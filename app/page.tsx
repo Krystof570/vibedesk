@@ -2950,7 +2950,7 @@ function Desk({
           Odpojit GitHub
         </button>
       )}
-      {status.auth && (
+      {status.auth && !status.desktop && (
         <button
           onClick={() =>
             attempt(async () => {
@@ -3163,6 +3163,7 @@ function Desk({
         return <ProviderGuide
           providers={status.providers || []} personalKeys={!!status.personalKeys}
           openRouterOAuth={status.openRouterOAuth}
+          platformOptions={status.desktop ? () => show("Správa AI") : undefined}
           refresh={providerChanged} busy={busy}
           finish={(auto) => {
             if (auto) u.route = "Auto";

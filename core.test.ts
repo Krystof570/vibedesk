@@ -796,9 +796,9 @@ test("commercial provider catalogs authenticate on their fixed host without assu
     ["Cerebras", "CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/models"],
     ["NVIDIA", "NVIDIA_API_KEY", "https://integrate.api.nvidia.com/v1/models"],
     ["OpenAI", "OPENAI_API_KEY", "https://api.openai.com/v1/models"],
-    ["Custom", "CUSTOM_API_KEY", "https://models.example.invalid/v1/models"],
+    ["Custom", "CUSTOM_API_KEY", "https://8.8.8.8/v1/models"],
   ];
-  vi.stubEnv("CUSTOM_BASE_URL", "https://models.example.invalid/v1");
+  vi.stubEnv("CUSTOM_BASE_URL", "https://8.8.8.8/v1");
   for (const [service, env, endpoint] of cases) {
     vi.stubEnv(env, "test-only-key");
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {

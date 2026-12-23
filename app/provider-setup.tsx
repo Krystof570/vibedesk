@@ -12,7 +12,7 @@ export type Connection = {
   generationBlocked?: boolean;
 };
 
-export const personalNames = ["OpenRouter", "Gemini", "Groq"];
+export const personalNames = ["OpenRouter", "Gemini", "Groq", "Anthropic"];
 const setup = [
   {
     name: "OpenRouter",
@@ -34,6 +34,13 @@ const setup = [
     limits: "https://console.groq.com/docs/rate-limits",
     about: "Rychlá služba s bezplatnou úrovní. Katalog neprokazuje tarif účtu, proto je k dispozici ověření připojení.",
     steps: "V Groq Console zvol Create API Key, nový klíč zkopíruj a vlož sem.",
+  },
+  {
+    name: "Anthropic",
+    url: "https://platform.claude.com/settings/keys",
+    limits: "https://platform.claude.com/docs/en/api/rate-limits",
+    about: "Claude API má vlastní účtování. VibeDesk v režimu FREE ONLY ověří připojení a katalog.",
+    steps: "V Anthropic Console vytvoř API klíč, zkopíruj ho a vlož sem.",
   },
 ];
 
@@ -222,7 +229,7 @@ export function ProviderConnections({
   );
 }
 
-export function ProviderGuide(props: Connections & { finish: (auto: boolean) => void }) {
+export function ProviderGuide(props: Connections & { finish: (auto: boolean) => void; platformOptions?: () => void }) {
   const [step, setStep] = useState(0);
   const [auto, setAuto] = useState(true);
   const connected = props.providers.filter(({ enabled, name }) => enabled && setup.some((item) => item.name === name));
@@ -234,6 +241,16 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
           <h3>Vítej ve VibeDesku</h3>
           <p>Tvoř weby a aplikace, upravuj existující projekty a pracuj s dokumenty. Zadání stačí napsat vlastními slovy.</p>
           <p>Po připojení AI může VibeDesk sám vybrat dostupný model.</p>
+          <details>
+            <summary>Jak chceš VibeDesk používat?</summary>
+            <div className="row providerActions">
+              <button onClick={() => { setAuto(true); setStep(1); }}>AI zdarma</button>
+              <button onClick={() => setStep(1)}>Připojit existující účet</button>
+              {props.platformOptions
+                ? <button onClick={props.platformOptions}>Lokální AI a programovací agenti</button>
+                : <a href="/desktop">Desktop a místní nástroje</a>}
+            </div>
+          </details>
         </section>
       )}
       {step === 1 && (

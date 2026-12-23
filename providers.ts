@@ -1,10 +1,12 @@
 import { free } from "./core";
 import { readJson, ResponseError, retryDelay } from "./transport";
 import { z } from "zod";
+import { BlockList, isIPv4 } from "node:net";
 import type { PersonalProvider, ProviderCredential } from "./app/api/provider-session";
 import { verifierToken } from "./app/api/google-verification";
 const endpoints = {
   OpenRouter: "https://openrouter.ai/api/v1/",
+  Anthropic: "https://api.anthropic.com/v1/",
   Gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
   Groq: "https://api.groq.com/openai/v1/",
   Cerebras: "https://api.cerebras.ai/v1/",
@@ -19,6 +21,13 @@ export const localProvider = z.enum(["Ollama", "LMStudio", "LlamaCpp"]);
 export type LocalProvider = z.infer<typeof localProvider>;
 export const localModelId = z.string().regex(/^[A-Za-z0-9._:/-]{1,140}$/).refine((id) => !/cloud/i.test(id));
 const usableLocal = (id: string) => localModelId.safeParse(id).success;
+const privateAddresses = new BlockList();
+for (const [network, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+  ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15],
+  ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3],
+] as const) privateAddresses.addSubnet(network, bits, "ipv4");
 export function providers(
   own: Partial<Record<PersonalProvider, ProviderCredential>> = {},
   share = true,
@@ -176,6 +185,8 @@ async function compatibleCatalog(p: Provider, probe = false) {
       url.hash)
   )
     throw Error("Použij HTTPS adresu API bez přihlašovacích údajů.");
+  if (p.name === "Custom" && (!isIPv4(url.hostname) || privateAddresses.check(url.hostname, "ipv4")))
+    throw Error("Vlastní vzdálený katalog vyžaduje veřejnou IPv4 adresu a platný HTTPS certifikát.");
   const r = await fetch(p.base + "models", {
     redirect: "error",
     headers: router ? {} : headers(p),
@@ -251,6 +262,22 @@ const adapters: Record<string, {
       stream_options: { include_usage: true },
     }),
   },
+  Anthropic: {
+    async catalog(p) {
+      const response = await fetch(p.base + "models?limit=100", {
+        redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000),
+        headers: { "x-api-key": p.key ?? "", "anthropic-version": "2023-06-01" },
+      });
+      const { data } = z.object({
+        data: z.array(z.object({ id: z.string().min(1), display_name: z.string().optional() })),
+      }).parse(await readJson(response, "Katalog Anthropic"));
+      return data.map(({ id, display_name }) => ({
+        id, name: display_name || id, provider: p.name, pricing: {}, context_length: 0,
+        max: undefined, params: [], vision: false, free: false,
+      }));
+    },
+    requestOptions: () => ({}),
+  },
   Groq: compatibleAdapter,
   LlamaCpp: {
     ...compatibleAdapter,
@@ -279,6 +306,8 @@ export async function testProvider(provider: Provider) {
     ? "Klíč funguje. Bez ověření vypnuté fakturace a bezplatného modelu nelze generovat."
     : provider.name === "Groq"
       ? "Klíč funguje. API Groq neprokázalo bezplatný tarif tohoto účtu. Generování je blokované."
+      : provider.name === "Anthropic"
+        ? "Klíč funguje. Claude API používá vlastní účtování. V režimu FREE ONLY je dostupný katalog."
       : undefined;
   return { models: models.length, free: count, ...(note ? { note } : {}) };
 }

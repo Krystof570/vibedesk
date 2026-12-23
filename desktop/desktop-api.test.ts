@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { POST } from "../app/api/route";
 import { oauthCallback } from "../app/api/openrouter-oauth";
+import { catalog, providers } from "../providers";
 
 const local = "http://127.0.0.1:32123";
 const hosted = "https://desk.example.invalid";
@@ -100,4 +101,25 @@ test("OpenRouter PKCE binds the callback to state and the original signed web se
   expect(finished.status).toBe(200);
   expect(extract(finished, "desk-ai-openrouter")).not.toContain("mock-provider-key-after-exchange");
   expect(upstream).toHaveBeenCalledOnce();
+});
+
+test("custom catalogs never fetch internal addresses and Anthropic diagnostics never authorize inference", async () => {
+  vi.stubEnv("CUSTOM_API_KEY", "fictional-custom-key-for-test");
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe("https://api.anthropic.com/v1/models?limit=100");
+    const headers = new Headers(init.headers);
+    expect(headers.get("anthropic-version")).toBe("2023-06-01");
+    expect(headers.get("x-api-key")).toBe("anthropic-sdk-test-only-credential");
+    return Response.json({ data: [{ id: "mock-claude", display_name: "Test Claude" }] });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  for (const host of ["127.0.0.1", "0x7f000001", "169.254.169.254", "10.1.2.3", "[::1]", "external.example.invalid"]) {
+    vi.stubEnv("CUSTOM_BASE_URL", "https://" + host + "/v1");
+    await expect(catalog(providers().find(({ name }) => name === "Custom")!)).rejects.toThrow("veřejnou IPv4");
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  const anthropic = providers({ Anthropic: { key: "anthropic-sdk-test-only-credential" } })
+    .find(({ name }) => name === "Anthropic")!;
+  expect(anthropic.generationBlocked).toBe(true);
+  expect(await catalog(anthropic)).toMatchObject([{ id: "mock-claude", free: false }]);
 });

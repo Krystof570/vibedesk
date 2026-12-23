@@ -41,18 +41,27 @@ await pack({
   config: {
     appId: "cz.vibedesk.desktop", productName: "VibeDesk Desktop",
     electronVersion: pkg.devDependencies.electron,
+    ...(!linux && process.platform !== "win32" ? { toolsets: { wine: "1.0.1" } } : {}),
     ...(process.env.VIBEDESK_ELECTRON_DIST ? { electronDist: process.env.VIBEDESK_ELECTRON_DIST } : {}),
     directories: { app: appDir, output: path.join(intermediate, "dist") },
     files: ["main.mjs", "preload.cjs", "package.json"],
     extraResources: [{ from: server, to: "workspace-server", filter: [
       "**/*", "**/.*", "!**/.env*", "!**/.git/**", "!**/.git", "!**/*.pem", "!**/*.key",
     ] }],
-    npmRebuild: false,
+    // The launcher is bundled and the traced Next.js server has its own modules.
+    beforeBuild: async () => false,
+    electronFuses: {
+      runAsNode: false,
+      enableNodeOptionsEnvironmentVariable: false,
+      grantFileProtocolExtraPrivileges: false,
+      onlyLoadAppFromAsar: true,
+    },
     win: { signAndEditExecutable: false },
     nsis: {
       artifactName: "VibeDesk-Desktop-${version}-${arch}-Setup.${ext}",
       oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true,
       deleteAppDataOnUninstall: false,
+      runAfterFinish: false,
     },
     portable: { artifactName: "VibeDesk-Desktop-${version}-${arch}-Portable.${ext}" },
     linux: { category: "Development" },

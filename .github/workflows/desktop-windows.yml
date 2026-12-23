@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/desktop-windows.yml
       - desktop/**
+      - '!desktop/distribution.json'
       - app/**
       - '*.ts'
       - package.json
@@ -36,18 +37,6 @@ jobs:
       - run: npm test
       - run: npm audit
       - run: npm run build:desktop -- --portable
-      - name: Install and verify Desktop
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = Get-ChildItem .desktop-build/dist -Filter '*-Setup.exe' | Select-Object -First 1
-          if (-not $installer -or $installer.Length -lt 10MB) { throw 'Windows installer is incomplete' }
-          $location = Join-Path $env:RUNNER_TEMP 'VibeDeskDesktopInstall'
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$location" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Setup exit code $($process.ExitCode)" }
-          $env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
-          if (-not (Test-Path $env:VIBEDESK_ELECTRON)) { throw 'Desktop executable is missing after setup' }
-          node desktop/smoke.mjs
       - name: Calculate SHA-256
         shell: pwsh
         run: |
@@ -62,3 +51,19 @@ jobs:
             .desktop-build/dist/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
+      - name: Install and verify Desktop
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem .desktop-build/dist -Filter '*-Setup.exe' | Select-Object -First 1
+          if (-not $installer -or $installer.Length -lt 10MB) { throw 'Windows installer is incomplete' }
+          $location = Join-Path $env:RUNNER_TEMP 'VibeDeskDesktopInstall'
+          Write-Host "Starting unattended setup"
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', '/currentuser', "/D=$location" -PassThru
+          if (-not $process.WaitForExit(120000)) { throw 'Unattended setup did not finish in two minutes' }
+          if ($process.ExitCode -ne 0) { throw "Setup exit code $($process.ExitCode)" }
+          $env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
+          if (-not (Test-Path $env:VIBEDESK_ELECTRON)) { throw 'Desktop executable is missing after setup' }
+          Write-Host "Launching the installed Electron application"
+          node desktop/smoke.mjs

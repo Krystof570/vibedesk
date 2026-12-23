@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, utilityProcess } from "electron";
 import { randomBytes, randomInt } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -23,7 +23,7 @@ let picking = false;
 const externalHosts = new Set([
   "github.com", "openrouter.ai", "aistudio.google.com", "console.groq.com",
   "ai.google.dev", "cloud.google.com", "ollama.com", "lmstudio.ai",
-  "code.claude.com", "developers.openai.com", "antigravity.google",
+  "code.claude.com", "platform.claude.com", "developers.openai.com", "antigravity.google",
 ]);
 const allowExternal = (value) => {
   try {
@@ -113,6 +113,11 @@ function register(state) {
   });
   handle("info", () => ({ vaultReady: state.usable() && !vaultError, vaultError, platform: process.platform }));
   handle("agentStatus", () => agentStatus());
+  handle("copyHandoff", (prompt) => {
+    if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 30000)
+      throw Error("Přenos přijímá zadání do 30 000 znaků.");
+    clipboard.writeText(prompt);
+  });
   handle("openProject", async () => {
     if (picking) return null;
     picking = true;

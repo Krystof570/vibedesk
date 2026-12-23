@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { desktopPlatform, type AgentHandoff } from "./desktop-platform";
 import { api, attempt, notify } from "../client";
+import { sensitive } from "../core";
 import { useActionDialog } from "./action-dialog";
 
 export function AIHub({
@@ -42,10 +43,12 @@ export function AIHub({
           })}>{scanning ? "Hledám…" : "Vyhledat nástroje"}</button>
           {agents?.map((agent) => <p key={agent.name}>
             <a href={agent.url} target="_blank" rel="noopener noreferrer">{agent.name}</a>
-            {" · " + (agent.detected ? "nalezen v systémové cestě" : "nenalezen") + " · externí předání"}
+            {agent.detected === undefined ? " · externí předání" :
+              " · " + (agent.detected ? "nalezen v systémové cestě" : "nenalezen") + " · externí předání"}
           </p>)}
           <button disabled={!prompt.trim()} onClick={() => void attempt(async () => {
-            await navigator.clipboard.writeText(prompt);
+            if (sensitive(prompt)) throw Error("Zadání může obsahovat citlivý údaj.");
+            await desktopPlatform()?.copyHandoff(prompt);
             notify("Zadání bylo zkopírováno pro ruční předání.");
           })}>Zkopírovat rozepsané zadání</button>
         </> : <p>Detekce systémových nástrojů a otevření místní složky jsou dostupné v desktopové aplikaci. <a href="/desktop">Stáhnout VibeDesk Desktop</a></p>}

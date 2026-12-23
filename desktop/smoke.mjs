@@ -23,6 +23,7 @@ const launch = () => electron.launch({
 });
 
 let native;
+let sealed;
 try {
   native = await launch();
   const window = await native.firstWindow({ timeout: 45000 });
@@ -39,6 +40,10 @@ try {
   expect(status.auth).toBe(true);
   expect(status.ai).toBe(false);
   expect(await window.evaluate(() => typeof window.require)).toBe("undefined");
+  if (process.platform === "win32") sealed = await native.evaluate(({ safeStorage }) => {
+    if (!safeStorage.isEncryptionAvailable()) throw Error("Windows secure storage is unavailable.");
+    return safeStorage.encryptString("desktop-smoke-fixture").toString("base64");
+  });
   await native.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, project);
@@ -55,6 +60,8 @@ try {
   const restored = await native.firstWindow({ timeout: 45000 });
   await expect(restored.locator("footer")).toContainText("Uloženo lokálně");
   await expect(restored.getByText("project", { exact: true }).first()).toBeVisible();
+  if (sealed) expect(await native.evaluate(({ safeStorage }, value) =>
+    safeStorage.decryptString(Buffer.from(value, "base64")), sealed)).toBe("desktop-smoke-fixture");
   console.log("Desktop window, restricted API, native project import, interactive preview and restart verified.");
 } finally {
   await native?.close().catch(() => {});

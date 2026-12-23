@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-export const personalProviders = ["OpenRouter", "Groq", "Gemini"] as const;
+export const personalProviders = ["OpenRouter", "Groq", "Gemini", "Anthropic"] as const;
 export type PersonalProvider = (typeof personalProviders)[number];
 export const personalProvider = z.enum(personalProviders);
 export const providerCredential = z.object({
