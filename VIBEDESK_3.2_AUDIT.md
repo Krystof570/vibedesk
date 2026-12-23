@@ -38,6 +38,12 @@ Místní produkční sestavení, Chromium 156, nový profil pro každý průchod
 
 Editory a formátový import se načítají podle použití. Při hledání se netvoří JSON celé konverzace nebo historie verzí položky. Přehled souborových bloků v chatu se přepočítá jen při změně svého obsahu. Pro tyto dvě změny nejsou uváděna samostatná časová měření. Reprodukce je v [TESTING.md](TESTING.md).
 
+## Výsledky testů
+
+- Node 24, čistá instalace přes `npm ci`, lint, typecheck a produkční build prošly. Prošla i kontrola nepoužitých lokálních deklarací.
+- Vitest 94/94. Playwright 81/81 v Chromium, z toho 13 nových scénářů pro 3.2. Po aktualizaci testů pro nové umístění tlačítek a text katalogu proběhla celá sada znovu. Scénáře pokrývají také starší uložené projekty, dvě karty současně, přerušení streamu, vyčerpání kvóty, dlouhý chat, projekt s 53 soubory a dokument s 6 004 slovy.
+- Místní HTTPS smoke test prošel. `npm audit` i `npm audit --omit=dev` uvedly 0 známých zranitelností.
+
 ## Bezpečnost a připravenost
 
 - **FREE ONLY.** Server dál porovnává výběr s ověřeným katalogem a odmítá placené či cenově neověřené volby. Testy zahrnují i staré povolení placených modelů. Místní HTTPS smoke test používá přihlašovací cookie s atributy HttpOnly, SameSite a Secure a ověřuje blokování API bez relace a s cizím původem.

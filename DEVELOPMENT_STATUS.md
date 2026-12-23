@@ -1,3 +1,9 @@
+# VibeDesk 3.2 · vánoční kandidát `3.2.0-rc.1`
+
+Větev `release/v3.2-final-polish` vychází z `4e4eed6`. Opravy obnovy záloh, místního režimu, katalogu, přenosu AI a formátů i změny ovládání popisuje [audit 3.2](VIBEDESK_3.2_AUDIT.md). Přenesený JavaScript při otevření klesl z 618 003 na 516 291 bajtů v místním měření.
+
+Čistá instalace, lint, typecheck, produkční build a místní HTTPS kontrola prošly. Vitest 94/94 a Playwright 81/81. Audit produkčních i vývojových závislostí hlásí 0 známých zranitelností. Živé AI volání a ostré nasazení zůstávají blokované přístupem k OpenRouteru a Vercelu. Další průchod popisuje [předání](NEXT_SESSION.md).
+
 # VibeDesk 3.1 · vánoční kandidát `3.1.0-rc.1`
 
 Integrační větev `release/v3.1-advanced-intelligence` začíná v revizi `167a592`. Kód agenta je v revizi `09adc69` a kandidát s dokumentací nasazení v `d7436c9`.
