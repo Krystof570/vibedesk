@@ -24,15 +24,31 @@ const launch = () => electron.launch({
 
 let native;
 let sealed;
+async function closeElectron() {
+  const instance = native;
+  native = undefined;
+  if (!instance) return;
+  let deadline;
+  try {
+    await Promise.race([
+      instance.close(),
+      new Promise((resolve) => {
+        deadline = setTimeout(() => { instance.process().kill(); resolve(); }, 6000);
+      }),
+    ]);
+  } finally { clearTimeout(deadline); }
+}
 try {
   native = await launch();
   const window = await native.firstWindow({ timeout: 45000 });
+  window.setDefaultTimeout(12000);
   await expect(window.getByRole("dialog", { name: "Průvodce AI" })).toBeVisible({ timeout: 25000 });
   await window.getByRole("button", { name: "Začít bez připojení" }).click();
   const status = await window.evaluate(async () => {
     const response = await fetch("/api", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "status" }),
+      signal: AbortSignal.timeout(8000),
     });
     return response.json();
   });
@@ -55,15 +71,20 @@ try {
   await frame.getByRole("button", { name: "Vyzkoušet náhled" }).click();
   await expect(frame.getByRole("button", { name: "Funguje" })).toBeVisible();
   await expect(window.locator("footer")).toContainText("Uloženo lokálně");
-  await native.close();
+  await closeElectron();
   native = await launch();
   const restored = await native.firstWindow({ timeout: 45000 });
+  restored.setDefaultTimeout(12000);
   await expect(restored.locator("footer")).toContainText("Uloženo lokálně");
   await expect(restored.getByText("project", { exact: true }).first()).toBeVisible();
   if (sealed) expect(await native.evaluate(({ safeStorage }, value) =>
     safeStorage.decryptString(Buffer.from(value, "base64")), sealed)).toBe("desktop-smoke-fixture");
   console.log("Desktop window, restricted API, native project import, interactive preview and restart verified.");
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === "true")
+    console.log("::error title=Desktop smoke::" + String(error.message).split("\n")[0]);
+  throw error;
 } finally {
-  await native?.close().catch(() => {});
+  await closeElectron().catch(() => {});
   await rm(root, { recursive: true, force: true }).catch(() => {});
 }

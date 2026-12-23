@@ -219,8 +219,6 @@ type DraftRepair = {
   source: string;
   automatic?: AgentRun;
 };
-const db = new Dexie("VibeDesk");
-db.version(1).stores({ desk: "id" });
 const icons = [FileText, Table2, ChartColumn, CodeXml],
   names = ["Dokument", "Tabulka", "Graf", "Aplikace"];
 const modeLabels: Record<(typeof modes)[number], string> = {
@@ -244,6 +242,9 @@ type Status = {
   personalKeys?: boolean;
   desktop?: boolean;
   openRouterOAuth?: boolean;
+  googleLogin?: boolean;
+  passwordLogin?: boolean;
+  account?: string;
   temporary?: boolean;
   ai: boolean;
   git: boolean;
@@ -322,29 +323,14 @@ function initial(): State {
   };
 }
 export default function Page() {
-  const [s, set] = useState<State>(),
-    [startupError, setStartupError] = useState(""),
-    [connectionError, setConnectionError] = useState(""),
-    [saveError, setSaveError] = useState(""),
+  const [connectionError, setConnectionError] = useState(""),
     [notice, setNotice] = useState(""),
     [status, statusSet] = useState<Status>(),
-    [password, P] = useState(""),
-    [signingIn, setSigningIn] = useState(false),
-    [saving, setSaving] = useState(false),
-    [workspaceEpoch, setWorkspaceEpoch] = useState(0);
-  const revision = useRef(0);
-  const queued = useRef<State | undefined>(undefined);
-  const writing = useRef(false);
+    [password, setPassword] = useState(""),
+    [signingIn, setSigningIn] = useState(false);
   const checking = useRef<Promise<void> | undefined>(undefined);
   const loginPending = useRef(false);
   useEffect(() => listenForNotice(setNotice), []);
-  useEffect(() => {
-    const guard = (e: BeforeUnloadEvent) => {
-      if (writing.current) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, []);
   const check = useCallback(() => {
     if (checking.current) return checking.current;
     checking.current = api("status")
@@ -379,27 +365,123 @@ export default function Page() {
       notify("Účet OpenRouter byl připojen.");
     });
   }, [status?.auth, check]);
+  useEffect(() => { void check(); }, [check]);
   useEffect(() => {
-    void check();
-    db.table("desk")
-      .get(1)
-      .then((v) => {
-        revision.current = v?.revision || 0;
-        const state = v ? backup.parse(v.data) : initial();
-        for (const proj of state.projects) proj.studio.model ??= state.model;
-        state.model = state.projects.find(
-          (x) => x.id === state.current,
-        )!.studio.model!;
-        for (const proj of state.projects)
-          for (const job of proj.studio.tasks)
-            if (["Probíhá", "Plánování"].includes(job.status))
-              record(job, "Pozastaveno", "Stránka byla obnovena");
-        set(state);
-      })
-      .catch(() =>
-        setStartupError("Nelze načíst úložiště. Data nebyla přepsána."),
-      );
-  }, [check]);
+    const url = new URL(location.href);
+    const error = url.searchParams.get("google");
+    if (error !== "ucet" && error !== "nedokonceno") return;
+    url.searchParams.delete("google");
+    history.replaceState(null, "", url);
+    notify(error === "ucet" ? "Tento účet Google nemá přístup do VibeDesku." : "Přihlášení Google se nepodařilo dokončit. Zkus to znovu nebo použij heslo.");
+  }, []);
+  function login(google: boolean) {
+    if (loginPending.current) return;
+    loginPending.current = true;
+    setSigningIn(true);
+    setNotice("");
+    void attempt(async () => {
+      try {
+        if (google) {
+          const { url } = await api("googleLoginStart");
+          const target = new URL(url);
+          if (target.origin !== "https://accounts.google.com" || target.pathname !== "/o/oauth2/v2/auth")
+            throw Error("Neplatná přihlašovací adresa Google.");
+          location.assign(target.href);
+        } else {
+          await api("login", { password });
+          setPassword("");
+          await check();
+        }
+      } finally {
+        loginPending.current = false;
+        setSigningIn(false);
+      }
+    });
+  }
+  const offlineLocal = !status && !!connectionError &&
+    typeof location !== "undefined" && ["127.0.0.1", "localhost"].includes(location.hostname);
+  const activeStatus = status ?? (offlineLocal ? localOnly : undefined);
+  const connection = connectionError && (
+    <div className="deskNotice" role="status">
+      {connectionError} {offlineLocal && "Místní projekty můžeš používat dál."}{" "}
+      <button onClick={check}>Obnovit připojení</button>
+    </div>
+  );
+  if (!activeStatus) return <center>{connection || "VibeDesk…"}</center>;
+  if (activeStatus.enabled && !activeStatus.auth)
+    return (
+      <form className="login" onSubmit={(event) => {
+        event.preventDefault();
+        if (activeStatus.passwordLogin !== false) login(false);
+      }}>
+        <Logo />
+        <h2>VibeDesk</h2>
+        {activeStatus.googleLogin && <button className="primary" type="button" disabled={signingIn}
+          onClick={() => login(true)}>Přihlásit přes Google</button>}
+        {activeStatus.passwordLogin !== false && <>
+          <input placeholder="Heslo" type="password" value={password}
+            autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} />
+          <button className={activeStatus.googleLogin ? undefined : "primary"} disabled={signingIn}>
+            {signingIn ? "Přihlašuji…" : activeStatus.googleLogin ? "Přihlásit heslem" : "Přihlásit se"}
+          </button>
+        </>}
+        {notice && <p role="alert">{notice}</p>}
+        {connection}
+      </form>
+    );
+  const realm = activeStatus.auth && /^[a-f0-9]{64}$/.test(activeStatus.account ?? "") ? activeStatus.account! : "";
+  return <Workspace key={realm} realm={realm} status={activeStatus} refresh={check}
+    connection={connection} notice={notice} clearNotice={() => setNotice("")} />;
+}
+
+function Workspace({ realm, status, refresh, connection, notice, clearNotice }: {
+  realm: string;
+  status: Status;
+  refresh: () => void;
+  connection: ReactNode;
+  notice: string;
+  clearNotice: () => void;
+}) {
+  const [s, set] = useState<State>(),
+    [startupError, setStartupError] = useState(""),
+    [saveError, setSaveError] = useState(""),
+    [saving, setSaving] = useState(false),
+    [workspaceEpoch, setWorkspaceEpoch] = useState(0);
+  const [db] = useState(() => {
+    const database = new Dexie(realm ? "VibeDesk:google:" + realm : "VibeDesk");
+    database.version(1).stores({ desk: "id" });
+    return database;
+  });
+  const revision = useRef(0);
+  const queued = useRef<State | undefined>(undefined);
+  const writing = useRef(false);
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (writing.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", guard);
+    let active = true;
+    db.open().then(() => db.table("desk").get(1)).then((stored) => {
+      if (!active) return;
+      revision.current = stored?.revision || 0;
+      const state = stored ? backup.parse(stored.data) : initial();
+      for (const project of state.projects) {
+        project.studio.model ??= state.model;
+        for (const job of project.studio.tasks)
+          if (["Probíhá", "Plánování"].includes(job.status))
+            record(job, "Pozastaveno", "Stránka byla obnovena");
+      }
+      state.model = state.projects.find((project) => project.id === state.current)!.studio.model!;
+      set(state);
+    }).catch(() => {
+      if (active) setStartupError("Nelze načíst úložiště. Data nebyla přepsána.");
+    });
+    return () => {
+      active = false;
+      window.removeEventListener("beforeunload", guard);
+      db.close();
+    };
+  }, [db]);
   async function saveQueued() {
     if (writing.current || !queued.current) return;
     writing.current = true;
@@ -437,55 +519,7 @@ export default function Page() {
     queued.current = next;
     void saveQueued();
   }
-  const offlineLocal = !status && !!connectionError &&
-    typeof location !== "undefined" && ["127.0.0.1", "localhost"].includes(location.hostname);
-  const activeStatus = status ?? (offlineLocal ? localOnly : undefined);
-  const connection = connectionError && (
-    <div className="deskNotice" role="status">
-      {connectionError} {offlineLocal && "Místní projekty můžeš používat dál."}{" "}
-      <button onClick={check}>Obnovit připojení</button>
-    </div>
-  );
-  if (!s || !activeStatus)
-    return <center>{startupError || connection || "VibeDesk…"}</center>;
-  if (activeStatus.enabled && !activeStatus.auth)
-    return (
-      <form
-        className="login"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (loginPending.current) return;
-          loginPending.current = true;
-          setSigningIn(true);
-          setNotice("");
-          void attempt(async () => {
-            try {
-              await api("login", { password });
-              P("");
-              await check();
-            } finally {
-              loginPending.current = false;
-              setSigningIn(false);
-            }
-          });
-        }}
-      >
-        <Logo />
-        <h2>VibeDesk</h2>
-        <input
-          placeholder="Heslo"
-          type="password"
-          value={password}
-          autoComplete="current-password"
-          onChange={(e) => P(e.target.value)}
-        />
-        <button className="primary" disabled={signingIn}>
-          {signingIn ? "Přihlašuji…" : "Přihlásit se"}
-        </button>
-        {notice && <p role="alert">{notice}</p>}
-        {connection}
-      </form>
-    );
+  if (!s) return <center>{startupError || connection || "VibeDesk…"}</center>;
   return (
     <>
       {saveError && (
@@ -507,12 +541,12 @@ export default function Page() {
       {notice && (
         <div className="deskNotice" role="status">
           <span>{notice}</span>
-          <button onClick={() => setNotice("")}>Zavřít oznámení</button>
+          <button onClick={clearNotice}>Zavřít oznámení</button>
         </div>
       )}
       <ActionDialogs key={workspaceEpoch}>
         <Desk
-          refresh={check}
+          refresh={refresh}
           saved={
             saveError ? "Neuloženo" : saving ? "Ukládám…" : "Uloženo lokálně"
           }
@@ -523,7 +557,7 @@ export default function Page() {
             setWorkspaceEpoch((epoch) => epoch + 1);
             update(next);
           }}
-          status={activeStatus}
+          status={status}
         />
       </ActionDialogs>
     </>

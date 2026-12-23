@@ -1,9 +1,9 @@
 {
   "name": "vibedesk",
-  "version": "4.0.0-rc.1",
+  "version": "4.0.0-rc.2",
   "description": "Osobní pracovní prostředí VibeDesk",
   "scripts": {
-    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts multi-provider.test.ts desktop/desktop.test.mjs desktop/desktop-api.test.ts",
+    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts multi-provider.test.ts desktop/desktop.test.mjs desktop/desktop-api.test.ts google-auth.test.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
@@ -31,6 +31,7 @@
     "docx": "^9.18.0",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
+    "jose": "6.3.1",
     "lucide-react": "^1.94.0",
     "mammoth": "^1.13.1",
     "marked": "^18.4.2",

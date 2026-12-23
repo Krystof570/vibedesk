@@ -5,10 +5,12 @@ import path from "node:path";
 const [resources, extracted] = process.argv.slice(2);
 if (!resources || !extracted) throw Error("Set the packaged resources and extracted launcher directories.");
 const asar = path.join(resources, "app.asar");
-const launcher = listPackage(asar).sort();
+const launcher = listPackage(asar).map((entry) => entry.replaceAll("\\", "/")).sort();
 const expected = ["/main.mjs", "/package.json", "/preload.cjs"];
 if (JSON.stringify(launcher) !== JSON.stringify(expected)) throw Error("The launcher archive contains unexpected files.");
 const server = path.join(resources, "workspace-server");
+const next = JSON.parse(await readFile(path.join(server, "node_modules", "next", "package.json"), "utf8"));
+if (next.name !== "next") throw Error("The standalone Next.js runtime is missing.");
 const manifests = [
   ["prerender-manifest.json", (value) => Object.values(value.preview)],
   ["server/preview-props.json", (value) => Object.values(value)],

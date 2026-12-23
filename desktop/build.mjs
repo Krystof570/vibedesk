@@ -58,9 +58,16 @@ await pack({
     ...(process.env.VIBEDESK_ELECTRON_DIST ? { electronDist: process.env.VIBEDESK_ELECTRON_DIST } : {}),
     directories: { app: appDir, output: path.join(intermediate, "dist") },
     files: ["main.mjs", "preload.cjs", "package.json"],
-    extraResources: [{ from: server, to: "workspace-server", filter: [
-      "**/*", "**/.*", "!**/.env*", "!**/.git/**", "!**/.git", "!**/*.pem", "!**/*.key",
-    ] }],
+    afterPack: async ({ appOutDir }) => {
+      // The Next.js traced server is a separate runtime. electron-builder's
+      // normal resource filters omit node_modules from that standalone output.
+      const workspace = path.join(appOutDir, "resources", "workspace-server");
+      await cp(server, workspace, {
+        recursive: true,
+        filter: (entry) => !/^(?:\.env(?:$|\.)|\.git$|provider-vault\.bin$)|\.(?:pem|pfx|key)$/i.test(path.basename(entry)),
+      });
+      await readFile(path.join(workspace, "node_modules", "next", "package.json"));
+    },
     // The launcher is bundled and the traced Next.js server has its own modules.
     beforeBuild: async () => false,
     electronFuses: {

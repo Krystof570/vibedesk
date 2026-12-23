@@ -11,24 +11,25 @@ import { readJson, media, ResponseError } from "../../transport";
 import { relay } from "./relay";
 export const maxDuration = 300;
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { adapter, providers, catalog, headers, testProvider, localProvider, localModelId, discoverLocal, type LocalProvider } from "../../providers";
 import {
-  credentials, personalKeysAvailable, personalProvider, personalProviders,
+  credentials, personalKeysAvailable, personalProvider,
   providerCredential, setCredential,
   type PersonalProvider, type ProviderCredential,
 } from "./provider-session";
 import { checkCircuit, recordCircuit } from "./provider-circuit";
 import { finishOAuth, oauthOrigin, startOAuth } from "./openrouter-oauth";
+import { authenticatedSession, googleConfig, matchesPassword, setLogin } from "./auth-session";
+import { startGoogle } from "./google-auth";
 import { sensitive, safePath } from "../../core";
-// Single-user Node deployment. The short-lived credential never enters the workspace DB.
-let connection:
-  | { session: string; token: string; timer: ReturnType<typeof setTimeout> }
-  | undefined;
-function disconnect() {
-  clearTimeout(connection?.timer);
-  connection = undefined;
+// Temporary tokens stay in the current instance and belong to one auth session.
+const connections = new Map<string, { token: string; timer: ReturnType<typeof setTimeout> }>();
+function disconnect(session?: string) {
+  if (!session) return;
+  clearTimeout(connections.get(session)?.timer);
+  connections.delete(session);
 }
 const json = NextResponse.json;
 const fail = (error: string, status = 400) => json({ error }, { status });
@@ -81,25 +82,19 @@ export async function POST(req: NextRequest) {
   const desktop = isDesktop && desktopToken(req, "x-vibedesk-desktop", process.env.DESK_DESKTOP_ACCESS);
   if (isDesktop && !desktop) return fail("Tato relace je určená pro VibeDesk Desktop.", 403);
   const control = desktop && desktopToken(req, "x-vibedesk-control", process.env.DESK_DESKTOP_CONTROL);
-  const pw = process.env.DESK_PASSWORD || "",
-    configuredToken = process.env.GITHUB_DESK_TOKEN;
-  const sign = (s: string) => createHmac("sha256", pw).update(s).digest("hex");
-  const [exp, mac, nonce] = req.cookies.get("desk")?.value.split(".") || [];
-  const enabled = desktop || pw.length >= 16,
-    auth =
-      desktop || (enabled &&
-      +exp > Date.now() &&
-      /^[a-f0-9]{64}$/.test(mac ?? "") &&
-      timingSafeEqual(
-        Buffer.from(mac, "hex"),
-        Buffer.from(sign(nonce ? exp + "." + nonce : exp), "hex"),
-      ));
-  const session = desktop ? "desktop" : req.cookies.get("desk")?.value;
+  const pw = process.env.DESK_PASSWORD || "";
+  const google = desktop ? undefined : googleConfig();
+  const passwordLogin = pw.length >= 16;
+  const loginSession = authenticatedSession(req, pw, google);
+  const auth = desktop || !!loginSession;
+  const enabled = desktop || passwordLogin || !!google;
+  const session = desktop ? "desktop" : loginSession?.cookie;
+  const account = loginSession?.account;
+  const configuredToken = account ? undefined : process.env.GITHUB_DESK_TOKEN;
   const own = desktop ? desktopKeys : auth && session ? credentials(req, session) : {};
-  const share = (!configured && !process.env.VERCEL) || process.env.DESK_SHARE_SERVER_AI === "1";
+  const share = !account && ((!configured && !process.env.VERCEL) || process.env.DESK_SHARE_SERVER_AI === "1");
   const services = providers(own, share, desktop ? desktopModels : {});
-  const temporary =
-    auth && connection?.session === session ? connection?.token : undefined;
+  const temporary = session ? connections.get(session)?.token : undefined;
   let token = configuredToken || temporary;
   if (Date.now() > minute) {
     minute = Date.now() + 60000;
@@ -107,7 +102,7 @@ export async function POST(req: NextRequest) {
     quotas.clear();
   }
   function localLimit(kind: string, limit: number) {
-    const key = kind + ":" + (desktop ? "desktop" : auth ? nonce || mac : "public");
+    const key = kind + ":" + (desktop ? "desktop" : loginSession?.nonce || "public");
     const count = (quotas.get(key) ?? 0) + 1;
     quotas.set(key, count);
     if (count <= limit) return;
@@ -134,6 +129,8 @@ export async function POST(req: NextRequest) {
           process.env.DESK_SESSION_SECRET,
           process.env.DESK_DESKTOP_ACCESS,
           process.env.DESK_DESKTOP_CONTROL,
+          process.env.DESK_GOOGLE_CLIENT_SECRET,
+          process.env.GITHUB_DESK_TOKEN,
           ...providers().map((provider) => provider.key),
           ...Object.values(own).map((credential) => credential.key),
         ].some((value) => value && value.length >= 12 && text.includes(value))
@@ -147,6 +144,8 @@ export async function POST(req: NextRequest) {
           : undefined,
         enabled,
         auth,
+        ...(google ? { googleLogin: true, passwordLogin } : {}),
+        ...(account ? { account } : {}),
         ...(desktop ? { desktop: true } : {}),
         paidEnabled: false,
         ai: auth && services.some((p) => p.enabled && !p.generationBlocked),
@@ -169,32 +168,16 @@ export async function POST(req: NextRequest) {
       const login = b.action === "login";
       if (
         login &&
-        (!enabled ||
-          ++attempts > 8 ||
-          typeof b.password !== "string" ||
-          !timingSafeEqual(
-            Buffer.from(sign(b.password)),
-            Buffer.from(sign(pw)),
-          ))
+        (!passwordLogin || ++attempts > 8 || !matchesPassword(pw, b.password))
       )
         return fail("Zkontroluj heslo nebo zkus za minutu.", 401);
-      if (temporary) disconnect();
-      const r = json({ ok: true }),
-        t = String(Date.now() + 28800000),
-        salt = crypto.randomUUID();
-      r.cookies.set(
-        "desk",
-        login ? t + "." + sign(t + "." + salt) + "." + salt : "",
-        {
-          sameSite: "strict",
-          httpOnly: true,
-          secure: !!configured,
-          path: "/",
-          maxAge: login ? 28800 : 0,
-        },
-      );
-      for (const name of personalProviders) setCredential(r, session ?? "", name);
-      return r;
+      if (temporary) disconnect(session);
+      return setLogin(json({ ok: true }), req, login ? { key: pw } : undefined);
+    }
+    if (b.action === "googleLoginStart") {
+      if (!google) return fail("Přihlášení Google není nastavené.", 403);
+      const limited = localLimit("google-login", 20);
+      return limited || startGoogle(google);
     }
     if (b.action === "desktopRestore") {
       if (!control) return fail("Oprávnění desktopové aplikace chybí.", 403);
@@ -514,10 +497,12 @@ export async function POST(req: NextRequest) {
       if (limited) return limited;
       return json(await testProvider(service));
     }
-    if (b.action === "research") return json(await research(b));
-    if (b.action === "deploy") return json(await deployment(b));
+    if (b.action === "research" || b.action === "deploy") {
+      if (account) return fail("Serverové integrace spravuje přihlášení heslem.", 403);
+      return json(b.action === "research" ? await research(b) : await deployment(b));
+    }
     if (b.action === "disconnectGithub") {
-      if (temporary) disconnect();
+      if (temporary) disconnect(session);
       return json({ ok: true });
     }
     if (b.action === "connectGithub") {
@@ -548,10 +533,9 @@ export async function POST(req: NextRequest) {
         if (
           r.status === 401 &&
           !configuredToken &&
-          connection?.session === session &&
-          connection?.token === token
+          session && connections.get(session)?.token === token
         )
-          disconnect();
+          disconnect(session);
         throw new ResponseError(
           "GitHub " +
             r.status +
@@ -570,13 +554,15 @@ export async function POST(req: NextRequest) {
     if (b.action === "connectGithub") {
       const user = await git("user");
       if (!user?.login) return fail("Nelze ověřit účet.");
-      disconnect();
-      const timer = setTimeout(
-        disconnect,
-        Math.min(+exp - Date.now(), 28800000),
-      );
+      if (!session) return fail("Přihlas se do VibeDesku.", 401);
+      if (connections.size >= 64 && !connections.has(session))
+        return fail("VibeDesk už ověřuje mnoho relací. Zkus to později.", 429);
+      const duration = loginSession ? loginSession.expires - Date.now() : 28800000;
+      if (duration <= 0) return fail("Přihlas se do VibeDesku.", 401);
+      disconnect(session);
+      const timer = setTimeout(() => disconnect(session), Math.min(duration, 28800000));
       timer.unref();
-      connection = { session: session!, token, timer };
+      connections.set(session, { token, timer });
       return json({ ok: true });
     }
     if (b.action === "repos")
