@@ -1,3 +1,11 @@
+# Navázání na VibeDesk 4.0
+
+Kód Webu a Desktopu je na `release/v4.0-universal-workspace`. Distribuční kandidát Windows používá tag `v4.0.0-rc.3`. [Instalátor a přenosná verze](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.3) [Report 4.0](VIBEDESK_4.0_REPORT.md)
+
+1. Pro web vytvoř oddělené Vercel Preview. Nastav přesný HTTPS origin, heslo a šifrovací tajemství. Pokud chceš přihlášení Google, zaregistruj callback a schválené účty podle [návodu](GOOGLE_LOGIN_GUIDE.md).
+2. V reálném Preview ověř schválený a neschválený Google účet, přihlášení heslem a krátkou bezplatnou odpověď přes OpenRouter. Klíče příjemce zadávej v průvodci VibeDesku.
+3. Na počítači příjemce ověř SHA-256 Windows instalátoru, otevři aplikaci a přenes stávající zálohu. Při prvním spuštění lze začít místně a AI vybrat později. [Návod pro Desktop](DESKTOP_BUILD_GUIDE.md)
+
 # Navázání na VibeDesk 3.3
 
 Větev `release/v3.3-multi-provider` vychází z `a961d7b`. Kód průvodce, automatického směrování a regresí je v `e0022a3`. Závěry jsou v [reportu 3.3](VIBEDESK_3.3_REPORT.md).

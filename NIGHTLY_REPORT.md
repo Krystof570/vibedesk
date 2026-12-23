@@ -1,3 +1,7 @@
+# VibeDesk 4.0 · kontrola kandidáta
+
+Na Node 24 prošly Vitest 109/109, Chromium 87/87, lint, typecheck, build, audity závislostí i místní HTTPS kontrola. Chromium ověřilo izolaci projektů dvou Google účtů a testovaný přihlašovací tok používá mockovanou autorizaci. Nativní Linux prošel otevřením složky, interaktivním náhledem a obnovou po restartu mimo repozitář. Windows runner ověřil instalátor a nativní restart a artefakty prošly bezpečnostním auditem i kontrolou SHA-256. [Report 4.0](VIBEDESK_4.0_REPORT.md)
+
 # VibeDesk 3.3 · kontrola kandidáta
 
 Na produkčním buildu prošly všechny prohlížečové scénáře včetně automatického přepnutí v chatu a Agent Deep Work, zachování kontextu, schválení návrhu, mobilní navigace a práce s klíči. První regresní běh odhalil příliš široké pozastavení po 429 bez `Retry-After`. Oprava zachovává volbu alternativního modelu téhož poskytovatele. Integrační a prohlížečové testy používají simulované odpovědi. [Report 3.3](VIBEDESK_3.3_REPORT.md)

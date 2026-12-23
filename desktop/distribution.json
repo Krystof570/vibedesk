@@ -1,4 +1,13 @@
 {
-  "release": "",
-  "windows": null
+  "release": "v4.0.0-rc.3",
+  "windows": {
+    "name": "VibeDesk-Desktop-4.0.0-rc.3-x64-Setup.exe",
+    "bytes": 139099038,
+    "sha256": "29c9263a2ed17706578f361c46da6c1a3ea3196431e993e3c00ba7edc9fee570"
+  },
+  "portable": {
+    "name": "VibeDesk-Desktop-4.0.0-rc.3-x64-Portable.exe",
+    "bytes": 124927386,
+    "sha256": "ceab37cce21664c69fe1b7598f31c90186201734fb0be29f7743faa2043aeed6"
+  }
 }

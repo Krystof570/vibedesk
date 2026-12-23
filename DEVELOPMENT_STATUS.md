@@ -1,3 +1,9 @@
+# VibeDesk 4.0 · kandidát `4.0.0-rc.3`
+
+Větev `release/v4.0-universal-workspace` vychází z `e929f1c`. Web a Electron Desktop sdílejí pracovní prostor. Web může používat schválené Google účty a záložní heslo. Oddělené relace mají vlastní API klíče a místní projektová data.
+
+Prošly čistá instalace, lint, typecheck a produkční build. Vitest 109/109, Playwright Chromium 87/87 a místní HTTPS kontrola. V obou auditech závislostí bylo 0 známých zranitelností. Linuxový nativní smoke test ověřil zabalenou aplikaci spuštěnou mimo repozitář. Instalace, nativní spuštění, kontrola projektu a DPAPI prošly na Windows runneru. [Instalátor a přenosná verze](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.3) Živé AI, přihlášení Google s reálným OAuth klientem a Vercel Preview zbývá ověřit. [Report 4.0](VIBEDESK_4.0_REPORT.md) · [Přihlášení Google](GOOGLE_LOGIN_GUIDE.md)
+
 # VibeDesk 3.3 · kandidát `3.3.0-rc.1`
 
 Větev `release/v3.3-multi-provider` navazuje na `a961d7b`. Kód průvodce, session klíčů a automatického směrování je v `e0022a3`. Server vynucuje FREE ONLY. Groq je dostupný pro ověření klíče a katalogu, protože katalog nepotvrzuje bezplatný tarif.

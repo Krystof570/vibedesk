@@ -16,6 +16,21 @@ Větev `release/v4.0-universal-workspace` vychází z `e929f1c`. Web a Desktop p
 - Nejsou ověřené instalátory pro macOS, Linux a ARM64. Jádro bylo spuštěno i v zabaleném Electronu na Linuxu. Podpora Windows je prioritní. Instalátor nepoužívá podpis vydavatele a aktualizace jsou ruční.
 - Stávající produkční nasazení zůstalo v původním stavu. Izolované Vercel Preview není dostupné bez přístupu k projektu a hostovaným tajemstvím. Pro ověření lze použít místní produkční HTTPS průchod. [Nasazení](DEPLOYMENT_GUIDE.md)
 
+## Vydané soubory a testy
+
+Desktop `v4.0.0-rc.3` pro Windows x64 je veřejně dostupný. Artefakt byl sestaven z `ccb7ac4`. [GitHub Release](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.3) · [Windows workflow](https://github.com/Krystof570/vibedesk/actions/runs/51386116313)
+
+| Soubor | Velikost v bajtech | SHA-256 |
+| --- | ---: | --- |
+| [Instalátor](https://github.com/Krystof570/vibedesk/releases/download/v4.0.0-rc.3/VibeDesk-Desktop-4.0.0-rc.3-x64-Setup.exe) | 139 099 038 | `29c9263a2ed17706578f361c46da6c1a3ea3196431e993e3c00ba7edc9fee570` |
+| [Přenosná verze](https://github.com/Krystof570/vibedesk/releases/download/v4.0.0-rc.3/VibeDesk-Desktop-4.0.0-rc.3-x64-Portable.exe) | 124 927 386 | `ceab37cce21664c69fe1b7598f31c90186201734fb0be29f7743faa2043aeed6` |
+
+Windows runner provedl tichou instalaci a spustil nainstalovaný Electron se zabaleným serverem. Ověřil místní práci, projektovou složku, kliknutí v náhledu, zachování projektu po restartu a použití systémového šifrování pro testovací hodnotu. Oba soubory byly po zveřejnění staženy bez přihlášení a jejich SHA-256 byl nezávisle znovu vypočten. Přenosná varianta prošla kontrolou balíčku a integrity. Instalátor nemá podpis vydavatele.
+
+Na webu prošla čistá instalace, lint, typecheck a produkční build. Vitest 109/109 a Chromium 87/87. Po propojení se zveřejněnými soubory prošly znovu cílené testy stránky stahování a přihlášení Google. Produkční HTTPS průchod navíc ověřil přihlášení heslem, kontrolu originu, FREE ONLY, odstranění klíče a spuštění Google OAuth s odmítnutím neplatného návratu. Audit produkčních a všech závislostí hlásí 0 známých zranitelností.
+
+[Soubor kontrolních součtů](https://github.com/Krystof570/vibedesk/releases/download/v4.0.0-rc.3/SHA256SUMS.txt)
+
 ## Ověření a předání
 
 Google autentizaci nebo práci s AI vyzkoušej ve vlastním HTTPS Preview se schválenými účty. U OpenRouteru proveď krátké bezplatné generování a ověř odstranění klíče. Příjemce Desktopu má připravený postup instalace, ověření SHA-256, první spuštění i přenos existující zálohy. [Google OAuth](GOOGLE_LOGIN_GUIDE.md) · [Desktop](DESKTOP_BUILD_GUIDE.md) · [Česká příručka](USER_GUIDE_CS.md)
