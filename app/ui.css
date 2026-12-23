@@ -681,17 +681,34 @@ aside h4 {
 .providerActions { flex-wrap: wrap; }
 
 .desktopDownload {
-  max-width: 720px;
+  /* Samostatná stránka musí jít posouvat i mimo rozměry pracovního prostoru. */
+  display: block;
+  height: auto;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  max-width: 760px;
   margin: 0 auto;
-  padding: clamp(24px, 6vw, 72px) 24px;
+  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 24px);
   line-height: 1.65;
 }
+.desktopDownload h1 { margin: 20px 0 8px; line-height: 1.2; }
+.desktopDownload h2 { margin: 24px 0 4px; font-size: 1.2rem; }
+.desktopDownload p { margin: 6px 0; }
 .desktopDownload section {
   border: 1px solid var(--line);
   padding: 18px;
   border-radius: 12px;
   margin: 1rem 0;
 }
-.desktopDownload a { text-decoration: underline; }
-.desktopDownload .primary { display: inline-block; padding: 8px 14px; border-radius: 8px; }
-.installerDigest { overflow-wrap: anywhere; }
+.desktopDownload a { color: var(--violet); text-decoration: underline; }
+.desktopDownload .primary {
+  display: inline-block;
+  padding: 10px 16px;
+  color: white;
+  text-decoration: none;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.desktopDownload section p:first-child { margin-top: 0; }
+.desktopDownload section p:last-of-type { margin: 12px 0 0; color: var(--muted); }
+.installerDigest { display: block; font-size: 13px; overflow-wrap: anywhere; }
