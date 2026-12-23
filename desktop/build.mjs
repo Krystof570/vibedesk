@@ -21,6 +21,19 @@ if (!process.argv.includes("--reuse-next")) {
 await mkdir(appDir, { recursive: true });
 await cp(path.join(root, ".next", "static"), path.join(server, ".next", "static"), { recursive: true });
 await cp(path.join(root, "public"), path.join(server, "public"), { recursive: true });
+// Desktop does not use Next draft mode. Keep build-specific preview keys and
+// the server action key out of the distributed server manifests.
+const nextFiles = path.join(server, ".next");
+const emptyPreview = { previewModeId: "", previewModeSigningKey: "", previewModeEncryptionKey: "" };
+for (const [file, replace] of [
+  ["prerender-manifest.json", (value) => ({ ...value, preview: emptyPreview })],
+  ["server/preview-props.json", () => emptyPreview],
+  ["server/server-reference-manifest.json", (value) => ({ ...value, encryptionKey: "" })],
+]) {
+  const manifest = path.join(nextFiles, file);
+  const value = JSON.parse(await readFile(manifest, "utf8"));
+  await writeFile(manifest, JSON.stringify(replace(value)));
+}
 await cp(path.join(root, "desktop", "preload.cjs"), path.join(appDir, "preload.cjs"));
 await writeFile(path.join(appDir, "package.json"), JSON.stringify({
   name: "vibedesk-desktop", productName: "VibeDesk Desktop", version: pkg.version, main: "main.mjs",

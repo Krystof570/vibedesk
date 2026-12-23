@@ -60,6 +60,7 @@ function bootServer(directory, port) {
   child = utilityProcess.fork(path.join(directory, "server.js"), [], {
     cwd: directory, stdio: "pipe", serviceName: "VibeDesk Local Workspace",
     env: { ...env, PORT: String(port), HOSTNAME: "127.0.0.1", NODE_ENV: "production",
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       NEXT_TELEMETRY_DISABLED: "1", DESK_DESKTOP_ACCESS: access, DESK_DESKTOP_CONTROL: control },
   });
   return new Promise((resolve, reject) => {
