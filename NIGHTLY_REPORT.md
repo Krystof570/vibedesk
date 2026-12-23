@@ -1,3 +1,7 @@
+# VibeDesk 3.3 · kontrola kandidáta
+
+Na produkčním buildu prošly všechny prohlížečové scénáře včetně automatického přepnutí v chatu a Agent Deep Work, zachování kontextu, schválení návrhu, mobilní navigace a práce s klíči. První regresní běh odhalil příliš široké pozastavení po 429 bez `Retry-After`. Oprava zachovává volbu alternativního modelu téhož poskytovatele. Integrační a prohlížečové testy používají simulované odpovědi. [Report 3.3](VIBEDESK_3.3_REPORT.md)
+
 # VibeDesk 3.2 · kontrola kandidáta
 
 Závěrečný audit doplnil prohlížečové regrese pro zálohu, katalog modelů, importy, přerušení streamu, exporty, mobilní průchod a izolovaný náhled. Měření načtení, opravy a hranice nasazení jsou ve [zprávě 3.2](VIBEDESK_3.2_AUDIT.md).

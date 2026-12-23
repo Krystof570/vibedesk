@@ -101,3 +101,13 @@ git push -u github release/v1.3-christmas
 Odeslání předpokládá `isPrivate: true`, právo zápisu a ověřenou shodu cílové větve. Pokud cílová větev už existuje a rozchází se, nejdřív načti její historii a porovnej commity. Git 404 při ověřené identitě může znamenat chybějící repozitář nebo neudělený přístup. Konektor v této relaci viděl účet Krystof570, ale GitHub odmítl jeho oprávnění k založení a přesná cesta zůstala nedostupná.
 
 Konfiguraci ověření fakturace Gemini a místního serveru llama.cpp popisuje [přehled poskytovatelů](docs/v2.1/PROVIDERS_CS.md).
+
+## Izolované Preview pro 3.3
+
+1. V samostatném projektu Vercel připoj větev `release/v3.3-multi-provider` jako Preview. Produkční větev ani doménu 3.2 neměň. Použij Node.js 24 a standardní build Next.js.
+2. V prostředí **Preview** nastav `DESK_PASSWORD` na dlouhé náhodné heslo a `DESK_ORIGIN` na přesnou HTTPS adresu Preview bez závěrečného lomítka. `DESK_SESSION_SECRET` bude samostatných 32 náhodných bajtů v hexadecimálním zápisu. Volitelný `VIBEDESK_RELEASE` nastav na ověřený commit.
+3. Pro dárkovou instalaci ponech `DESK_SHARE_SERVER_AI=0`. Kompatibilní serverové klíče lze výslovně povolit v odděleném soukromém testu pomocí `DESK_SHARE_SERVER_AI=1`. Tajemství zadávej do konfigurace projektu Vercel. Pro vlastní klíč nového uživatele stačí průvodce uvnitř VibeDesku.
+4. Při ověřování Gemini použij read-only oprávnění pro `apikeys.keys.getKeyString` a čtení stavu fakturace u povoleného Google projektu. Pro krátký test použij `GEMINI_VERIFICATION_TOKEN`. Pro obnovování tokenů může správce nastavit služební účet přes `GEMINI_VERIFIER_SERVICE_ACCOUNT` s těmito minimálními oprávněními. Aktivuj příslušná rozhraní Google Cloud. Zdroj přesného klíče je `projects/ČÍSLO/locations/global/keys/ID`. Jeden výchozí lze nastavit přes `GEMINI_KEY_RESOURCE`. Pro další schválené projekty lze zdroj zadat na kartě Gemini. [API Keys](https://docs.cloud.google.com/api-keys/docs/reference/rest/v2/projects.locations.keys/getKeyString) · [Cloud Billing](https://docs.cloud.google.com/billing/docs/reference/rest/v1/projects/getBillingInfo)
+5. Ověř přesné URL pomocí `VIBEDESK_REQUIRE_PERSONAL_KEYS=1 node checks/deployment-smoke.mjs https://TVÉ-PREVIEW` s bezpečně načteným heslem. V prohlížeči vyzkoušej první přihlášení, ověření vlastního klíče, jeden malý požadavek a následné odstranění klíče. Klíče nesdílej v chatu ani v záznamu testu.
+
+Bezplatný režim blokuje Gemini při chybě ověření, vypršení přístupu nebo aktivní fakturaci. Groq je pouze diagnostický. Nechávej výchozí režim ochrany Preview a nad rámec ochrany VibeDesku používej hostitelský limit přístupů. Po změně adresy Preview uprav `DESK_ORIGIN` a znovu nasaď stejný commit.

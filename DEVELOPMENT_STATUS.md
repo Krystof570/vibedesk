@@ -1,3 +1,9 @@
+# VibeDesk 3.3 · kandidát `3.3.0-rc.1`
+
+Větev `release/v3.3-multi-provider` navazuje na `a961d7b`. Kód průvodce, session klíčů a automatického směrování je v `e0022a3`. Server vynucuje FREE ONLY. Groq je dostupný pro ověření klíče a katalogu, protože katalog nepotvrzuje bezplatný tarif.
+
+Na Node 24 prošly čistá instalace, lint, typecheck, produkční build a místní HTTPS kontrola. Vitest 102/102 a Playwright Chromium 85/85. Audit produkčních a vývojových závislostí hlásí 0 známých zranitelností. Živé modely a izolované Vercel Preview zbývá ověřit s přístupem k hostingu a bezpečně nastavenými klíči. [Report 3.3](VIBEDESK_3.3_REPORT.md) · [Předání](NEXT_SESSION.md)
+
 # VibeDesk 3.2 · vánoční kandidát `3.2.0-rc.1`
 
 Větev `release/v3.2-final-polish` vychází z `4e4eed6`. Opravy obnovy záloh, místního režimu, katalogu, přenosu AI a formátů i změny ovládání popisuje [audit 3.2](VIBEDESK_3.2_AUDIT.md). Přenesený JavaScript při otevření klesl z 618 003 na 516 291 bajtů v místním měření.

@@ -163,3 +163,9 @@ Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, st
 - Po sestavení spusť `node checks/unified-soak.mjs` bez jiného procesu na portu 3044. Na Linuxu měří RSS procesu a v reálném čase opakuje celou sadu včetně restartů. Výchozí délka je 60 minut. `VIBEDESK_E2E_PORT=3045` vybere jiný místní port.
 - `UI_SITE=http://127.0.0.1:3069 node checks/unified-ui.mjs test-results/ui-1.7` pořídí snímky v obou motivech a pěti zadaných rozlišeních. `node checks/unified-chat.mjs` na stejné adrese ověří místní uložení 32 výměn, posouvání chatu a počet síťových požadavků. Oba skripty používají fiktivní data a simulovaného poskytovatele.
 - Živý benchmark A pro 1.7 spouští `ENGINE_UNIFIED=1 node --env-file=/cesta/k/lokalni/.env.local checks/engine-live.mjs A`. Jeho rozšířené kontroly vyžadují skutečné chování zákazníků, zakázek, Kanbanu, filtrů, CSV, výpočtů, zálohování stavu a motivu. Výsledek bez dokončeného streamu eviduj jako nedokončený.
+
+## Regrese poskytovatelů a relací ve verzi 3.3
+
+`npm test` zahrnuje `multi-provider.test.ts`. Simulované odpovědi pokrývají přesný klíč a fakturaci Gemini, blokování Groq bez prokázaného tarifu, pokusy o použití placené trasy, oddělení relací, odpojení klíče, chybějící konec SSE, únik klíče přes více paketů, kvóty a omezení opakování.
+
+`npm run test:e2e -- multi-provider.spec.ts` ověřuje v Chromium první spuštění na mobilu, práci s vlastním klíčem, výpadek všech tras a Deep Work s přepnutím uprostřed práce. Návrh webu skutečně projde mobilní funkční kontrolou, navigací i kliknutím po schválení. Odpovědi poskytovatelů jsou simulované. Živý test s klíčem zapni až na samostatném Preview s prokazatelně bezplatnou konfigurací podle [návodu k nasazení](DEPLOYMENT_GUIDE.md).

@@ -1,3 +1,11 @@
+# Navázání na VibeDesk 3.3
+
+Větev `release/v3.3-multi-provider` vychází z `a961d7b`. Kód průvodce, automatického směrování a regresí je v `e0022a3`. Závěry jsou v [reportu 3.3](VIBEDESK_3.3_REPORT.md).
+
+1. V odděleném Vercel Preview nastav `DESK_PASSWORD`, `DESK_ORIGIN` a `DESK_SESSION_SECRET`. Sdílení klíčů nechej vypnuté. Ověř první spuštění na samostatném profilu podle [návodu](DEPLOYMENT_GUIDE.md).
+2. S vlastním klíčem proveď krátké generování přes OpenRouter. U Gemini nakonfiguruj ověřování přesného nefakturovaného projektu a ověř přepnutí v reálném běhu. Groq ponech diagnostický, dokud není ověřitelný bezplatný tarif.
+3. Před předáním ověř provoz z druhého zařízení včetně odstranění vlastního klíče a obnovy práce. Produkční adresu 3.2 používej jako stabilní zálohu.
+
 # Navázání na VibeDesk 3.2
 
 Kandidát `3.2.0-rc.1` je na větvi `release/v3.2-final-polish`. Stabilní větve 3.1 a 3.0 zůstávají výchozími body pro návrat. [Audit 3.2](VIBEDESK_3.2_AUDIT.md) popisuje opravy, změny ovládání a měření.

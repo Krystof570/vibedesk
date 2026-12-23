@@ -1,4 +1,4 @@
-# VibeDesk 3.2 · vánoční kandidát
+# VibeDesk 3.3 · vánoční kandidát
 
 Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací popisuje [česká příručka](USER_GUIDE_CS.md), nastavení hostingu [návod k nasazení](DEPLOYMENT_GUIDE.md) a výsledky ověření [stav vývoje](DEVELOPMENT_STATUS.md).
 
@@ -11,11 +11,11 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v2.1-complete-integration https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v3.3-multi-provider https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou v [reportu VibeDesk 2.1](VIBEDESK_2.1_REPORT.md).
+Rozsah a výsledky ověření jsou v [reportu VibeDesk 3.3](VIBEDESK_3.3_REPORT.md).
 
 ## Vytvoření větší aplikace
 
@@ -50,9 +50,9 @@ Otevři http://127.0.0.1:3000. Používej stejný prohlížeč, profil a adresu.
 ## Připojení služeb
 
 1. Zkopíruj .env.example jako .env.local. Nastav DESK_PASSWORD na náhodné heslo, alespoň 16 znaků. Přihlašovací cookie platí osm hodin. Na počítači používej vlastní profil.
-2. V [OpenRouter](https://openrouter.ai/keys) vytvoř klíč, nastav dostupný finanční limit a vyplň OPENROUTER_API_KEY. Režim Free only začíná s openrouter/free. Modely mají proměnlivou dostupnost a limity. Přepínač pro placené modely platí do obnovení stránky. I pro jednotlivý placený dotaz je vyžadováno potvrzení.
+2. V průvodci připojením přidej vlastní klíč z OpenRouteru. Pokyny pro Gemini a soukromé serverové klíče najdeš v české příručce. Server vynucuje FREE ONLY a modely mají vlastní limity. [Klíče OpenRouteru](https://openrouter.ai/settings/keys) · [Příručka](USER_GUIDE_CS.md)
 3. Na [GitHubu](https://github.com/settings/personal-access-tokens/new) vytvoř fine-grained token s expirací pro vybrané repozitáře. Pro čtení stačí Contents Read a metadata. Pro zápis nastav Contents Read and write a Pull requests Read and write. Issues stačí Read. Vyplň GITHUB_DESK_TOKEN. Použij samostatný testovací repozitář s prvním commitem.
-4. Restartuj server a přihlas se. Nastavení hlásí přítomnost klíče, jeho platnost ověří až požadavek. Žádné klíče nevkládej do chatu, dokumentů ani veřejných proměnných.
+4. Po změně serverového prostředí restartuj aplikaci a přihlas se. Vlastní klíče ověříš přímo v průvodci. Žádné klíče nevkládej do chatu, dokumentů ani veřejných proměnných.
 
 ## Rychlý start ve verzi Pro
 

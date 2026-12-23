@@ -47,3 +47,16 @@ Položku odstraněnou ze seznamu obnovíš přes **Nástroje Pro → Body obnovy
 - DOCX, Markdown, TXT, CSV, XLSX, PPTX a ZIP přidáš přes sponku. PDF se načítá jako text. Prezentaci otevřeš přes **Snímky** a vyexportuješ do PPTX. U složité sazby a médií zkontroluj výsledek v cílovém editoru.
 - Pro soukromé uložení položky otevři GitHub, připoj omezený token a v EDIT napiš „Ulož to na GitHub do vlastník/repozitář.“ Ověř cíl, soubory a rozdíly. Schválený zápis vytvoří novou větev.
 - Pro přenos na jiný počítač otevři **Nastavení → Stáhnout zálohu**. JSON schovej soukromě. V novém profilu ji načti přes **Obnovit zálohu**. Jednotlivý projekt přenes přes **Projekty**.
+
+## První spuštění ve verzi 3.3
+
+1. Otevři odkaz na VibeDesk, který ti poslal správce, a přihlas se heslem.
+2. V průvodci otevři kartu **OpenRouter**, klikni na odkaz a v účtu vytvoř vlastní API klíč. Vlož jej do pole **API klíč OpenRouter** a zvol **Ověřit a uložit OpenRouter**. Jeden poskytovatel stačí.
+3. Nech zapnutý doporučený **Automatický výběr**. Při výpadku může VibeDesk zkusit kompatibilní bezplatný model jiné zapnuté služby. Před odesláním vybraných dat ukáže seznam možných služeb.
+4. Klikni na **Začít pracovat**. V **Nastavení → Průvodce připojením AI** můžeš klíč vyměnit nebo odstranit. V **Nástroje Pro → Poskytovatelé AI** můžeš službu vypnout pro projekt a prohlédnout si poslední úspěch, chybu a stav kvóty.
+
+Místní projekty a editory fungují i bez AI. Klíče platí v přihlášené relaci nejvýše osm hodin, pro další relaci je vlož znovu. Měsíční předplatné VibeDesk nevyžaduje. Poskytovatelé uplatňují vlastní limity. Když zbývající kvótu neposkytnou, VibeDesk zobrazuje stav **neznámá**.
+
+Gemini lze použít po ověření, že přesný klíč patří projektu s vypnutou fakturací. Pokud se v kartě zobrazí chybějící ověření, požádej správce o přidání projektu k ověřování. Groq v této verzi ověřuje klíč a seznam modelů. Generování vyžaduje prokazatelně bezplatný tarif a katalog Groq tuto informaci nepotvrzuje.
+
+Při výpadku v automatickém režimu VibeDesk zachová zadání a ověřené projektové kroky a případnou nedokončenou odpověď začne znovu. Pokud nespolupracuje žádná zapnutá služba, počkej do uvedeného času nebo uprav připojení. Rozpracovaný návrh zůstane v chatu a dostupný návrh změny pořád prochází kontrolou a schválením.

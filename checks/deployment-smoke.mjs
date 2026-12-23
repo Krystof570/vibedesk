@@ -70,6 +70,19 @@ assert.equal(authenticated.paidEnabled, false, "Na serveru jsou povolené placen
 if (process.env.VIBEDESK_REQUIRE_AI === "1") {
   assert.equal(authenticated.ai, true, "Na serveru chybí zapnutý poskytovatel AI.");
 }
+if (process.env.VIBEDESK_REQUIRE_PERSONAL_KEYS === "1") {
+  const action = { provider: "OpenRouter" };
+  assert.equal(authenticated.personalKeys, true, "Na serveru chybí nastavení vlastních klíčů.");
+  await api("providerConnect", 401, action);
+  await api("providerDisconnect", 403, { ...action, cookie, origin: "https://example.invalid" });
+  const removed = await api("providerDisconnect", 200, { ...action, cookie });
+  const deleted = removed.headers.getSetCookie().find((entry) => entry.startsWith("desk-ai-openrouter=;"));
+  assert.ok(deleted, "Odpojení neodstranilo cookie OpenRouteru.");
+  assert.match(deleted, /;\s*Path=\/api\b/i);
+  assert.match(deleted, /;\s*Max-Age=0\b/i);
+  assert.match(deleted, /;\s*HttpOnly\b/i);
+  if (!local) assert.match(deleted, /;\s*Secure\b/i);
+}
 
 const logout = await api("logout", 200, { cookie });
 assert.ok(
