@@ -1,5 +1,5 @@
 import { _electron as electron, expect } from "@playwright/test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -66,6 +66,15 @@ try {
     if (!safeStorage.isEncryptionAvailable()) throw Error("Windows secure storage is unavailable.");
     return safeStorage.encryptString("desktop-smoke-fixture").toString("base64");
   });
+  if (sealed) {
+    // A disconnect in the empty test profile persists an empty vault via the real IPC.
+    const result = await window.evaluate(() => window.vibeDeskDesktop.disconnectProvider("OpenRouter"));
+    expect(result.stored).toBe(true);
+    const file = await readFile(path.join(profile, "provider-vault.bin"));
+    expect(file.byteLength).toBeGreaterThan(2);
+    expect(await native.evaluate(({ safeStorage }, data) =>
+      safeStorage.decryptString(Buffer.from(data, "base64")) === "{}", file.toString("base64"))).toBe(true);
+  }
   await native.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, project);
@@ -86,6 +95,45 @@ try {
   await expect(restored.getByText("projekt Žluťoučký", { exact: true }).first()).toBeVisible();
   if (sealed) expect(await native.evaluate(({ safeStorage }, value) =>
     safeStorage.decryptString(Buffer.from(value, "base64")), sealed)).toBe("desktop-smoke-fixture");
+  if (sealed) {
+    expect(await restored.evaluate(async () => (await window.vibeDeskDesktop.info()).vaultReady)).toBe(true);
+    console.log("Zápis a otevření prázdného šifrovaného trezoru po restartu ověřeny.");
+  }
+  if (process.env.VIBEDESK_AUDIT_CLOSE === "1") {
+    // Fail only the next write, then simulate the user's safe choice in the native dialog.
+    const draft = restored.locator(".box textarea");
+    await draft.click();
+    await restored.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function () {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    const text = "Neuložený koncept ve Windows";
+    await draft.fill(text);
+    await expect(restored.locator("strong[role=alert]")).toContainText("Zápis selhal");
+    if (shots) await restored.screenshot({ path: path.join(shots, "failed-write.png") });
+    const safeChoice = await native.evaluate(({ BrowserWindow, dialog }) => new Promise((resolve) => {
+      const original = dialog.showMessageBoxSync;
+      const timer = setTimeout(() => { dialog.showMessageBoxSync = original; resolve(false); }, 8000);
+      dialog.showMessageBoxSync = (_owner, options) => {
+        dialog.showMessageBoxSync = original;
+        clearTimeout(timer);
+        resolve(options.defaultId === 0 && options.cancelId === 0 &&
+          options.buttons[0] === "Zůstat v aplikaci");
+        return 0;
+      };
+      BrowserWindow.getAllWindows()[0].close();
+    }));
+    expect(safeChoice).toBe(true);
+    await expect(draft).toHaveValue(text);
+    await restored.getByRole("button", { name: "Zkusit uložit znovu" }).click();
+    await expect(restored.locator("footer")).toContainText("Uloženo lokálně");
+    await restored.reload();
+    await expect(draft).toHaveValue(text);
+    console.log("Při chybě zápisu okno zůstalo otevřené a opakovaný zápis přežil obnovení.");
+  }
   console.log("Desktop window, restricted API, native project import, interactive preview and restart verified.");
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === "true")

@@ -7,8 +7,10 @@ on:
       - '.github/workflows/final-audit.yml'
       - 'desktop/windows-audit.ps1'
       - 'desktop/smoke.mjs'
+      - 'desktop/distribution.json'
 permissions:
   contents: read
+  actions: read
 jobs:
   published:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[windows]')
@@ -23,11 +25,19 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - name: Ověřit veřejný instalátor a přenosný soubor
+      # Repeat the close and vault checks on the already-built, unmodified RC4 files before publication.
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51444669498
+          name: vibedesk-windows-x64
+          path: candidate
+      - name: Opakované ověření instalátoru a přenosné verze z tagu RC4
         shell: pwsh
         env:
           AUDIT_RUNNER: ${{ runner.environment }}
-        run: ./desktop/windows-audit.ps1
+          VIBEDESK_AUDIT_CLOSE: '1'
+        run: ./desktop/windows-audit.ps1 -CandidateDirectory (Resolve-Path candidate).Path
       - uses: actions/upload-artifact@v7
         if: always()
         with:
