@@ -11,7 +11,7 @@ export function AIHub({
   show: (view?: string) => void;
   desktop: boolean;
   prompt: string;
-  selectLocal: (provider: string) => void | Promise<void>;
+  selectLocal: (provider: string, model: string) => void | Promise<void>;
 }) {
   const ask = useActionDialog();
   const [agents, setAgents] = useState<AgentHandoff[]>();
@@ -72,7 +72,7 @@ export function AIHub({
                   accept: "Použít lokální AI",
                 })) === null) return;
                 await api("desktopLocalSelect", { provider: local.service, model: model.id, confirmedLocal: true });
-                await selectLocal(local.service);
+                await selectLocal(local.service, model.id);
                 notify("Místní model je připravený. VibeDesk v tomto režimu nepřepne na cloudovou AI.");
               })}>{model.name}</button>
             </li>)}

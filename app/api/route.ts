@@ -66,6 +66,21 @@ console.log('Ahoj')
 @@END
 @@DONE
 Náhled používá izolované localStorage s omezenou velikostí. Ukládání lze zapnout pro jednotlivý náhled. Pro přenos na jiné zařízení nabídni export/import JSON. Prezentace vytvoř jako dokument create ve formátu Markdown, každý snímek začni nadpisem a odděluj samostatným řádkem --- . Pokud nemáš podklady k úpravě, vyžádej si je tlačítkem Kontext.`;
+async function verifyProvider(service: Parameters<typeof testProvider>[0]) {
+  checkCircuit(service);
+  try {
+    const verified = await testProvider(service);
+    recordCircuit(service, undefined);
+    return verified;
+  } catch (error) {
+    const failure = error instanceof ResponseError
+      ? error : new ResponseError("Ověření klíče se nezdařilo. Zkontroluj klíč a dostupnost služby.",
+        error instanceof Error && error.name === "TimeoutError" ? 504 : 502);
+    recordCircuit(service, undefined, failure);
+    throw failure;
+  }
+}
+
 export async function POST(req: NextRequest) {
   const origin = req.headers.get("origin") || "",
     host = req.headers.get("host"),
@@ -230,17 +245,7 @@ export async function POST(req: NextRequest) {
       if (provider !== "Gemini" && credential.resource) return fail("Neplatné nastavení poskytovatele.");
       const service = providers({ [provider]: credential }, false).find((p) => p.name === provider)!;
       if (!service.enabled) return fail("Poskytovatel je vypnutý.", 403);
-      checkCircuit(service);
-      let verified;
-      try {
-        verified = await testProvider(service);
-      } catch (error) {
-        const failure = error instanceof ResponseError
-          ? error : new ResponseError("Ověření klíče se nezdařilo. Zkontroluj klíč a dostupnost služby.");
-        recordCircuit(service, undefined, failure);
-        throw failure;
-      }
-      recordCircuit(service, undefined);
+      const verified = await verifyProvider(service);
       const response = json(verified, { headers: { "Cache-Control": "no-store" } });
       if (desktop) desktopKeys[provider] = credential;
       else setCredential(response, session, provider, credential);
@@ -495,7 +500,7 @@ export async function POST(req: NextRequest) {
       if (!service) return fail("Připoj poskytovatele.", 403);
       const limited = localLimit("credentials", 15);
       if (limited) return limited;
-      return json(await testProvider(service));
+      return json(await verifyProvider(service));
     }
     if (b.action === "research" || b.action === "deploy") {
       if (account) return fail("Serverové integrace spravuje přihlášení heslem.", 403);

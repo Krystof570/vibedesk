@@ -264,3 +264,19 @@ test("Gemini can share a session with OpenRouter and rechecks the exact credenti
   expect(checks).toBe(3);
   expect(sent).toBe(1);
 });
+
+test("provider diagnostics honor the same account cooldown as connection checks", async () => {
+  const cookie = await login();
+  vi.stubEnv("DESK_SHARE_SERVER_AI", "1");
+  vi.stubEnv("OPENROUTER_API_KEY", "diagnostics-only-fake-account");
+  const fetcher = vi.fn(async () => Response.json({ error: "quota" }, {
+    status: 429, headers: { "Retry-After": "180" },
+  }));
+  vi.stubGlobal("fetch", fetcher);
+  for (let i=0; i<3; i++) {
+    const result = await call("providerTest", { provider:"OpenRouter" }, cookie);
+    expect(result.status).toBe(429);
+    expect(Number(result.headers.get("retry-after"))).toBeGreaterThan(170);
+  }
+  expect(fetcher).toHaveBeenCalledOnce();
+});

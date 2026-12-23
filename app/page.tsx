@@ -1844,6 +1844,10 @@ function Desk({
             crossProvider: autoServices,
             unavailable: (m) => modelDelay(m.provider ?? provider, m.id) > 0,
           });
+          if (u.route === "Local") {
+            const preferred = ranked.findIndex((entry) => entry.provider === provider && entry.id === s.model);
+            if (preferred > 0) ranked.unshift(...ranked.splice(preferred, 1));
+          }
           const seen = new Set<string>();
           for (const m of ranked) {
             const name = m.provider ?? provider;
@@ -2973,7 +2977,7 @@ function Desk({
         </p>
       )}
       <p>
-        {u.route === "Manual" ? provider : "Automatický výběr"} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
+        {u.route === "Local" ? "Pouze místní AI" : u.route === "Manual" ? provider : "Automatický výběr"} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
         <br />
         GitHub • {status.git ? "token nastaven" : "bez tokenu"}
       </p>
@@ -3049,7 +3053,7 @@ function Desk({
         setPhoto(image);
         setPaired(files.map(({ name }) => name.slice(0, 120)));
         u.mode = "ASK";
-        u.route = "Vision";
+        if (u.route !== "Local") u.route = "Vision";
         commit();
         show();
         O(window.innerWidth < 900);
@@ -3074,7 +3078,7 @@ function Desk({
     setPaired(compare ? [before.file.name, file.name] : undefined);
     u.active = -1;
     u.mode = "ASK";
-    u.route = "Vision";
+    if (u.route !== "Local") u.route = "Vision";
     c.draft = (compare ? "Porovnej předchozí a nový snímek" : "Zhodnoť skutečný snímek") +
       " náhledu stránky " + path + ".";
     commit();
@@ -3096,7 +3100,7 @@ function Desk({
     previewEdit.current = { target: target.id, rev: target.rev, prompt };
     A(scope);
     u.mode = "EDIT";
-    u.route = "Auto";
+    if (u.route !== "Local") u.route = "Auto";
     u.active = -1;
     setStrictEdit(false);
     c.draft = prompt;
@@ -3199,12 +3203,15 @@ function Desk({
       );
     switch (modal) {
       case "Správa AI":
-        return <AIHub show={show} desktop={!!status.desktop} prompt={c.draft} selectLocal={async (name) => {
+        return <AIHub show={show} desktop={!!status.desktop} prompt={c.draft} selectLocal={async (name, id) => {
           await providerChanged(name);
+          if (!alive.current || latest.current.current !== p.id || abort.current) return;
+          stopAgent();
+          B([]);
           u.disabled = u.disabled.filter((entry) => entry !== name);
           u.provider = name;
           u.route = "Local";
-          commit();
+          commit({ model: id, guide: false });
           show();
         }} />;
       case "Průvodce AI":
@@ -4329,26 +4336,9 @@ function Desk({
                                 return;
                               fallbackPending.current = true;
                               try {
-                                const enabled =
-                                  status.providers?.filter(
-                                    (service) =>
-                                      service.enabled &&
-                                      !u.disabled.includes(service.name),
-                                  ) ?? [];
-                                const activeService = status.providers?.find(
-                                  (service) => service.name === provider,
-                                );
                                 const candidates = [
-                                  ...(!u.disabled.includes(provider) &&
-                                  status.ai &&
-                                  activeService?.enabled !== false
-                                    ? [provider]
-                                    : []),
-                                  ...(u.fallbackOther
-                                    ? enabled
-                                        .map((service) => service.name)
-                                        .filter((name) => name !== provider)
-                                    : []),
+                                  ...(routable.includes(provider) ? [provider] : []),
+                                  ...(u.fallbackOther ? routable.filter((name) => name !== provider) : []),
                                 ];
                                 for (const name of candidates) {
                                   if (
@@ -4428,7 +4418,10 @@ function Desk({
                                     p.active === c.id &&
                                     latest.current.current === p.id
                                   ) {
-                                    selectProvider(name, alt.id);
+                                    if (u.route === "Local") {
+                                      u.provider = name;
+                                      commit({ model: alt.id });
+                                    } else selectProvider(name, alt.id);
                                     B(pool);
                                   }
                                   return;
@@ -4655,7 +4648,7 @@ function Desk({
             <span>·</span>
             <button onClick={() => show("Připojení")}>
               <em className={providerReady ? "on" : ""} />
-              {providerReady ? u.route === "Manual" ? provider : "Automatický výběr" : "Lokální režim"}
+              {providerReady ? u.route === "Local" ? "Pouze místní AI" : u.route === "Manual" ? provider : "Automatický výběr" : "Lokální režim"}
             </button>
           </footer>
         </div>

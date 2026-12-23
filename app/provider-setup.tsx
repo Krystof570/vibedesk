@@ -99,11 +99,13 @@ function ProviderCard({
     try {
       if (action === "providerDisconnect") {
         const platform = desktopPlatform();
-        if (platform) await platform.disconnectProvider(item.name);
-        else await api(action, { provider: item.name });
+        const result = platform ? await platform.disconnectProvider(item.name)
+          : await api(action, { provider: item.name });
         setModels(undefined);
         await refresh(item.name);
-        setResult("Vlastní klíč byl odstraněn.");
+        setResult(platform && !result.stored
+          ? "Klíč byl odpojen pro tuto relaci. Uložený trezor se nepodařilo změnit."
+          : "Vlastní klíč byl odstraněn.");
         return;
       }
       if (action === "models") {
@@ -175,7 +177,7 @@ function ProviderCard({
         {connection?.enabled && <button disabled={busy || pending} onClick={() => void run("providerTest")}>Test připojení</button>}
         {connection?.source === "session" && <button disabled={busy || pending} onClick={() => void run("providerDisconnect")}>Odstranit klíč</button>}
         {onToggle && connection?.enabled && <button disabled={busy || pending} onClick={onToggle}>{disabled ? "Zapnout pro projekt" : "Vypnout pro projekt"}</button>}
-        {onChoose && connection?.enabled && <button disabled={busy || pending || disabled} onClick={onChoose}>Vybrat model</button>}
+        {onChoose && connection?.enabled && !connection.generationBlocked && <button disabled={busy || pending || disabled} onClick={onChoose}>Vybrat model</button>}
       </div>
       {(result || pending) && <p role="status">{pending ? "Ověřuji…" : result}</p>}
       {history && (
@@ -187,7 +189,7 @@ function ProviderCard({
           <p>Zbývající kvóta {last?.remaining && /^\d+$/.test(last.remaining) ? last.remaining + " podle poslední odpovědi služby" : "neznámá"}</p>
           {retryAt && retryAt > Date.now() ? <p>Další pokus po {stamp(retryAt)}</p> : null}
           <p><a href={item.limits} target="_blank" rel="noopener noreferrer">Oficiální limity {item.name}</a></p>
-          {connection?.enabled && <button disabled={busy || pending} onClick={() => void run("models")}>Načíst bezplatné modely</button>}
+          {connection?.enabled && !connection.generationBlocked && <button disabled={busy || pending} onClick={() => void run("models")}>Načíst bezplatné modely</button>}
           {models && (models.length
             ? <ul>{models.map(({ id, name }) => <li key={id}>{name}</li>)}</ul>
             : <p>K dispozici není žádný ověřený bezplatný model.</p>)}
@@ -240,12 +242,11 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
         <section>
           <h3>Vítej ve VibeDesku</h3>
           <p>Tvoř weby a aplikace, upravuj existující projekty a pracuj s dokumenty. Zadání stačí napsat vlastními slovy.</p>
-          <p>Po připojení AI může VibeDesk sám vybrat dostupný model.</p>
+          <p>Chceš tvořit s AI? Zvol Pokračovat. Bez připojení můžeš hned psát dokumenty, upravovat kód a zkoušet náhledy.</p>
           <details>
             <summary>Jak chceš VibeDesk používat?</summary>
             <div className="row providerActions">
-              <button onClick={() => { setAuto(true); setStep(1); }}>AI zdarma</button>
-              <button onClick={() => setStep(1)}>Připojit existující účet</button>
+              {props.openRouterOAuth && !props.busy && <ConnectOpenRouter />}
               {props.platformOptions
                 ? <button onClick={props.platformOptions}>Lokální AI a programovací agenti</button>
                 : <a href="/desktop">Desktop a místní nástroje</a>}
@@ -256,7 +257,7 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
       {step === 1 && (
         <section>
           <h3>Připojení AI</h3>
-          <p>Stačí jedna služba. Další můžeš doplnit kdykoli v nastavení.</p>
+          <p>Pro generování začni s OpenRouterem. Gemini vyžaduje ověření fakturace. U Groq a Anthropic lze jen ověřit připojení.</p>
           <ProviderConnections {...props} />
         </section>
       )}
@@ -270,6 +271,8 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
       {step === 3 && (
         <section>
           <h3>Hotovo</h3>
+          {connected.length > 0 && connected.every((item) => item.generationBlocked) &&
+            <p>Připojené služby umožňují pouze kontrolu připojení. Pro generování připoj službu s ověřeným bezplatným modelem.</p>}
           <p>{connected.length ? "Připojené služby · " + connected.map(({ name }) => name).join(", ") : "Můžeš začít s místními projekty. AI připojíš později v nastavení."}</p>
         </section>
       )}

@@ -106,3 +106,45 @@ test("restored backups immediately pause interrupted jobs and clear missing pane
   expect(restored.panel).toBe("");
   expect(restored.studio.tasks[0].status).toBe("Pozastaveno");
 });
+test("comparing screenshots respects local-only routing even with a cloud account", async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  await page.route("**/api", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "status")
+      return route.fulfill({
+        json: {
+          auth: true,
+          ai: true,
+          providers: ["OpenRouter", "Ollama"].map((name) => ({
+            name,
+            enabled: true,
+          })),
+        },
+      });
+    calls.push(body.provider);
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  await page.getByTitle("Free only").click();
+  await page.getByLabel("Směrování").selectOption("Local");
+  await page.keyboard.press("Escape");
+  const buffer = await page.screenshot();
+  await page.getByTitle("Kontext", { exact: true }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Porovnat dva screenshoty" }).click();
+  await (
+    await choosing
+  ).setFiles(
+    ["a.png", "b.png"].map((name) => ({ name, mimeType: "image/png", buffer })),
+  );
+  await expect(page.getByTitle("Odebrat obrázek")).toBeVisible();
+  calls.length = 0;
+  await page.locator(".box textarea").fill("Porovnej kontrast snímků");
+  await page.getByTitle("Odeslat", { exact: true }).click();
+  await expect(
+    page.getByText(/Kompatibilní bezplatný model/).first(),
+  ).toBeVisible();
+  expect(calls).toEqual(["Ollama"]);
+});
