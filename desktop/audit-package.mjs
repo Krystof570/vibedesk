@@ -22,7 +22,8 @@ for (const [file, keys] of manifests) {
 }
 async function inspect(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (/^(?:\.env(?:$|\.)|\.git$|provider-vault\.bin$)|\.(?:pem|pfx|key)$|^(?:login data|cookies)$/i.test(entry.name))
+    if (/^(?:\.env(?:$|\.)|\.git$|provider-vault\.bin$)|\.(?:pem|pfx|key)$/i.test(entry.name) ||
+        (entry.isFile() && /^(?:login data|cookies)$/i.test(entry.name)))
       throw Error("The package contains a configuration or profile file: " + entry.name);
     if (entry.isDirectory()) await inspect(path.join(dir, entry.name));
   }
