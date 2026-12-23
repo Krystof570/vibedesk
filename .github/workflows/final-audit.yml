@@ -1,0 +1,35 @@
+name: Ověření vydané verze VibeDesk pro Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/v4.0-final-audit]
+    paths:
+      - '.github/workflows/final-audit.yml'
+      - 'desktop/windows-audit.ps1'
+      - 'desktop/smoke.mjs'
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Ověřit veřejný instalátor a přenosný soubor
+        shell: pwsh
+        env:
+          AUDIT_RUNNER: ${{ runner.environment }}
+        run: ./desktop/windows-audit.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-audit
+          path: audit-shots/*.png
+          if-no-files-found: warn

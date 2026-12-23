@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const root = await mkdtemp(path.join(tmpdir(), "vibedesk-native-"));
-const project = path.join(root, "project");
+const project = path.join(root, "projekt Žluťoučký");
+const shots = process.env.VIBEDESK_AUDIT_SHOTS;
 const profile = path.join(root, "profile");
 const executablePath = process.env.VIBEDESK_ELECTRON;
 const appPath = process.env.VIBEDESK_ELECTRON_APP;
@@ -18,7 +19,7 @@ const launch = () => electron.launch({
   executablePath,
   args: [...(appPath ? [appPath] : []), "--user-data-dir=" + profile],
   env: { ...process.env },
-  chromiumSandbox: process.env.VIBEDESK_TEST_NO_SANDBOX !== "1",
+  chromiumSandbox: true,
   timeout: 45000,
 });
 
@@ -43,6 +44,11 @@ try {
   const window = await native.firstWindow({ timeout: 45000 });
   window.setDefaultTimeout(12000);
   await expect(window.getByRole("dialog", { name: "Průvodce AI" })).toBeVisible({ timeout: 25000 });
+  if (shots) await window.screenshot({ path: path.join(shots, "welcome.png") });
+  expect(await native.evaluate(({ BrowserWindow, app }) => {
+    const view = BrowserWindow.getAllWindows()[0].webContents;
+    return [app.isPackaged, view.isDevToolsOpened()];
+  })).toEqual([!appPath, false]);
   await window.getByRole("button", { name: "Začít bez připojení" }).click();
   const status = await window.evaluate(async () => {
     const response = await fetch("/api", {
@@ -65,18 +71,19 @@ try {
   }, project);
   await window.getByRole("button", { name: /^Projekty/ }).first().click();
   await window.getByRole("button", { name: "Otevřít místní složku" }).click();
-  await expect(window.getByText("Otevřena pracovní kopie složky project.")).toBeVisible();
+  await expect(window.getByText("Otevřena pracovní kopie složky projekt Žluťoučký.")).toBeVisible();
   await window.getByText("Náhled", { exact: true }).click();
   const frame = window.frameLocator('iframe[title="Živý náhled"]');
   await frame.getByRole("button", { name: "Vyzkoušet náhled" }).click();
   await expect(frame.getByRole("button", { name: "Funguje" })).toBeVisible();
   await expect(window.locator("footer")).toContainText("Uloženo lokálně");
+  if (shots) await window.screenshot({ path: path.join(shots, "preview.png") });
   await closeElectron();
   native = await launch();
   const restored = await native.firstWindow({ timeout: 45000 });
   restored.setDefaultTimeout(12000);
   await expect(restored.locator("footer")).toContainText("Uloženo lokálně");
-  await expect(restored.getByText("project", { exact: true }).first()).toBeVisible();
+  await expect(restored.getByText("projekt Žluťoučký", { exact: true }).first()).toBeVisible();
   if (sealed) expect(await native.evaluate(({ safeStorage }, value) =>
     safeStorage.decryptString(Buffer.from(value, "base64")), sealed)).toBe("desktop-smoke-fixture");
   console.log("Desktop window, restricted API, native project import, interactive preview and restart verified.");

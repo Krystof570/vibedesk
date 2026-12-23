@@ -1,0 +1,61 @@
+# Use a clean, disposable runner. Never replace an interactive user's install.
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_OS -ne 'Windows' -or $env:AUDIT_RUNNER -ne 'github-hosted') {
+  throw 'Tento test vyžaduje čistý Windows runner GitHubu.'
+}
+$release = Get-Content "$PSScriptRoot/distribution.json" -Raw | ConvertFrom-Json
+$work = Join-Path $env:RUNNER_TEMP 'Příliš žluťoučký kůň'
+New-Item -ItemType Directory -Path $work | Out-Null
+foreach ($asset in @($release.windows, $release.portable)) {
+  $path = Join-Path $work $asset.name
+  Invoke-WebRequest "https://github.com/Krystof570/vibedesk/releases/download/$($release.release)/$($asset.name)" -OutFile $path
+  if ((Get-Item $path).Length -ne $asset.bytes -or (Get-FileHash $path -Algorithm SHA256).Hash -ne $asset.sha256) {
+    throw 'Nesouhlasí velikost nebo SHA-256.'
+  }
+  Write-Host "Ověřeno $($asset.name)"
+}
+
+function Assert-DesktopClosed {
+  for ($i = 0; $i -lt 30; $i++) {
+    if (-not (Get-Process -Name 'VibeDesk Desktop' -ErrorAction SilentlyContinue)) { return }
+    Start-Sleep -Milliseconds 500
+  }
+  throw 'Po ukončení stále běží proces aplikace.'
+}
+
+function Test-NativeWindow($exe) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $process = Start-Process -FilePath $exe -PassThru
+  do {
+    Start-Sleep -Milliseconds 300
+    $app = Get-Process -Name 'VibeDesk Desktop' -ErrorAction SilentlyContinue |
+      Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*VibeDesk*' } |
+      Select-Object -First 1
+    if ($clock.Elapsed.TotalSeconds -gt 100 -or $process.HasExited) { throw 'Okno se neotevřelo.' }
+  } until ($app)
+  Write-Host "Okno $([IO.Path]::GetFileName($exe)) za $($clock.ElapsedMilliseconds) ms"
+  Start-Sleep -Seconds 3
+  $rss = (Get-Process -Name 'VibeDesk Desktop' | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+  Write-Host "Součet pracovních sad $([Math]::Round($rss)) MiB"
+  if (-not $app.CloseMainWindow() -or -not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) {
+    throw 'Aplikace se neukončila správně.'
+  }
+  Assert-DesktopClosed
+}
+
+Test-NativeWindow (Join-Path $work $release.portable.name)
+$location = Join-Path $work 'Instalace VibeDesk'
+$setup = Start-Process -FilePath (Join-Path $work $release.windows.name) -ArgumentList '/S', '/currentuser', "/D=$location" -PassThru
+if (-not $setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw 'Instalace selhala.' }
+$env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
+Test-NativeWindow $env:VIBEDESK_ELECTRON
+$env:VIBEDESK_AUDIT_SHOTS = 'audit-shots'
+node desktop/smoke.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Kontrola aplikace selhala.' }
+Assert-DesktopClosed
+$uninstaller = Get-ChildItem $location -Filter 'Uninstall*.exe' | Select-Object -First 1
+$remove = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -PassThru
+if (-not $remove.WaitForExit(90000) -or $remove.ExitCode -ne 0) { throw 'Odinstalace selhala.' }
+for ($i = 0; $i -lt 60 -and (Test-Path $env:VIBEDESK_ELECTRON); $i++) { Start-Sleep -Seconds 1 }
+if (Test-Path $env:VIBEDESK_ELECTRON) { throw 'Aplikace zůstala po odinstalaci.' }
+Write-Host 'Odinstalace ověřena.'
