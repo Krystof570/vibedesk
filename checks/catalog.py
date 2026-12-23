@@ -5,6 +5,13 @@ from urllib.request import urlopen
 from pathlib import Path
 import json,re
 sources = {
+    'groq-alt':'https://console.groq.com/docs/rate-limits.md',
+    'router-alt':'https://openrouter.ai/docs/api/reference/limits',
+    'router-llm':'https://openrouter.ai/docs/api/reference/limits.mdx',
+    'agy-headless':'https://antigravity.google/docs/cli/headless',
+    'codex-auth':'https://developers.openai.com/codex/auth/',
+    'nvidia-terms':'https://www.nvidia.com/en-us/data-center/products/ai-enterprise/terms/',
+    'claude-free':'https://support.claude.com/en/articles/8602283-does-claude-ai-have-any-message-limits',
     'groq':'https://console.groq.com/docs/rate-limits',
     'groq-models':'https://console.groq.com/docs/models',
     'groq-structured':'https://console.groq.com/docs/structured-outputs',
