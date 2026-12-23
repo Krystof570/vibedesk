@@ -1,0 +1,22 @@
+name: Ověření veřejných katalogů a místního modelu
+on:
+  push:
+    branches: [release/v4.1-ai-connectivity]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  docs:
+    if: contains(github.event.head_commit.message, '[catalog]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 checks/catalog.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: public-docs
+          path: catalog-check/*.txt
+          retention-days: 7
