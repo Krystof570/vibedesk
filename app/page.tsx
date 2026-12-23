@@ -18,6 +18,8 @@ import { chatHistory, olderEvidence } from "./chat-history";
 import { ResponseError } from "../transport";
 import { routedEvents, type Candidate } from "./ai-routing";
 import { ProviderGuide, type Connection } from "./provider-setup";
+import { desktopPlatform } from "./desktop-platform";
+import { AIHub } from "./ai-hub";
 import {
   useCallback,
   memo,
@@ -240,6 +242,8 @@ type Status = {
   revision?: string;
   providers?: Connection[];
   personalKeys?: boolean;
+  desktop?: boolean;
+  openRouterOAuth?: boolean;
   temporary?: boolean;
   ai: boolean;
   git: boolean;
@@ -358,6 +362,23 @@ export default function Page() {
       });
     return checking.current;
   }, []);
+  useEffect(() => {
+    if (!status?.auth) return;
+    const url = new URL(location.href);
+    const flow = url.searchParams.get("openrouter");
+    if (flow !== "return" && flow !== "cancelled") return;
+    url.searchParams.delete("openrouter");
+    history.replaceState(null, "", url);
+    if (flow === "cancelled") {
+      notify("Připojení účtu OpenRouter nebylo dokončeno.");
+      return;
+    }
+    void attempt(async () => {
+      await api("openRouterOAuthFinish");
+      await check();
+      notify("Účet OpenRouter byl připojen.");
+    });
+  }, [status?.auth, check]);
   useEffect(() => {
     void check();
     db.table("desk")
@@ -581,7 +602,10 @@ function Desk({
     ? (status.providers?.filter((x) => x.enabled && !x.generationBlocked).map((x) => x.name) ?? [provider])
         .filter((name) => !u.disabled.includes(name))
     : [];
-  const providerReady = u.route === "Manual" ? connected.includes(provider) : connected.length > 0;
+  const routable = u.route === "Local"
+    ? connected.filter((name) => ["Ollama", "LMStudio", "LlamaCpp"].includes(name))
+    : connected;
+  const providerReady = u.route === "Manual" ? connected.includes(provider) : routable.length > 0;
   const [modal, M] = useState(() => status.personalKeys && !status.ai && s.guide ? "Průvodce AI" : ""),
     [query, Q] = useState(""),
     [collapsed, C] = useState(() => window.innerWidth < 900),
@@ -609,6 +633,25 @@ function Desk({
     last = useRef("");
   const [away, setAway] = useState(false);
   const importing = useRef(false);
+  const [folder, setFolder] = useState<{ name: string; count: number; skipped: number; git?: string[] }>();
+  async function importFolder() {
+    const native = desktopPlatform();
+    if (!native || importing.current || abort.current) return;
+    importing.current = true;
+    try {
+      const chosen = await native.openProject();
+      if (!chosen) return;
+      const { archive, ...summary } = chosen;
+      const item = await (await import("../formats")).read(new File([archive], chosen.name + ".zip"));
+      if (!alive.current || latest.current.current !== p.id || abort.current) return;
+      snapshot(p, "Před otevřením složky · " + item.name);
+      add(item);
+      setFolder(summary);
+      notify("Otevřena pracovní kopie složky " + item.name + ".");
+    } finally {
+      importing.current = false;
+    }
+  }
   const previewShot = useRef<{
     target: string;
     path: string;
@@ -1032,7 +1075,7 @@ function Desk({
     }
     if (!automatic) {
       if (u.execution.auto || job.intelligence === "Deep Work") {
-        const services = u.route === "Manual" ? [provider] : connected;
+        const services = u.route === "Manual" ? [provider] : routable;
         const remaining = job.plan && job.plan.batches.length - job.step;
         const used = u.usage.filter((entry) => entry.task === job.id).length;
         if (
@@ -1661,7 +1704,7 @@ function Desk({
       (!!stage && profile === "Deep Work" && s.model === free);
     const autoServices = u.route !== "Manual";
     const allowed = autoServices
-      ? connected.filter((name) => !run || run.providers.includes(name))
+      ? routable.filter((name) => !run || run.providers.includes(name))
       : connected.filter((name) => name === provider);
     if (!allowed.length) {
       waitForProvider("Připoj AI nebo zapni Automatický výběr.");
@@ -3015,6 +3058,7 @@ function Desk({
     if (modal === "Studio")
       return (
         <div className="studio menu">
+          <button onClick={() => show("Správa AI")}>Správa AI <ChevronRight /></button>
           {pages.map((x) => (
             <button key={x} onClick={() => show(x)}>
               {x}
@@ -3039,6 +3083,7 @@ function Desk({
           commit={commit}
           providers={status.providers || []}
           personalKeys={!!status.personalKeys}
+          openRouterOAuth={status.openRouterOAuth}
           refresh={providerChanged}
           retryAt={(name) => cooldownDeadline(name, cooldown.current[name] ?? 0)}
           show={show}
@@ -3105,9 +3150,19 @@ function Desk({
         </>
       );
     switch (modal) {
+      case "Správa AI":
+        return <AIHub show={show} desktop={!!status.desktop} prompt={c.draft} selectLocal={async (name) => {
+          await providerChanged(name);
+          u.disabled = u.disabled.filter((entry) => entry !== name);
+          u.provider = name;
+          u.route = "Local";
+          commit();
+          show();
+        }} />;
       case "Průvodce AI":
         return <ProviderGuide
           providers={status.providers || []} personalKeys={!!status.personalKeys}
+          openRouterOAuth={status.openRouterOAuth}
           refresh={providerChanged} busy={busy}
           finish={(auto) => {
             if (auto) u.route = "Auto";
@@ -3171,6 +3226,10 @@ function Desk({
           <>
             <button onClick={() => show("Začínáme")}>Průvodce</button>
             <button onClick={() => show("Průvodce AI")}>Průvodce připojením AI</button>
+            <button onClick={() => show("Správa AI")}>Správa AI</button>
+            {status.desktop
+              ? <a href="https://github.com/Krystof570/vibedesk/releases" target="_blank" rel="noopener noreferrer">Zkontrolovat aktualizace Desktopu</a>
+              : <a href="/desktop">Stáhnout VibeDesk Desktop</a>}
             <div className="row">
               <button onClick={() => commit({ dark: !s.dark })}>
                 {s.dark ? "Světlý" : "Tmavý"} režim
@@ -3225,6 +3284,19 @@ function Desk({
             <button disabled={busy} onClick={() => chooseFiles()}>
               Importovat
             </button>
+            {status.desktop && (
+              <>
+                <button disabled={busy} onClick={() => void attempt(importFolder)}>Otevřít místní složku</button>
+                <p>Složka se otevře jako pracovní kopie. Hotové soubory můžeš vyexportovat do ZIP.</p>
+                {folder && <details>
+                  <summary>{folder.name} · Git a soubory</summary>
+                  <p>{folder.count} načtených souborů · {folder.skipped} vynechaných položek</p>
+                  {folder.git
+                    ? folder.git.length ? <pre>{folder.git.join("\n")}</pre> : <p>Git nehlásí změny.</p>
+                    : <p>Git stav se nepodařilo načíst.</p>}
+                </details>}
+              </>
+            )}
             {s.projects.map((v) => (
               <div key={v.id} className="row">
                 <button

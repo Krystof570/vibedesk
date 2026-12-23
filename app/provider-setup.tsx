@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
-import { api } from "../client";
+import { api, attempt } from "../client";
 import type { Model, Usage } from "../studio";
+import { desktopPlatform } from "./desktop-platform";
 
 export type Connection = {
   name: string;
@@ -41,7 +42,22 @@ type Connections = {
   personalKeys: boolean;
   refresh: (provider: string) => void | Promise<void>;
   busy: boolean;
+  openRouterOAuth?: boolean;
 };
+
+export function ConnectOpenRouter() {
+  const [pending, setPending] = useState(false);
+  return <button disabled={pending} onClick={() => void attempt(async () => {
+    setPending(true);
+    try {
+      const { url } = await api("openRouterOAuthStart");
+      const destination = new URL(url);
+      if (destination.origin !== "https://openrouter.ai" || destination.pathname !== "/auth")
+        throw Error("Neplatná autorizační adresa OpenRouteru.");
+      location.assign(destination.href);
+    } finally { setPending(false); }
+  })}>Připojit účet OpenRouter</button>;
+}
 
 function stamp(time: number) {
   return new Date(time).toLocaleString("cs-CZ");
@@ -75,7 +91,9 @@ function ProviderCard({
     setResult("");
     try {
       if (action === "providerDisconnect") {
-        await api(action, { provider: item.name });
+        const platform = desktopPlatform();
+        if (platform) await platform.disconnectProvider(item.name);
+        else await api(action, { provider: item.name });
         setModels(undefined);
         await refresh(item.name);
         setResult("Vlastní klíč byl odstraněn.");
@@ -89,7 +107,10 @@ function ProviderCard({
       const credential = key.current?.value.trim();
       const path = resource.current?.value.trim();
       if (action === "providerConnect" && key.current) key.current.value = "";
-      const value = await api(action, {
+      const platform = desktopPlatform();
+      const value = platform && action === "providerConnect"
+        ? await platform.connectProvider(item.name, { key: credential ?? "", resource: path || undefined })
+        : await api(action, {
         provider: item.name,
         ...(action === "providerConnect" ? { key: credential, resource: path || undefined } : {}),
       });
@@ -97,7 +118,10 @@ function ProviderCard({
         setModels(undefined);
         await refresh(item.name);
       }
-      setResult(value.note || ("Připojení ověřeno · " + value.free + " bezplatných modelů."));
+      const note = value.note || ("Připojení ověřeno · " + value.free + " bezplatných modelů.");
+      setResult(note + (platform && action === "providerConnect"
+        ? (value.stored ? " Klíč byl uložen do systémového úložiště." : " Klíč zůstane do ukončení aplikace.")
+        : ""));
     } catch (error) {
       setResult(error instanceof Error ? error.message : "Připojení se nepodařilo.");
     } finally {
@@ -167,7 +191,7 @@ function ProviderCard({
 }
 
 export function ProviderConnections({
-  providers, personalKeys, refresh, busy, history, disabled, toggle, choose, selected, retryAt,
+  providers, personalKeys, refresh, busy, openRouterOAuth, history, disabled, toggle, choose, selected, retryAt,
 }: Connections & {
   history?: Usage[];
   disabled?: string[];
@@ -177,6 +201,8 @@ export function ProviderConnections({
   retryAt?: (name: string) => number;
 }) {
   return (
+    <>
+    {openRouterOAuth && !busy && <ConnectOpenRouter />}
     <div className="providerCards">
       {!personalKeys && <p>Vlastní klíče může povolit správce VibeDesku.</p>}
       {setup.map((item) => (
@@ -192,6 +218,7 @@ export function ProviderConnections({
         />
       ))}
     </div>
+    </>
   );
 }
 
@@ -212,7 +239,7 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
       {step === 1 && (
         <section>
           <h3>Připojení AI</h3>
-          <p>Stačí jedna služba. Další můžeš doplnit kdykoli v nastavení. Vlastní klíče zůstávají v přihlášené relaci.</p>
+          <p>Stačí jedna služba. Další můžeš doplnit kdykoli v nastavení.</p>
           <ProviderConnections {...props} />
         </section>
       )}

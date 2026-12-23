@@ -1,0 +1,62 @@
+import { _electron as electron, expect } from "@playwright/test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const root = await mkdtemp(path.join(tmpdir(), "vibedesk-native-"));
+const project = path.join(root, "project");
+const profile = path.join(root, "profile");
+const executablePath = process.env.VIBEDESK_ELECTRON;
+const appPath = process.env.VIBEDESK_ELECTRON_APP;
+if (!executablePath) throw Error("Set VIBEDESK_ELECTRON to the built executable.");
+await mkdir(project);
+await mkdir(profile);
+await writeFile(path.join(project, "index.html"), '<h1>Místní desktopový projekt</h1><button onclick="this.textContent=\'Funguje\'">Vyzkoušet náhled</button>');
+await writeFile(path.join(project, ".env.local"), "only-test-placeholder");
+
+const launch = () => electron.launch({
+  executablePath,
+  args: [...(appPath ? [appPath] : []), "--user-data-dir=" + profile],
+  env: { ...process.env },
+  chromiumSandbox: process.env.VIBEDESK_TEST_NO_SANDBOX !== "1",
+  timeout: 45000,
+});
+
+let native;
+try {
+  native = await launch();
+  const window = await native.firstWindow({ timeout: 45000 });
+  await expect(window.getByRole("dialog", { name: "Průvodce AI" })).toBeVisible({ timeout: 25000 });
+  await window.getByRole("button", { name: "Začít bez připojení" }).click();
+  const status = await window.evaluate(async () => {
+    const response = await fetch("/api", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "status" }),
+    });
+    return response.json();
+  });
+  expect(status.desktop).toBe(true);
+  expect(status.auth).toBe(true);
+  expect(status.ai).toBe(false);
+  expect(await window.evaluate(() => typeof window.require)).toBe("undefined");
+  await native.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, project);
+  await window.getByRole("button", { name: /^Projekty/ }).first().click();
+  await window.getByRole("button", { name: "Otevřít místní složku" }).click();
+  await expect(window.getByText("Otevřena pracovní kopie složky project.")).toBeVisible();
+  await window.getByText("Náhled", { exact: true }).click();
+  const frame = window.frameLocator('iframe[title="Živý náhled"]');
+  await frame.getByRole("button", { name: "Vyzkoušet náhled" }).click();
+  await expect(frame.getByRole("button", { name: "Funguje" })).toBeVisible();
+  await expect(window.locator("footer")).toContainText("Uloženo lokálně");
+  await native.close();
+  native = await launch();
+  const restored = await native.firstWindow({ timeout: 45000 });
+  await expect(restored.locator("footer")).toContainText("Uloženo lokálně");
+  await expect(restored.getByText("project", { exact: true }).first()).toBeVisible();
+  console.log("Desktop window, restricted API, native project import, interactive preview and restart verified.");
+} finally {
+  await native?.close().catch(() => {});
+  await rm(root, { recursive: true, force: true }).catch(() => {});
+}

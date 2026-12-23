@@ -15,23 +15,31 @@ const endpoints = {
   OpenAI: "https://api.openai.com/v1/",
   Custom: "",
 };
+export const localProvider = z.enum(["Ollama", "LMStudio", "LlamaCpp"]);
+export type LocalProvider = z.infer<typeof localProvider>;
+export const localModelId = z.string().regex(/^[A-Za-z0-9._:/-]{1,140}$/).refine((id) => !/cloud/i.test(id));
+const usableLocal = (id: string) => localModelId.safeParse(id).success;
 export function providers(
   own: Partial<Record<PersonalProvider, ProviderCredential>> = {},
   share = true,
+  activeLocal: Partial<Record<LocalProvider, string>> = {},
 ) {
   return Object.entries(endpoints).map(([name, url]) => {
     const env = name.toUpperCase(),
       personal = own[name as PersonalProvider],
       key = personal?.key ?? (share ? process.env[env + "_API_KEY"] : undefined);
-    const local = name === "Ollama" || name === "LMStudio" || name === "LlamaCpp",
+    const local = localProvider.safeParse(name).success,
       custom = name === "Custom";
     const base = custom ? process.env.CUSTOM_BASE_URL || "" : url;
+    const localModels = (process.env[env + "_LOCAL_MODELS"] ?? "").split(",").map((id) => id.trim()).filter(usableLocal);
+    const chosen = activeLocal[name as LocalProvider];
+    if (chosen) localModels.push(chosen);
     const enabled =
       process.env[env + "_DISABLED"] !== "1" &&
-      (local ? share && process.env[env + "_ENABLED"] === "1" : !!key) &&
+      (local ? !!chosen || (share && process.env[env + "_ENABLED"] === "1") : !!key) &&
       !!base;
     return {
-      name, key, enabled, local, base: base.replace(/\/*$/, "/"), env,
+      name, key, enabled, local, localModels, base: base.replace(/\/*$/, "/"), env,
       generationBlocked: !local && name !== "OpenRouter" && name !== "Gemini",
       source: personal ? "session" as const : "server" as const,
       resource: personal?.resource ?? process.env.GEMINI_KEY_RESOURCE,
@@ -152,10 +160,12 @@ const modelInfo = z.object({
     .object({ input_modalities: z.array(z.string()).optional() })
     .nullish(),
   meta: z.object({ n_ctx: z.number().int().positive().optional() }).optional(),
+  remote_host: z.string().nullish(),
+  remote_model: z.string().nullish(),
 });
-async function compatibleCatalog(p: Provider) {
+async function compatibleCatalog(p: Provider, probe = false) {
   const router = p.name === "OpenRouter";
-  if (!p.enabled && !router) throw Error("Poskytovatel není připojen.");
+  if (!p.enabled && !router && !probe) throw Error("Poskytovatel není připojen.");
   const url = new URL(p.base);
   if (
     !p.local &&
@@ -170,7 +180,7 @@ async function compatibleCatalog(p: Provider) {
     redirect: "error",
     headers: router ? {} : headers(p),
     cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(p.local ? 4000 : 15000),
   });
   const { data } = await readJson(r, "Katalog " + p.name);
   if (!Array.isArray(data)) throw Error("Neplatný katalog.");
@@ -182,11 +192,8 @@ async function compatibleCatalog(p: Provider) {
     // Only explicitly allowed local model IDs qualify for FREE ONLY.
     if (
       p.local &&
-      (!process.env[p.env + "_LOCAL_MODELS"]
-        ?.split(",")
-        .map((x) => x.trim())
-        .includes(m.id) ||
-        /cloud/i.test(m.id))
+      (!usableLocal(m.id) || m.remote_host || m.remote_model ||
+        (!probe && !p.localModels.includes(m.id)))
     )
       return [];
     return [
@@ -199,10 +206,16 @@ async function compatibleCatalog(p: Provider) {
         max: m.top_provider?.max_completion_tokens || undefined,
         params: m.supported_parameters || [],
         vision: m.architecture?.input_modalities?.includes("image") === true,
-        free: p.local || (router && free(m.pricing || {})),
+        free: (p.local && !probe) || (router && free(m.pricing || {})),
       },
     ];
   });
+}
+export async function discoverLocal(name: LocalProvider) {
+  const service = providers({}, false).find((p) => p.name === name)!;
+  if (process.env[service.env + "_DISABLED"] === "1") throw Error("Služba je vypnutá.");
+  const models = await compatibleCatalog(service, true);
+  return models.slice(0, 100).map(({ id, name, context_length }) => ({ id, name, context_length }));
 }
 
 const compatibleAdapter = {

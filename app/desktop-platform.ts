@@ -1,0 +1,32 @@
+type DesktopProviderResult = {
+  models: number;
+  free: number;
+  note?: string;
+  stored: boolean;
+};
+
+export type DesktopProject = {
+  name: string;
+  archive: Uint8Array<ArrayBuffer>;
+  count: number;
+  skipped: number;
+  git?: string[];
+};
+
+export type AgentHandoff = { name: string; detected: boolean; url: string };
+
+export type DesktopPlatform = {
+  info: () => Promise<{ vaultReady: boolean; vaultError: string; platform: string }>;
+  openProject: () => Promise<DesktopProject | null>;
+  connectProvider: (name: string, value: { key: string; resource?: string }) => Promise<DesktopProviderResult>;
+  disconnectProvider: (name: string) => Promise<{ ok: true; stored: boolean }>;
+  agentStatus: () => Promise<AgentHandoff[]>;
+};
+
+declare global {
+  interface Window { vibeDeskDesktop?: DesktopPlatform }
+}
+
+export function desktopPlatform() {
+  return typeof window === "undefined" ? undefined : window.vibeDeskDesktop;
+}

@@ -1,4 +1,5 @@
 export default {
+  ...(process.env.VIBEDESK_DESKTOP_BUILD === "1" ? { output: "standalone" } : {}),
   devIndicators: false,
   experimental: { cpus: 2 },
   async headers() {

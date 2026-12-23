@@ -46,6 +46,7 @@ type Props = {
   view: string;
   providers: Connection[];
   personalKeys: boolean;
+  openRouterOAuth?: boolean;
   refresh: (provider: string) => void | Promise<void>;
   retryAt: (name: string) => number;
   commit: () => void;
@@ -820,7 +821,7 @@ export function Studio(props: Props) {
             providers={providers} personalKeys refresh={props.refresh} busy={busy}
             history={u.usage} disabled={u.disabled} toggle={toggleProvider} choose={chooseProvider}
             selected={u.route === "Manual" ? { provider: u.provider, model: props.s.model } : undefined}
-            retryAt={props.retryAt}
+            retryAt={props.retryAt} openRouterOAuth={props.openRouterOAuth}
           />}
           <details>
             <summary>Nastavení pro správce</summary>

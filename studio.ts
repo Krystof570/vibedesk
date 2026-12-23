@@ -15,6 +15,7 @@ export const modes = [
   "DEBUG",
 ] as const;
 export const routes = [
+  "Local",
   "Manual",
   "Auto",
   "Fast",

@@ -1,9 +1,9 @@
 {
   "name": "vibedesk",
-  "version": "3.3.0-rc.1",
+  "version": "4.0.0-rc.1",
   "description": "Osobní pracovní prostředí VibeDesk",
   "scripts": {
-    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts multi-provider.test.ts",
+    "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts multi-provider.test.ts desktop/desktop.test.mjs desktop/desktop-api.test.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
@@ -11,7 +11,9 @@
     "lint": "eslint app *.ts",
     "test:e2e": "playwright test",
     "postinstall": "node scripts/prepare-assets.mjs",
-    "start:local": "node scripts/start-local.mjs"
+    "start:local": "node scripts/start-local.mjs",
+    "build:desktop": "node desktop/build.mjs",
+    "prepare:desktop": "node desktop/build.mjs --prepare"
   },
   "keywords": [],
   "author": "",
@@ -52,6 +54,8 @@
     "@types/react-dom": "^19.3.0",
     "@types/turndown": "^5.0.6",
     "@typescript-eslint/parser": "^8.76.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "esbuild-wasm": "0.28.2",
     "eslint": "^10.17.0",
@@ -67,6 +71,19 @@
     },
     "pptxgenjs": {
       "image-size": "2.4.0"
+    },
+    "app-builder-lib": {
+      "semver": "7.8.6",
+      "minimatch": "11.0.22",
+      "plist": "6.0.2",
+      "tar": "8.1.12"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.22",
+      "plist": "6.0.2"
+    },
+    "@electron/osx-sign": {
+      "plist": "6.0.2"
     }
   },
   "private": true

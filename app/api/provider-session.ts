@@ -23,23 +23,37 @@ export const personalKeysAvailable = () => !!encryptionKey();
 const cookieName = (name: PersonalProvider) => "desk-ai-" + name.toLowerCase();
 const authData = (session: string, name: PersonalProvider) => "vibedesk-ai-v1:" + name + ":" + session;
 
+export function sealSessionValue(value: unknown, binding: string) {
+  const key = encryptionKey();
+  if (!key) throw Error("Relace pro klíče není nastavená.");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(binding));
+  const data = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
+}
+
+export function openSessionValue(value: string | undefined, binding: string): unknown {
+  const key = encryptionKey();
+  if (!key || !value || value.length > 3000) return;
+  try {
+    const sealed = Buffer.from(value, "base64url");
+    const cipher = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12));
+    cipher.setAAD(Buffer.from(binding));
+    cipher.setAuthTag(sealed.subarray(12, 28));
+    const plain = Buffer.concat([cipher.update(sealed.subarray(28)), cipher.final()]);
+    return JSON.parse(plain.toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 export function credentials(req: NextRequest, session: string) {
   const result: Partial<Record<PersonalProvider, ProviderCredential>> = {};
-  const key = encryptionKey();
-  if (!key) return result;
   for (const name of personalProviders) {
     const cookie = req.cookies.get(cookieName(name))?.value;
-    if (!cookie || cookie.length > 2000) continue;
-    try {
-      const sealed = Buffer.from(cookie, "base64url");
-      const cipher = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12));
-      cipher.setAAD(Buffer.from(authData(session, name)));
-      cipher.setAuthTag(sealed.subarray(12, 28));
-      const plain = Buffer.concat([cipher.update(sealed.subarray(28)), cipher.final()]);
-      result[name] = providerCredential.parse(JSON.parse(plain.toString("utf8")));
-    } catch {
-      // Invalid, rotated or issued to a different authenticated session.
-    }
+    const entry = providerCredential.safeParse(openSessionValue(cookie, authData(session, name)));
+    if (entry.success) result[name] = entry.data;
   }
   return result;
 }
@@ -50,16 +64,7 @@ export function setCredential(
   name: PersonalProvider,
   credential?: ProviderCredential,
 ) {
-  let value = "";
-  if (credential) {
-    const key = encryptionKey();
-    if (!key) throw Error("Relace pro klíče není nastavená.");
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", key, iv);
-    cipher.setAAD(Buffer.from(authData(session, name)));
-    const data = Buffer.concat([cipher.update(JSON.stringify(credential)), cipher.final()]);
-    value = Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
-  }
+  const value = credential ? sealSessionValue(credential, authData(session, name)) : "";
   response.cookies.set(cookieName(name), value, {
     sameSite: "strict", httpOnly: true, secure: !!process.env.DESK_ORIGIN,
     path: "/api", maxAge: credential ? lifetime : 0,

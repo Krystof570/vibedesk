@@ -1,0 +1,63 @@
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const intermediate = path.join(root, ".desktop-build");
+const appDir = path.join(intermediate, "app");
+const server = path.join(root, ".next", "standalone");
+const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+
+if (!process.argv.includes("--reuse-next")) {
+  const built = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build", "--webpack"], {
+    cwd: root, env: { ...process.env, VIBEDESK_DESKTOP_BUILD: "1", NEXT_TELEMETRY_DISABLED: "1" },
+    stdio: "inherit",
+  });
+  if (built.status !== 0) process.exit(built.status ?? 1);
+}
+
+await mkdir(appDir, { recursive: true });
+await cp(path.join(root, ".next", "static"), path.join(server, ".next", "static"), { recursive: true });
+await cp(path.join(root, "public"), path.join(server, "public"), { recursive: true });
+await cp(path.join(root, "desktop", "preload.cjs"), path.join(appDir, "preload.cjs"));
+await writeFile(path.join(appDir, "package.json"), JSON.stringify({
+  name: "vibedesk-desktop", productName: "VibeDesk Desktop", version: pkg.version, main: "main.mjs",
+  type: "module", private: true, description: pkg.description, author: "VibeDesk",
+}, null, 2));
+await build({
+  entryPoints: [path.join(root, "desktop", "main.mjs")],
+  outfile: path.join(appDir, "main.mjs"),
+  bundle: true, platform: "node", format: "esm", target: "node24", external: ["electron"],
+});
+
+if (process.argv.includes("--prepare")) process.exit(0);
+const { build: pack, Platform, Arch } = await import("electron-builder");
+const linux = process.argv.includes("--linux");
+const windowsTargets = process.argv.includes("--portable") ? ["nsis", "portable"] : ["nsis"];
+await pack({
+  projectDir: root,
+  config: {
+    appId: "cz.vibedesk.desktop", productName: "VibeDesk Desktop",
+    electronVersion: pkg.devDependencies.electron,
+    ...(process.env.VIBEDESK_ELECTRON_DIST ? { electronDist: process.env.VIBEDESK_ELECTRON_DIST } : {}),
+    directories: { app: appDir, output: path.join(intermediate, "dist") },
+    files: ["main.mjs", "preload.cjs", "package.json"],
+    extraResources: [{ from: server, to: "workspace-server", filter: [
+      "**/*", "**/.*", "!**/.env*", "!**/.git/**", "!**/.git", "!**/*.pem", "!**/*.key",
+    ] }],
+    npmRebuild: false,
+    win: { signAndEditExecutable: false },
+    nsis: {
+      artifactName: "VibeDesk-Desktop-${version}-${arch}-Setup.${ext}",
+      oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true,
+      deleteAppDataOnUninstall: false,
+    },
+    portable: { artifactName: "VibeDesk-Desktop-${version}-${arch}-Portable.${ext}" },
+    linux: { category: "Development" },
+    publish: null,
+  },
+  targets: linux ? Platform.LINUX.createTarget(["dir"], Arch.x64) : Platform.WINDOWS.createTarget(windowsTargets, Arch.x64),
+  publish: "never",
+});
