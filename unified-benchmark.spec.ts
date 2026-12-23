@@ -252,7 +252,7 @@ test("a malformed model catalogue keeps the model dialog and the chat usable", a
   await page.getByTitle("Free only", { exact: true }).click();
   await expect(page.getByRole("dialog", { name: "AI modely" })).toBeVisible();
   await expect(
-    page.getByText("Katalog modelů je nedostupný.", { exact: true }),
+    page.getByText("Katalog modelů je nedostupný. Zkus okno otevřít znovu.", { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".box textarea")).toBeEditable();

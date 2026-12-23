@@ -337,7 +337,7 @@ test("a removed document can be restored from its automatic recovery point", asy
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Nástroje Pro" }).click();
   await page.getByRole("button", { name: "Body obnovy", exact: true }).click();
-  await page.getByText(/Před odstraněním · Nový dokument/).click();
+  await page.locator("summary").filter({ hasText: "Před odstraněním · Nový dokument" }).click();
   await page
     .getByRole("button", { name: "Obnovit položku", exact: true })
     .click();

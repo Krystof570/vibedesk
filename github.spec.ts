@@ -226,6 +226,7 @@ test("private GitHub files can be imported, edited, reviewed and sent as a PR on
     }
   });
   await page.goto("/");
+  await click("Nástroje Pro");
   await click("GitHub");
   await page
     .getByPlaceholder("github_pat_…")
@@ -252,6 +253,7 @@ test("private GitHub files can be imported, edited, reviewed and sent as a PR on
   await page.getByTitle("Odeslat", { exact: true }).click();
   await click("Zkontrolovat změnu");
   await click("Přijmout");
+  await click("Nástroje Pro");
   await click("GitHub");
   await branch();
   await page

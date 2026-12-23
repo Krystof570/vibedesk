@@ -179,6 +179,7 @@ test("Business Workspace: chapters, expenses, visual edit, diagnostics, recovery
   await item("Grafy", "Přehled");
   await expect(p.locator("canvas")).toBeVisible();
   await item("Aplikace", "Výdaje");
+  await go("Nástroje Pro");
   await go("Body obnovy");
   await go("Vytvořit bod obnovy");
   await p
@@ -223,6 +224,7 @@ test("Business Workspace: chapters, expenses, visual edit, diagnostics, recovery
   await f.locator("#add").click();
   await expect(f.locator("#total")).toHaveText("88");
   expect(errors.splice(0)).toEqual(["test-debug"]);
+  await go("Nástroje Pro");
   await go("Body obnovy");
   await p
     .getByRole("dialog")

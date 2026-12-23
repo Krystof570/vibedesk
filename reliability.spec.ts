@@ -195,6 +195,7 @@ test("GitHub panel reads mock repo, branch, commits and blob", async ({
   );
   await p.goto("/");
   const click = (s: string) => p.getByText(s, { exact: true }).click();
+  await click("Nástroje Pro");
   await click("GitHub");
   await click("Načíst repozitáře");
   await p.getByPlaceholder("vlastník/repozitář").fill("demo/finance");
