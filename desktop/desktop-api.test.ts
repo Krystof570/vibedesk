@@ -123,3 +123,78 @@ test("custom catalogs never fetch internal addresses and Anthropic diagnostics n
   expect(anthropic.generationBlocked).toBe(true);
   expect(await catalog(anthropic)).toMatchObject([{ id: "mock-claude", free: false }]);
 });
+
+test.each([401, 403, 429, 500, 502, 503])("HTTP %s blocks repeated inference and keeps upstream details private", async (status) => {
+  const access = random("diagnostics");
+  const control = random("restore");
+  vi.stubEnv("DESK_DESKTOP_ACCESS", access);
+  vi.stubEnv("DESK_DESKTOP_CONTROL", control);
+  const post = (action: string, fields: object) => POST(convert(local, action, fields, {
+    "X-VibeDesk-Desktop": access, "X-VibeDesk-Control": control,
+  }));
+  const provider = "OpenRouter";
+  const model = "example/audit:free";
+  const key = "test-diagnostic-" + status;
+  const chat = { provider, model, paid: false, messages: [{ role: "user", content: "Shrň přílohu." }] };
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/models")) return Response.json({ data: [
+      { id: model, context_length: 32000, pricing: { prompt: "0", completion: "0" } },
+    ] });
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(JSON.parse(String(init.body)).provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0 });
+    return Response.json({ error: {
+      message: status === 429 ? "Rate limit exceeded: free-models-per-day" : key,
+      metadata: {raw: key},
+    } }, { status, headers: status === 429 ? { "Retry-After": "240" } : {} });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    expect((await post("desktopRestore", { provider, credential: {key} })).status).toBe(200);
+    for (let i=0; i<3; i++) {
+      const result = await post("chat", chat);
+      expect(result.status).toBe(status);
+      const text = await result.text();
+      expect(text).not.toContain(key);
+      if (status === 429) {
+        expect(Number(result.headers.get("retry-after"))).toBeGreaterThan(220);
+        if (!i) expect(text).toContain("Denní kvóta");
+      }
+    }
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    await post("desktopRestore", {provider, credential:null});
+  }
+});
+
+test.each([["LMStudio", 1234], ["Ollama", 11434]] as const)(
+  "%s only streams the approved local model with no cloud fallback", async (provider, port) => {
+    const access = random("local-" + port);
+    vi.stubEnv("DESK_DESKTOP_ACCESS", access);
+    const post = (action: string, fields: object) => POST(convert(local, action, fields, {
+      "X-VibeDesk-Desktop": access,
+    }));
+    const model = "desktop-local";
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      requests.push(url);
+      if (url.endsWith("/models")) return Response.json({data:[{id:model,context_length:32000}]});
+      expect(init.redirect).toBe("error");
+      expect(JSON.parse(String(init.body)).model).toBe(model);
+      const event = {choices:[{delta:{content:"Zkušební text"},finish_reason:"stop"}]};
+      return new Response("data: "+JSON.stringify(event)+"\n\ndata: [DONE]\n\n",
+        { headers: {"Content-Type":"text/event-stream"} });
+    });
+    try {
+      expect((await post("desktopLocalSelect", {provider, model, confirmedLocal:true})).status).toBe(200);
+      const chat = {provider, model, paid:false, messages:[{role:"user",content:"Zkouška"}]};
+      expect((await post("chat", {...chat,paid:true})).status).toBe(403);
+      const result = await post("chat", chat);
+      const text = await result.text();
+      expect(text).toContain("Zkušební text");
+      expect(text).toContain("[DONE]");
+      expect(requests).toEqual(["models","models","chat/completions"].map(path => "http://127.0.0.1:"+port+"/v1/"+path));
+    } finally {
+      await post("desktopLocalSelect", {provider,model:null});
+    }
+  },
+);
