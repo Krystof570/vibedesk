@@ -1,0 +1,64 @@
+name: VibeDesk Desktop Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/v4.0-universal-workspace]
+    paths:
+      - .github/workflows/desktop-windows.yml
+      - desktop/**
+      - app/**
+      - '*.ts'
+      - package.json
+      - package-lock.json
+      - next.config.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-win-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit
+      - run: npm run build:desktop -- --portable
+      - name: Install and verify Desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem .desktop-build/dist -Filter '*-Setup.exe' | Select-Object -First 1
+          if (-not $installer -or $installer.Length -lt 10MB) { throw 'Windows installer is incomplete' }
+          $location = Join-Path $env:RUNNER_TEMP 'VibeDeskDesktopInstall'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$location" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Setup exit code $($process.ExitCode)" }
+          $env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
+          if (-not (Test-Path $env:VIBEDESK_ELECTRON)) { throw 'Desktop executable is missing after setup' }
+          node desktop/smoke.mjs
+      - name: Calculate SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem .desktop-build/dist -Filter 'VibeDesk-Desktop-*.exe' | Sort-Object Name |
+            ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $($_.Name)" } |
+            Set-Content -Encoding ascii .desktop-build/dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vibedesk-windows-x64
+          path: |
+            .desktop-build/dist/VibeDesk-Desktop-*.exe
+            .desktop-build/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
