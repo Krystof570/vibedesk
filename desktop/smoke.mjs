@@ -71,7 +71,7 @@ try {
   }, project);
   await window.getByRole("button", { name: /^Projekty/ }).first().click();
   await window.getByRole("button", { name: "Otevřít místní složku" }).click();
-  await expect(window.getByText("Otevřena pracovní kopie složky projekt Žluťoučký.")).toBeVisible();
+  await expect(window.getByText(/Otevřena pracovní kopie složky projekt Žluťoučký\./)).toBeVisible();
   await window.getByText("Náhled", { exact: true }).click();
   const frame = window.frameLocator('iframe[title="Živý náhled"]');
   await frame.getByRole("button", { name: "Vyzkoušet náhled" }).click();

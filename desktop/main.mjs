@@ -190,6 +190,16 @@ function createWindow() {
       headers["X-VibeDesk-Desktop"] = access;
     callback({ requestHeaders: headers });
   });
+  webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning", title: "VibeDesk Desktop",
+      message: "Některé změny ještě nejsou uložené.",
+      detail: "Před zavřením počkej na uložení nebo stáhni zálohu.",
+      buttons: ["Zůstat v aplikaci", "Zavřít bez uložení"], defaultId: 0, cancelId: 0,
+    });
+    // Electron uses preventDefault here to override the renderer's veto.
+    if (choice === 1) event.preventDefault();
+  });
   webContents.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== origin) event.preventDefault();
   });
@@ -232,7 +242,7 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus();
   });
   app.on("window-all-closed", () => app.quit());
-  app.on("before-quit", () => { closing = true; child?.kill(); });
+  app.on("will-quit", () => { closing = true; child?.kill(); });
   app.whenReady().then(start).catch((error) => {
     dialog.showErrorBox("VibeDesk Desktop", error instanceof Error ? error.message : "Aplikaci se nepodařilo spustit.");
     app.quit();

@@ -322,6 +322,19 @@ function initial(): State {
     guide: true,
   };
 }
+function prepareRestoredProject(project: Project, model: string) {
+  project.studio.model ??= model;
+  if (!project.items.some((item) => item.id === project.panel)) project.panel = "";
+  for (const job of project.studio.tasks)
+    if (["Probíhá", "Plánování"].includes(job.status))
+      record(job, "Pozastaveno", "Pracovní prostor byl obnoven");
+}
+
+function prepareRestoredState(state: State) {
+  for (const project of state.projects) prepareRestoredProject(project, state.model);
+  state.model = state.projects.find((project) => project.id === state.current)!.studio.model!;
+}
+
 export default function Page() {
   const [connectionError, setConnectionError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -455,9 +468,10 @@ function Workspace({ realm, status, refresh, connection, notice, clearNotice }: 
   const revision = useRef(0);
   const queued = useRef<State | undefined>(undefined);
   const writing = useRef(false);
+  const unsaved = useRef(false);
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
-      if (writing.current) event.preventDefault();
+      if (unsaved.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", guard);
     let active = true;
@@ -465,13 +479,7 @@ function Workspace({ realm, status, refresh, connection, notice, clearNotice }: 
       if (!active) return;
       revision.current = stored?.revision || 0;
       const state = stored ? backup.parse(stored.data) : initial();
-      for (const project of state.projects) {
-        project.studio.model ??= state.model;
-        for (const job of project.studio.tasks)
-          if (["Probíhá", "Plánování"].includes(job.status))
-            record(job, "Pozastaveno", "Stránka byla obnovena");
-      }
-      state.model = state.projects.find((project) => project.id === state.current)!.studio.model!;
+      prepareRestoredState(state);
       set(state);
     }).catch(() => {
       if (active) setStartupError("Nelze načíst úložiště. Data nebyla přepsána.");
@@ -500,6 +508,7 @@ function Workspace({ realm, status, refresh, connection, notice, clearNotice }: 
         });
         revision.current = expected + 1;
       }
+      unsaved.current = false;
       setSaveError("");
     } catch (error) {
       // The visible state still holds the newest draft, including edits made during the failed write.
@@ -516,6 +525,7 @@ function Workspace({ realm, status, refresh, connection, notice, clearNotice }: 
   }
   function update(next: State) {
     set({ ...next });
+    unsaved.current = true;
     queued.current = next;
     void saveQueued();
   }
@@ -676,12 +686,16 @@ function Desk({
       const chosen = await native.openProject();
       if (!chosen) return;
       const { archive, ...summary } = chosen;
-      const item = await (await import("../formats")).read(new File([archive], chosen.name + ".zip"));
+      const item = await (await import("../formats")).read(new File([archive], chosen.name + ".zip"), (skipped) => {
+        summary.skipped += skipped;
+        summary.count -= skipped;
+      });
       if (!alive.current || latest.current.current !== p.id || abort.current) return;
       snapshot(p, "Před otevřením složky · " + item.name);
       add(item);
       setFolder(summary);
-      notify("Otevřena pracovní kopie složky " + item.name + ".");
+      notify("Otevřena pracovní kopie složky " + item.name + "." +
+        (summary.skipped ? " Vynecháno položek: " + summary.skipped + "." : ""));
     } finally {
       importing.current = false;
     }
@@ -3920,6 +3934,7 @@ function Desk({
                   const restored = project.safeParse(v.project);
                   if (!restored.success) throw Error("Soubor neobsahuje platný projekt VibeDesku.");
                   const imported = restored.data;
+                  prepareRestoredProject(imported, free);
                   snapshot(p, "Před importem projektu");
                   switchTo({ ...imported, id: uid() }, true);
                 } else {
@@ -3934,6 +3949,7 @@ function Desk({
                     })) !== null &&
                     sameWorkspace()
                   ) {
+                    prepareRestoredState(restored.data);
                     restoreWorkspace(restored.data);
                   }
                 }

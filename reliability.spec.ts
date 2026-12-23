@@ -244,6 +244,10 @@ test("old IndexedDB row without revision survives upgrade and quota error", asyn
   });
   await p.locator(".box textarea").fill("Neuloženo");
   await expect(p.locator("strong[role=alert]")).toContainText("Zápis selhal");
+  p.once("dialog", async (dialog) => {
+    expect(dialog.type()).toBe("beforeunload");
+    await dialog.accept();
+  });
   await p.reload();
   await expect(p.locator(".box textarea")).toHaveValue("Upraveno");
 });

@@ -6,7 +6,9 @@ import {
   encodedAssetLength, encodeRaster, maxAssetBytes, maxTotalBase64Length,
   rasterMime, webAssets, type WebAssets,
 } from "./web-assets";
-export async function read(f: File) {
+export async function read(f: File, reportSkipped = (count: number) =>
+  notify("ZIP nebyl načten celý. Vynecháno souborů: " + count +
+    ". Zkontroluj velikost, kódování a citlivé údaje. Původní archiv si ponech.")) {
   if (f.size > 8000000) throw Error("Limit 8 MB");
   const ext = f.name.split(".").pop()!.toLowerCase(),
     a = create(
@@ -26,6 +28,7 @@ export async function read(f: File) {
   if (["docx", "xlsx", "zip", "pptx"].includes(ext)) {
     let total = 0,
       count = 0,
+      fileCount = 0,
       encodedImages = 0;
     let zip: ReturnType<typeof unzipSync>;
     try {
@@ -33,6 +36,7 @@ export async function read(f: File) {
       filter: (entry) => {
         if ((total += entry.originalSize) > 24000000 || ++count > 1500)
           throw Error("Velký archiv");
+        if (!entry.name.endsWith("/")) fileCount++;
         if (ext === "pptx")
           return (
             entry.originalSize < 500000 &&
@@ -82,6 +86,8 @@ export async function read(f: File) {
         }
         d.assets = webAssets.parse(assets);
       }
+      const skipped = fileCount - Object.keys(d.files).length - Object.keys(assets).length;
+      if (skipped > 0) reportSkipped(skipped);
       return a;
     }
   }
