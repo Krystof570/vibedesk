@@ -1,6 +1,6 @@
 {
   "name": "vibedesk",
-  "version": "4.0.0-rc.3",
+  "version": "4.0.0-rc.4",
   "description": "Osobní pracovní prostředí VibeDesk",
   "scripts": {
     "test": "vitest run core.test.ts project-workspace.test.ts quality.test.ts web-quality.test.ts multi-provider.test.ts desktop/desktop.test.mjs desktop/desktop-api.test.ts google-auth.test.ts",

@@ -1,4 +1,5 @@
 # Use a clean, disposable runner. Never replace an interactive user's install.
+param([string]$CandidateDirectory)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_OS -ne 'Windows' -or $env:AUDIT_RUNNER -ne 'github-hosted') {
   throw 'Tento test vyžaduje čistý Windows runner GitHubu.'
@@ -6,7 +7,8 @@ if ($env:RUNNER_OS -ne 'Windows' -or $env:AUDIT_RUNNER -ne 'github-hosted') {
 $release = Get-Content "$PSScriptRoot/distribution.json" -Raw | ConvertFrom-Json
 $work = Join-Path $env:RUNNER_TEMP 'Příliš žluťoučký kůň'
 New-Item -ItemType Directory -Path $work | Out-Null
-foreach ($asset in @($release.windows, $release.portable)) {
+$assets = if ($CandidateDirectory) { @($release.windows) } else { @($release.windows, $release.portable) }
+foreach ($asset in $assets) {
   $path = Join-Path $work $asset.name
   Invoke-WebRequest "https://github.com/Krystof570/vibedesk/releases/download/$($release.release)/$($asset.name)" -OutFile $path
   if ((Get-Item $path).Length -ne $asset.bytes -or (Get-FileHash $path -Algorithm SHA256).Hash -ne $asset.sha256) {
@@ -43,11 +45,59 @@ function Test-NativeWindow($exe) {
   Assert-DesktopClosed
 }
 
-Test-NativeWindow (Join-Path $work $release.portable.name)
+function Install-Desktop($file) {
+  $setup = Start-Process -FilePath $file -ArgumentList '/S', '/currentuser', "/D=$location" -PassThru
+  if (-not $setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw 'Instalace selhala.' }
+  if (-not (Test-Path $env:VIBEDESK_ELECTRON)) { throw 'Po instalaci chybí spustitelný soubor.' }
+}
+
+function Test-OccupiedPort($userData) {
+  $file = Join-Path $userData 'workspace-port'
+  $port = [int](Get-Content $file -Raw)
+  $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+  $listener.Start()
+  try {
+    $process = Start-Process -FilePath $env:VIBEDESK_ELECTRON -ArgumentList "--user-data-dir=`"$userData`"" -PassThru
+    for ($i = 0; $i -lt 100 -and $process.MainWindowHandle -eq 0; $i++) {
+      Start-Sleep -Milliseconds 250
+      $process.Refresh()
+    }
+    if ($process.MainWindowTitle -ne 'VibeDesk Desktop' -or -not $process.CloseMainWindow() -or
+        -not $process.WaitForExit(20000) -or $listener.Pending() -or [int](Get-Content $file -Raw) -ne $port) {
+      throw 'Obsazený port nebyl bezpečně odmítnut.'
+    }
+    Write-Host 'Obsazený port odmítnut bez připojení k cizímu serveru a bez změny profilu.'
+  } finally { $listener.Stop() }
+  Assert-DesktopClosed
+}
+
 $location = Join-Path $work 'Instalace VibeDesk'
-$setup = Start-Process -FilePath (Join-Path $work $release.windows.name) -ArgumentList '/S', '/currentuser', "/D=$location" -PassThru
-if (-not $setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw 'Instalace selhala.' }
 $env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
+if ($CandidateDirectory) {
+  $version = (Get-Content "$PSScriptRoot/../package.json" -Raw | ConvertFrom-Json).version
+  $prefix = "VibeDesk-Desktop-$version-x64"
+  $checksums = Get-Content (Join-Path $CandidateDirectory 'SHA256SUMS.txt')
+  foreach ($kind in @('Setup', 'Portable')) {
+    $file = Get-Item (Join-Path $CandidateDirectory "$prefix-$kind.exe")
+    $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($file.Length -lt 10MB -or "$hash  $($file.Name)" -notin $checksums) { throw 'Chybná integrita sestavení.' }
+    Write-Host "SHA256 $hash $($file.Length) $($file.Name)"
+  }
+  Test-NativeWindow (Join-Path $CandidateDirectory "$prefix-Portable.exe")
+  $userData = Join-Path $work 'Původní profil'
+  Install-Desktop (Join-Path $work $release.windows.name)
+  node desktop/lifecycle.mjs seed $userData ($release.release.TrimStart('v'))
+  if ($LASTEXITCODE -ne 0) { throw 'Nelze připravit původní projekt.' }
+  Assert-DesktopClosed
+  Install-Desktop (Join-Path $CandidateDirectory "$prefix-Setup.exe")
+  Test-OccupiedPort $userData
+  node desktop/lifecycle.mjs verify $userData $version
+  if ($LASTEXITCODE -ne 0) { throw 'Kontrola aktualizace nebo obnovy selhala.' }
+  Assert-DesktopClosed
+} else {
+  Test-NativeWindow (Join-Path $work $release.portable.name)
+  Install-Desktop (Join-Path $work $release.windows.name)
+}
 Test-NativeWindow $env:VIBEDESK_ELECTRON
 $env:VIBEDESK_AUDIT_SHOTS = 'audit-shots'
 node desktop/smoke.mjs

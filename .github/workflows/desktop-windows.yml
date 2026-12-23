@@ -3,6 +3,7 @@ name: VibeDesk Desktop Windows
 on:
   workflow_dispatch:
   push:
+    branches: [release/v4.0-final-audit]
     tags: ['v4.0.*']
 
 permissions:
@@ -14,6 +15,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -55,6 +57,18 @@ jobs:
           Get-ChildItem .desktop-build/dist -Filter 'VibeDesk-Desktop-*.exe' | Sort-Object Name |
             ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $($_.Name)" } |
             Set-Content -Encoding ascii .desktop-build/dist/SHA256SUMS.txt
+      - name: Spuštění, obsazený port, aktualizace, obnova a odinstalace
+        timeout-minutes: 9
+        shell: pwsh
+        env:
+          AUDIT_RUNNER: ${{ runner.environment }}
+        run: ./desktop/windows-audit.ps1 -CandidateDirectory (Resolve-Path .desktop-build/dist).Path
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-audit
+          path: audit-shots/*.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         with:
           name: vibedesk-windows-x64
@@ -63,22 +77,6 @@ jobs:
             .desktop-build/dist/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
-      - name: Install and verify Desktop
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = Get-ChildItem .desktop-build/dist -Filter '*-Setup.exe' | Select-Object -First 1
-          if (-not $installer -or $installer.Length -lt 10MB) { throw 'Windows installer is incomplete' }
-          $location = Join-Path $env:RUNNER_TEMP 'VibeDeskDesktopInstall'
-          Write-Host "Starting unattended setup"
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', '/currentuser', "/D=$location" -PassThru
-          if (-not $process.WaitForExit(120000)) { throw 'Unattended setup did not finish in two minutes' }
-          if ($process.ExitCode -ne 0) { throw "Setup exit code $($process.ExitCode)" }
-          $env:VIBEDESK_ELECTRON = Join-Path $location 'VibeDesk Desktop.exe'
-          if (-not (Test-Path $env:VIBEDESK_ELECTRON)) { throw 'Desktop executable is missing after setup' }
-          Write-Host "Launching the installed Electron application"
-          node desktop/smoke.mjs
   attach-to-draft:
     if: github.ref_type == 'tag'
     needs: build
