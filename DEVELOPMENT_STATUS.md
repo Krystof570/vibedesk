@@ -1,3 +1,11 @@
+# VibeDesk 4.0 · závěrečný audit RC4
+
+Větev `release/v4.0-final-audit` navazuje na `4db2dc2`. [Report a snímky](FINAL_AUDIT_REPORT.md) · [Windows x64](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4)
+
+Opraveno ukládání a obnova rozpracované práce, směrování v lokálním režimu, opakování diagnostiky, bezpečnost importu a viditelnost stahování na mobilu. Lint, kontrola typů, sestavení, 119/119 testů a 92/92 prohlížečových scénářů prošly. Oba audity npm vrátily nulu. Na Windows prošla instalace, přenosná verze, aktualizace RC3 → RC4, kolize portu, restart, výpadek místního serveru a odinstalace.
+
+Web nebyl nasazen. Programy jsou nepodepsané. Před předáním ověř na cílovém počítači obnovu vlastní zálohy a se souhlasem příjemce skutečnou dostupnost bezplatné AI. Živý Google OAuth ani modely audit neověřil.
+
 # VibeDesk 4.0 · kandidát `4.0.0-rc.3`
 
 Větev `release/v4.0-universal-workspace` vychází z `e929f1c`. Web a Electron Desktop sdílejí pracovní prostor. Web může používat schválené Google účty a záložní heslo. Oddělené relace mají vlastní API klíče a místní projektová data.

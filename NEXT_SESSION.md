@@ -1,3 +1,11 @@
+# Navázání po auditu RC4
+
+Výchozí stav je [auditní větev](https://github.com/Krystof570/vibedesk/tree/release/v4.0-final-audit). [Výsledky a rozsah testů](FINAL_AUDIT_REPORT.md) · [vydání pro Windows](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4).
+
+1. Na zařízení příjemce zkontroluj původ a SHA-256, zálohu, obnovu po restartu a reakci SmartScreen. Neobcházej ochranu systému.
+2. V oddělené relaci zkontroluj oficiální přihlášení k bezplatné službě, jednu generaci, revizi a další cílenou změnu. Při nejasné ceně nebo kvótě nepokračuj. Pro srovnání použij pět zadání z reportu. U živých pokusů odděl model, cenu a výsledek od přehrávání podkladů.
+3. Doplň měření při několikahodinové práci na slabším stroji, opakuj latenci chatu a prověř možnosti podpisu Windows. Produkce a hlavní větev zůstaly beze změny.
+
 # Navázání na VibeDesk 4.0
 
 Kód Webu a Desktopu je na `release/v4.0-universal-workspace`. Distribuční kandidát Windows používá tag `v4.0.0-rc.3`. [Instalátor a přenosná verze](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.3) [Report 4.0](VIBEDESK_4.0_REPORT.md)

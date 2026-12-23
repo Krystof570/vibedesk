@@ -1,3 +1,33 @@
+# Závěrečný audit 4.0.0-rc.4
+
+Ověřeno na Node 24 a po čisté instalaci přes `npm ci`. Používej izolovanou kopii bez soukromých klíčů a čerstvé profily. Testy API modelů pracují s připravenými odpověďmi. [Výsledky, rizika a screenshoty](FINAL_AUDIT_REPORT.md)
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:e2e
+npm audit
+npm audit --omit=dev
+```
+
+Zvlášť lze spustit `npm run test:e2e -- final-audit.spec.ts reliability.spec.ts desktop-download.spec.ts pro.spec.ts`. Kontroluje se mimo jiné chyba zápisu, obnova úloh, ZIP, místní režim se snímky a přístup k oběma odkazům pouhým svislým posouváním stránky. Při srovnání verzí spusť každý build zvlášť na portu 3062 přes `npm start -- --hostname 127.0.0.1 --port 3062`. V druhém terminálu v kořeni kandidáta spusť postupně následující příkazy.
+
+```sh
+node checks/v3.2-load.mjs http://127.0.0.1:3062
+node checks/final-load.mjs
+node checks/final-idle.mjs
+AUDIT_CLINIC=/tmp/vibedesk-qa.zip node checks/final-workflows.mjs
+node checks/studio-pramen.mjs /tmp/vibedesk-qa.zip
+```
+
+Proměnná `AUDIT_SHOTS` je volitelný adresář snímků. `final-workflows.mjs` připraví kopii kliniky v paměti, otestuje CRM, finance, dokument a revizi 100 souborů, poté úmyslně ukončí testovací kartu Chromium. Původní ZIPy kliniky jsou historické výsledky, jejich samostatné hodnocení má 0/3.
+
+Samostatné skripty `node checks/final-local.mjs` a `STREAM_TEST_DURATIONS=60,180,300 node checks/relay-duration.mjs` spouštěj postupně na volných místních portech. První spouští server na portu 3069 a simulátory na 11434 a 1234. Druhý používá porty 3039 a 11434. Při běžící Ollamě nebo LM Studiu použij jiné čisté prostředí. Pro desetiminutový test klienta s běžícím webem na portu 3062 použij `STREAM_TEST_SITE=http://127.0.0.1:3062 STREAM_TEST_SECONDS=600 node checks/slow.mjs`.
+
+Windows testy spouští GitHub Actions na dočasném runneru. Sestavení z tagu porovnává připravený balík s posledním zveřejněným instalátorem podle manifestu platného v okamžiku tagování. Změna manifestu na auditní větvi spouští nové stažení veřejných souborů včetně kontroly velikosti, SHA-256, ochrany neuloženého konceptu, trezoru a odinstalace. Historie a balík se kontrolují přes Gitleaks s redakcí. Výsledek `npm audit` je závislý na okamžiku dotazu.
+
 # Ověření vánočního kandidáta
 
 ## Stabilita a výkon ve 3.2

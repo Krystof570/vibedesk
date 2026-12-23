@@ -63,6 +63,10 @@ Při výpadku v automatickém režimu VibeDesk zachová zadání a ověřené pr
 
 ## Web a Desktop 4.0
 
+Pro Windows x64 je k dispozici [předběžné vydání RC4](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4). Před aktualizací si v nastavení ulož zálohu. Zkontroluj původ souboru a jeho SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou bez digitálního podpisu. Pro první vyzkoušení zvol **Začít bez připojení**. Dokumenty a náhledy budou fungovat i bez účtu AI.
+
+U cizí složky zvol **Pouze otevřít kopii**. Kontrolu Gitem povol jen u důvěryhodného projektu. Pokud aplikace oznámí vynechané soubory, před další prací ověř, že máš všechny potřebné podklady. Při chybě ukládání nech okno otevřené, stáhni zálohu a zvol **Zkusit uložit znovu**.
+
 Web funguje přímo v prohlížeči. V **Nastavení → Stáhnout VibeDesk Desktop** najdeš podporovaný systém, kontrolní součet a postup instalace. V Desktopu můžeš přes **Projekty → Otevřít místní složku** načíst pracovní kopii skutečných souborů a po úpravách ji vyexportovat do ZIP.
 
 Připojení najdeš v **Nástroje Pro → Správa AI**. Na HTTPS webu můžeš použít **Připojit účet OpenRouter** nebo vložit vlastní klíč. Desktop ukládá ověřené klíče pomocí zabezpečení systému, pokud je dostupné. Klíče můžeš odebrat ve stejném nastavení. Webové připojení trvá do vypršení přihlášené relace.

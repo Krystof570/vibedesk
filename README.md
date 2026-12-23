@@ -4,18 +4,18 @@ Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací 
 
 Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze psát dokumenty, počítat, kreslit grafy a zkoušet HTML aplikace. AI chat vyžaduje připojeného poskytovatele.
 
-## Instalace
+## Instalace pro Windows x64
 
-Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění připraví konfiguraci, závislosti a produkční build. Přesná konfigurace, přenos zálohy, oprava a checklist Windows jsou v [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Základní práci popisuje [USER_GUIDE_CS.md](USER_GUIDE_CS.md).
+Na [stránce vydání RC4](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4) stáhni **Setup.exe** pro instalaci nebo **Portable.exe** pro přenosnou verzi. Ověř původ a SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou nepodepsané. Před aktualizací si v nastavení ulož zálohu. Odkazy a kontrolní součty najdeš také v sestavení této větve na stránce `/desktop`. [Rozsah ověření a známá omezení](FINAL_AUDIT_REPORT.md)
 
-Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
+## Web ze zdrojového kódu
+
+Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Na Windows lze po stažení zdrojů použít **Spustit-VibeDesk.cmd**. Skript připraví konfiguraci, závislosti a produkční sestavení. Podrobnosti najdeš v [návodu k nasazení](DEPLOYMENT_GUIDE.md).
 
 ```sh
-git clone --branch release/v4.0-universal-workspace https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v4.0-final-audit https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
-
-Desktop pro Windows používá stejný pracovní prostor. Instalátor a způsob ověření najdeš na stránce `/desktop` a v [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Funkce, ověření a omezení shrnuje [report VibeDesk 4.0](VIBEDESK_4.0_REPORT.md).
 
 ## Vytvoření větší aplikace
 

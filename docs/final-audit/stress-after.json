@@ -1,0 +1,30 @@
+{
+  "simulated": true,
+  "memoryMiB": [
+    6.7,
+    7.6,
+    11,
+    13.7,
+    12.9,
+    14,
+    13.1
+  ],
+  "turns": {
+    "count": 50,
+    "medianMs": 157,
+    "p95Ms": 347
+  },
+  "importMs": 492,
+  "files": 100,
+  "switches": {
+    "count": 100,
+    "medianMs": 303,
+    "p95Ms": 430
+  },
+  "cpu4x": {
+    "count": 20,
+    "medianMs": 117,
+    "p95Ms": 199
+  },
+  "ms": 48996
+}

@@ -1,0 +1,13 @@
+{
+  "durationMs": 60006,
+  "taskMs": 79,
+  "scriptMs": 0,
+  "layouts": 0,
+  "listeners": [
+    374,
+    357
+  ],
+  "startupCalls": 1,
+  "idleCalls": 0,
+  "errors": 0
+}

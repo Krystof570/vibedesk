@@ -1,3 +1,7 @@
+# VibeDesk 4.0 · nezávislé ověření RC4
+
+Node 24, 119/119 testů a 92/92 scénářů Chromium. Pět úloh, 50 simulovaných odpovědí, 100 zpráv, 100 souborů a 100 přepnutí projektů. Prošly také testovací streamy, pád vykreslovacího procesu, lokální HTTPS a kontrola limitů. Horší odezva chatu a chybějící výsledky živé AI zůstávají otevřené. Vydané RC3 a sestavení RC4 prošly na skutečných Windows runnerech. [Závěrečný report](FINAL_AUDIT_REPORT.md)
+
 # VibeDesk 4.0 · kontrola kandidáta
 
 Na Node 24 prošly Vitest 109/109, Chromium 87/87, lint, typecheck, build, audity závislostí i místní HTTPS kontrola. Chromium ověřilo izolaci projektů dvou Google účtů a testovaný přihlašovací tok používá mockovanou autorizaci. Nativní Linux prošel otevřením složky, interaktivním náhledem a obnovou po restartu mimo repozitář. Windows runner ověřil instalátor a nativní restart a artefakty prošly bezpečnostním auditem i kontrolou SHA-256. [Report 4.0](VIBEDESK_4.0_REPORT.md)
