@@ -81,3 +81,18 @@ Po odpovědi GitHub 401 dočasný token zanikne a panel umožní znovu připojit
 - Odpojení nebo odhlášení maže cookie z prohlížeče. Platnost dříve zkopírovaných šifrovaných cookies končí s podpisem relace. Pokud je přístup ohrožen, zneplatni klíč u poskytovatele a změň `DESK_SESSION_SECRET` pro ukončení všech spojení instalace.
 - Vercel standardně nesdílí serverové AI klíče s uživatelem. Samostatná volba `DESK_SHARE_SERVER_AI=1` je určena pro soukromý test. Google ověřuje vazbu klíče na stejný projekt, u něhož se čte stav fakturace. Neznámý stav Gemini, Groq a dalších komerčních služeb blokuje generování. OpenRouter vedle katalogové ceny posílá i nulový cenový strop.
 - VibeDesk odděluje limity přihlášení, katalogu, ověření klíčů a chatu. Zpětný odstup je v paměti instance i v běžícím prohlížeči. Více instancí Vercelu nesdílí stav odstupu, poskytovatel dál vynucuje vlastní kvótu. Údaje různých lokálních projektů jsou oddělené v aplikaci, lidé na sdíleném zařízení potřebují vlastní profily prohlížeče.
+
+## VibeDesk Desktop a OAuth 4.0
+
+- Desktopový server naslouchá na loopbacku. API vyžaduje tajný token vytvořený pro jedno spuštění a kontrolu původu. Privilegované změny trezoru ovládá další token, který Electron rendereru nepředává. Autorizace Webu dál používá podepsané relační cookie a původ požadavku.
+- IPC nabízí pevný seznam operací, kontroluje hlavní rámec a původ, odděluje Node od rendereru a používá sandbox. Náhled zůstává v neprůhledném rámci. Aplikace z rendereru přijímá cestu ke složce pouze přes systémový dialog. Import odmítá symlinky, hardlinky, skryté soubory, jména zařízení a nepovolené cesty. Aplikace neupravuje původní adresář. Git čte stav pevným příkazem s vypnutým externím fsmonitorem.
+- Trezor používá Electron safeStorage a šifrovaný soubor uživatele. Windows používá DPAPI. Linuxový fallback basic_text je odmítnutý, klíče pak zůstávají v paměti procesu. Poškozený existující trezor aplikace nepřepíše. Změny trezoru se zapisují pomocí dočasného souboru a přejmenování ve stejném adresáři.
+- OpenRouter OAuth používá oficiální endpoint, jednorázový návratový kód, krátkou platnost, stav a S256 PKCE. Tok je vázaný na přesnou přihlášenou relaci. Klíč se ukládá do stejných šifrovaných cookies jako ručně ověřený klíč. Odpojení v aplikaci jej odstraní z relace. Skutečné odvolání klíče lze provést u OpenRouteru.
+- Desktop pro lokální katalog používá výhradně pevné loopback porty. Při povolování uživatel potvrzuje skutečně místní provoz. Vzdálený vlastní katalog odmítá DNS jména a vnitřní, rezervované nebo smyčkové IP adresy. Přesměrování se neprovádí. Vzdálené vlastní generování je blokované.
+- Windows balíček lze ověřit podle SHA-256 v nezávislém distribučním kanálu. Vydání nepoužívá automatickou instalaci aktualizací. Nepodepsaný instalátor může zobrazit upozornění Windows.
+
+### Přihlášení Google na webu
+
+Přihlášení vyžaduje přesný HTTPS origin, explicitní seznam povolených e-mailů a platnou konfiguraci klienta. Návrat používá šifrovaný tok s OAuth stavem, S256 PKCE a nonce. Podepsaný ID token se ověřuje proti Google JWKS, vydavateli, klientovi, platnosti a ověřené adrese. Aplikace uchovává jen vlastní podepsanou relaci. Google přístupové a obnovovací tokeny se neukládají. Po změně seznamu jsou dřívější Google relace neplatné.
+
+Lokální IndexedDB účtů Google mají vlastní jména odvozená z ověřené identity. API klíče zůstávají v cookies vázaných na podepsanou relaci. Dočasné GitHub tokeny patří konkrétní relaci a zůstávají v paměti instance. Google účty nedědí sdílené klíče ani oprávnění k serverovému nasazení.

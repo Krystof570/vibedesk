@@ -111,3 +111,11 @@ Konfiguraci ověření fakturace Gemini a místního serveru llama.cpp popisuje 
 5. Ověř přesné URL pomocí `VIBEDESK_REQUIRE_PERSONAL_KEYS=1 node checks/deployment-smoke.mjs https://TVÉ-PREVIEW` s bezpečně načteným heslem. V prohlížeči vyzkoušej první přihlášení, ověření vlastního klíče, jeden malý požadavek a následné odstranění klíče. Klíče nesdílej v chatu ani v záznamu testu.
 
 Bezplatný režim blokuje Gemini při chybě ověření, vypršení přístupu nebo aktivní fakturaci. Groq je pouze diagnostický. Nechávej výchozí režim ochrany Preview a nad rámec ochrany VibeDesku používej hostitelský limit přístupů. Po změně adresy Preview uprav `DESK_ORIGIN` a znovu nasaď stejný commit.
+
+## Web 4.0 a distribuce Desktopu
+
+Pro Web použij nový izolovaný Preview projekt, výchozí Next.js build a stávající proměnné pro heslo, origin a bezpečné ukládání klíčů. OAuth OpenRouteru používá návratovou adresu přesného `DESK_ORIGIN` a ověřenou přihlášenou relaci. Stávající produkční adresu 3.2 používej jako zálohu.
+
+Desktopový artefakt publikuje správce jako samostatnou položku GitHub Releases. Webová stránka `/desktop` odkazuje na vydaný soubor s ověřenou velikostí a SHA-256. Pro změnu verzí použij postup v [návodu k sestavení Desktopu](DESKTOP_BUILD_GUIDE.md). Ke spuštění samotného Desktopu příjemce nepotřebuje Vercel ani GitHub účet.
+
+Google OAuth můžeš zapnout na vlastním HTTPS webu pomocí vyhrazeného OAuth klienta a seznamu schválených e-mailových adres. Zachovej `DESK_PASSWORD` pro zálohu. Přesná návratová adresa a ověření jsou v [návodu k přihlášení Google](GOOGLE_LOGIN_GUIDE.md).

@@ -169,3 +169,9 @@ Při release zkontroluj manifest, lokální spouštěč, odpovědi 401 a 403, st
 `npm test` zahrnuje `multi-provider.test.ts`. Simulované odpovědi pokrývají přesný klíč a fakturaci Gemini, blokování Groq bez prokázaného tarifu, pokusy o použití placené trasy, oddělení relací, odpojení klíče, chybějící konec SSE, únik klíče přes více paketů, kvóty a omezení opakování.
 
 `npm run test:e2e -- multi-provider.spec.ts` ověřuje v Chromium první spuštění na mobilu, práci s vlastním klíčem, výpadek všech tras a Deep Work s přepnutím uprostřed práce. Návrh webu skutečně projde mobilní funkční kontrolou, navigací i kliknutím po schválení. Odpovědi poskytovatelů jsou simulované. Živý test s klíčem zapni až na samostatném Preview s prokazatelně bezplatnou konfigurací podle [návodu k nasazení](DEPLOYMENT_GUIDE.md).
+
+## Web a Desktop 4.0
+
+`npm test` zahrnuje oddělení Google účtů, ověření OIDC podpisu, stavu a nonce, OpenRouter PKCE, nativní ochranu souborů a místních modelů i trezor s testovací náhradou systémového šifrování. `npm run test:e2e -- google-auth.spec.ts desktop-download.spec.ts` zkouší formulář, oddělené IndexedDB a přístup ke stránce stahování. Odpovědi cloudových API jsou simulované.
+
+Workflow Windows sestavuje x64 artefakty na GitHubu, ověřuje obsah a nepřítomnost citlivých údajů, instaluje kandidáta a používá `desktop/smoke.mjs` k ověření nativního běhu. Artefakt lze připojit k odpovídajícímu draftu vydání až po úspěšném běhu. Ve skutečné relaci Google nastav OAuth klienta podle [návodu](GOOGLE_LOGIN_GUIDE.md).

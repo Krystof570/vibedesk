@@ -60,3 +60,15 @@ Místní projekty a editory fungují i bez AI. Klíče platí v přihlášené r
 Gemini lze použít po ověření, že přesný klíč patří projektu s vypnutou fakturací. Pokud se v kartě zobrazí chybějící ověření, požádej správce o přidání projektu k ověřování. Groq v této verzi ověřuje klíč a seznam modelů. Generování vyžaduje prokazatelně bezplatný tarif a katalog Groq tuto informaci nepotvrzuje.
 
 Při výpadku v automatickém režimu VibeDesk zachová zadání a ověřené projektové kroky a případnou nedokončenou odpověď začne znovu. Pokud nespolupracuje žádná zapnutá služba, počkej do uvedeného času nebo uprav připojení. Rozpracovaný návrh zůstane v chatu a dostupný návrh změny pořád prochází kontrolou a schválením.
+
+## Web a Desktop 4.0
+
+Web funguje přímo v prohlížeči. V **Nastavení → Stáhnout VibeDesk Desktop** najdeš podporovaný systém, kontrolní součet a postup instalace. V Desktopu můžeš přes **Projekty → Otevřít místní složku** načíst pracovní kopii skutečných souborů a po úpravách ji vyexportovat do ZIP.
+
+Připojení najdeš v **Nástroje Pro → Správa AI**. Na HTTPS webu můžeš použít **Připojit účet OpenRouter** nebo vložit vlastní klíč. Desktop ukládá ověřené klíče pomocí zabezpečení systému, pokud je dostupné. Klíče můžeš odebrat ve stejném nastavení. Webové připojení trvá do vypršení přihlášené relace.
+
+V **Správě AI → Lokální AI** Desktop vyhledá modely na spuštěném místním serveru. Po potvrzení lokálního modelu se zapne směrování **Local**. Pro použití externího agenta můžeš zkopírovat rozepsané zadání do jeho oficiálního klienta.
+
+Pro přenos vyber **Nastavení → Stáhnout zálohu**. Na druhé platformě ji po kontrole obnov. Záloha obsahuje práci a nastavení projektů. Klíče a hesla zadej samostatně.
+
+Pokud správce zapnul Google, na webu zvol **Přihlásit přes Google** a vyber schválený účet. Jako zálohu můžeš použít přihlášení heslem. Google účet začíná s vlastním místním prostorem. Existující práci přeneseš obnovením zálohy.

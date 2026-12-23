@@ -1,4 +1,4 @@
-# VibeDesk 3.3 · vánoční kandidát
+# VibeDesk 4.0 · Web a Desktop
 
 Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací popisuje [česká příručka](USER_GUIDE_CS.md), nastavení hostingu [návod k nasazení](DEPLOYMENT_GUIDE.md) a výsledky ověření [stav vývoje](DEVELOPMENT_STATUS.md).
 
@@ -11,11 +11,11 @@ Na Windows dvakrát klikni na **Spustit-VibeDesk.cmd**. Při prvním spuštění
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Rozbal ZIP a otevři složku s package.json nebo stáhni aktuální zdroj pomocí svého přístupu k soukromému repozitáři.
 
 ```sh
-git clone --branch release/v3.3-multi-provider https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v4.0-universal-workspace https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 
-Rozsah a výsledky ověření jsou v [reportu VibeDesk 3.3](VIBEDESK_3.3_REPORT.md).
+Desktop pro Windows používá stejný pracovní prostor. Instalátor a způsob ověření najdeš na stránce `/desktop` a v [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Funkce, ověření a omezení shrnuje [report VibeDesk 4.0](VIBEDESK_4.0_REPORT.md).
 
 ## Vytvoření větší aplikace
 
