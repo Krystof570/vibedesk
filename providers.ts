@@ -1,6 +1,8 @@
 import { free } from "./core";
-import { readJson } from "./transport";
+import { readJson, ResponseError, retryDelay } from "./transport";
 import { z } from "zod";
+import type { PersonalProvider, ProviderCredential } from "./app/api/provider-session";
+import { verifierToken } from "./app/api/google-verification";
 const endpoints = {
   OpenRouter: "https://openrouter.ai/api/v1/",
   Gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -13,21 +15,30 @@ const endpoints = {
   OpenAI: "https://api.openai.com/v1/",
   Custom: "",
 };
-export function providers() {
+export function providers(
+  own: Partial<Record<PersonalProvider, ProviderCredential>> = {},
+  share = true,
+) {
   return Object.entries(endpoints).map(([name, url]) => {
     const env = name.toUpperCase(),
-      key = process.env[env + "_API_KEY"];
+      personal = own[name as PersonalProvider],
+      key = personal?.key ?? (share ? process.env[env + "_API_KEY"] : undefined);
     const local = name === "Ollama" || name === "LMStudio" || name === "LlamaCpp",
       custom = name === "Custom";
     const base = custom ? process.env.CUSTOM_BASE_URL || "" : url;
     const enabled =
       process.env[env + "_DISABLED"] !== "1" &&
-      (local ? process.env[env + "_ENABLED"] === "1" : !!key) &&
+      (local ? share && process.env[env + "_ENABLED"] === "1" : !!key) &&
       !!base;
-    return { name, key, enabled, local, base: base.replace(/\/*$/, "/"), env };
+    return {
+      name, key, enabled, local, base: base.replace(/\/*$/, "/"), env,
+      generationBlocked: !local && name !== "OpenRouter" && name !== "Gemini",
+      source: personal ? "session" as const : "server" as const,
+      resource: personal?.resource ?? process.env.GEMINI_KEY_RESOURCE,
+    };
   });
 }
-type Provider = ReturnType<typeof providers>[number];
+export type Provider = ReturnType<typeof providers>[number];
 
 const geminiFreeModels = new Set([
   "gemini-3.8-flash",
@@ -47,11 +58,11 @@ const geminiModels = z.object({
 
 // Cloud Billing must describe the project owning this exact key. Checking a
 // separately configured project ID could authorize a key from a billed project.
-async function geminiBillingDisabled(key: string) {
-  const token = process.env.GEMINI_VERIFICATION_TOKEN;
-  const resource = process.env.GEMINI_KEY_RESOURCE ?? "";
+async function geminiBillingDisabled(key: string, resource = "") {
   const match = /^(projects\/\d+)\/locations\/global\/keys\/[\w-]+$/.exec(resource);
-  if (!token || !match) return false;
+  if (!match) return false;
+  const token = await verifierToken();
+  if (!token) return false;
   const options = {
     redirect: "error",
     cache: "no-store",
@@ -79,7 +90,7 @@ async function geminiBillingDisabled(key: string) {
   }
 }
 
-async function geminiCatalog(key: string) {
+async function geminiCatalog(key: string, resource?: string) {
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
     {
@@ -91,10 +102,16 @@ async function geminiCatalog(key: string) {
   ).catch(() => undefined);
   if (!response?.ok) {
     await response?.body?.cancel().catch(() => {});
-    throw Error("Katalog Gemini je nedostupný. Ověř klíč a přístup modelů v AI Studiu.");
+    throw new ResponseError(
+      response?.status === 401 || response?.status === 403
+        ? "Gemini odmítlo klíč nebo nemá přístup k projektu."
+        : "Katalog Gemini je nedostupný. Zkontroluj stav projektu v AI Studiu.",
+      response?.status ?? 502,
+      response ? retryDelay(response.headers.get("retry-after")) : 0,
+    );
   }
   const { models } = geminiModels.parse(await readJson(response, "Katalog Gemini"));
-  const verified = await geminiBillingDisabled(key);
+  const verified = await geminiBillingDisabled(key, resource);
   return models.filter((model) =>
     model.supportedGenerationMethods.includes("generateContent"),
   ).map((model) => {
@@ -136,10 +153,9 @@ const modelInfo = z.object({
     .nullish(),
   meta: z.object({ n_ctx: z.number().int().positive().optional() }).optional(),
 });
-export async function catalog(p: Provider) {
+async function compatibleCatalog(p: Provider) {
   const router = p.name === "OpenRouter";
   if (!p.enabled && !router) throw Error("Poskytovatel není připojen.");
-  if (p.name === "Gemini" && p.key) return geminiCatalog(p.key);
   const url = new URL(p.base);
   if (
     !p.local &&
@@ -187,4 +203,69 @@ export async function catalog(p: Provider) {
       },
     ];
   });
+}
+
+const compatibleAdapter = {
+  catalog: compatibleCatalog,
+  requestOptions: () => ({}),
+};
+const adapters: Record<string, {
+  catalog: typeof compatibleCatalog;
+  verify?: (provider: Provider) => Promise<void>;
+  requestOptions: (options: { max_tokens?: number; reasoning?: unknown }) => Record<string, unknown>;
+}> = {
+  OpenRouter: {
+    ...compatibleAdapter,
+    async verify(provider) {
+      const response = await fetch(provider.base + "key", {
+        headers: headers(provider),
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      z.object({ data: z.object({}) }).parse(await readJson(response, "OpenRouter"));
+    },
+    requestOptions: (options) => ({
+      ...options,
+      stream_options: { include_usage: true },
+      provider: { max_price: { prompt: 0, completion: 0, request: 0 } },
+    }),
+  },
+  Gemini: {
+    catalog: (p) => geminiCatalog(p.key!, p.resource),
+    requestOptions: ({ max_tokens }) => ({
+      max_tokens,
+      stream_options: { include_usage: true },
+    }),
+  },
+  Groq: compatibleAdapter,
+  LlamaCpp: {
+    ...compatibleAdapter,
+    requestOptions: ({ max_tokens }) => ({
+      max_tokens,
+      stream_options: { include_usage: true },
+    }),
+  },
+};
+
+export function adapter(provider: Provider) {
+  return adapters[provider.name] ?? compatibleAdapter;
+}
+
+export async function catalog(provider: Provider) {
+  if (!provider.enabled && provider.name !== "OpenRouter")
+    throw Error("Poskytovatel není připojen.");
+  return adapter(provider).catalog(provider);
+}
+
+export async function testProvider(provider: Provider) {
+  await adapter(provider).verify?.(provider);
+  const models = await catalog(provider);
+  const count = models.filter((model) => model.free).length;
+  const note = count > 0 ? undefined : provider.name === "Gemini"
+    ? "Klíč funguje. Bez ověření vypnuté fakturace a bezplatného modelu nelze generovat."
+    : provider.name === "Groq"
+      ? "Klíč funguje. API Groq neprokázalo bezplatný tarif tohoto účtu. Generování je blokované."
+      : undefined;
+  return { models: models.length, free: count, ...(note ? { note } : {}) };
 }

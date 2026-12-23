@@ -5,6 +5,11 @@ import { NextRequest } from "next/server";
 import { POST } from "./app/api/route";
 import { chatHistory } from "./app/chat-history";
 
+vi.mock("./app/api/provider-circuit", () => ({
+  checkCircuit: () => {},
+  recordCircuit: () => {},
+}));
+
 test("the conversation keeps the original request without replaying intermediate agent source", () => {
   const history = chatHistory([
     { role: "user", text: "Zachovej mobilní navigaci." },
@@ -640,7 +645,7 @@ test("Groq catalog is available but an unknown price blocks generation even afte
     cookie,
   );
   expect(r.status).toBe(403);
-  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 test("FREE ONLY rejects known paid models with the legacy flag and opt-in set", async () => {
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 130000);
@@ -661,7 +666,7 @@ test("FREE ONLY rejects known paid models with the legacy flag and opt-in set", 
     messages: [{ role: "user", content: "Fiktivní zadání" }],
   }, cookie);
   expect(response.status).toBe(403);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 test("request size is checked against bytes, including requests without Content-Length", async () => {
   const request = (body: string, length?: string) =>

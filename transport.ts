@@ -3,6 +3,7 @@ export class ResponseError extends Error {
     message: string,
     readonly status = 502,
     readonly retryAfter = 0,
+    readonly deskLimit = false,
   ) {
     super(message);
   }
@@ -94,7 +95,7 @@ export async function readJson(
           : status === 401
             ? "Zkontroluj přihlášení a klíč."
             : "Požadavek se nezdařil.";
-    throw new ResponseError(label + " • " + detail, status, retryAfter);
+    throw new ResponseError(label + " • " + detail, status, retryAfter, local && value.code === "desk-limit");
   }
   return value;
 }
@@ -151,7 +152,7 @@ export async function* events(body: ReadableStream<Uint8Array<ArrayBuffer>>, idl
         } else if (line.trimStart().startsWith("<"))
           throw Error("Server poslal HTML místo streamu.");
       }
-      if (done) throw Error("Přenos skončil před dokončením odpovědi.");
+      if (done) throw new ResponseError("Přenos skončil před dokončením odpovědi.");
     }
   } finally {
     void reader.cancel().catch(() => {});

@@ -1,4 +1,4 @@
-import { events, media, ResponseError, readJson } from "../../transport";
+import { events, media, ResponseError, readJson, retryDelay } from "../../transport";
 import { streamProviderFailure } from "./provider-failure";
 
 export function relay(
@@ -7,6 +7,8 @@ export function relay(
   signal: AbortSignal,
   seconds = 270,
   provider = "",
+  report: (failure?: ResponseError) => void = () => {},
+  credential?: string,
 ) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -48,39 +50,71 @@ export function relay(
         }
         if (media(response) !== "text/event-stream" || !response.body)
           throw new ResponseError("Poskytovatel neposlal stream SSE.");
-        const remaining = response.headers.get("x-ratelimit-remaining");
-        if (remaining) send({ remaining });
+        const remaining = response.headers.get("x-ratelimit-remaining") ??
+          response.headers.get("x-ratelimit-remaining-requests");
+        if (remaining && /^\d{1,15}$/.test(remaining)) send({ remaining });
+        let held = "";
+        const guarded = credential && credential.length >= 12 ? credential : "";
+        const safe = (value: unknown) =>
+          typeof value === "string" && value.length <= 240 && (!guarded || !value.includes(guarded))
+            ? value
+            : undefined;
+        const count = (value: unknown) =>
+          typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
         for await (const event of events(response.body)) {
           if (event.error) {
+            const failure = streamProviderFailure(response, event.error, provider);
+            report(new ResponseError(failure.message, failure.status, retryDelay(failure.retryAfter)));
             send({
-              error: streamProviderFailure(response, event.error, provider),
+              error: failure,
             });
             return;
           }
           const choice = event.choices?.[0];
           const delta = choice?.delta;
+          let text = typeof delta?.content === "string" ? held + delta.content : undefined;
+          if (text !== undefined) {
+            if (guarded && text.includes(guarded))
+              throw new ResponseError("Poskytovatel vrátil citlivý údaj. Odpověď byla zastavena.");
+            let keep = Math.min(guarded.length - 1, text.length);
+            while (keep > 0 && !guarded.startsWith(text.slice(-keep))) keep--;
+            held = keep > 0 ? text.slice(-keep) : "";
+            if (keep > 0) text = text.slice(0, -keep);
+          }
           send({
-            model: event.model,
-            usage: event.usage,
+            model: safe(event.model),
+            usage: event.usage ? {
+              prompt_tokens: count(event.usage.prompt_tokens),
+              completion_tokens: count(event.usage.completion_tokens),
+              cost: count(event.usage.cost),
+              completion_tokens_details: {
+                reasoning_tokens: count(event.usage.completion_tokens_details?.reasoning_tokens),
+              },
+            } : undefined,
             thinking: !!(delta?.reasoning || delta?.reasoning_details),
             choices: choice
               ? [
                   {
-                    finish_reason: choice.finish_reason,
-                    native_finish_reason: choice.native_finish_reason,
-                    delta: { content: delta?.content },
+                    finish_reason: safe(choice.finish_reason),
+                    native_finish_reason: safe(choice.native_finish_reason),
+                    delta: { content: text },
                   },
                 ]
               : [],
           });
         }
+        if (held) send({ choices: [{ delta: { content: held } }] });
+        report();
         write("data: [DONE]\n\n");
       } catch (e) {
-        if (!cancelled)
+        if (!cancelled) {
+          const timedOut = signal.aborted && signal.reason?.name === "TimeoutError";
+          report(new ResponseError("Přenos od poskytovatele se přerušil.", timedOut ? 504 : 502));
           send({
             error: {
+              status: timedOut ? 504 : 502,
               message:
-                signal.aborted && signal.reason?.name === "TimeoutError"
+                timedOut
                   ? "Časový limit serveru (" + seconds + " s)."
                   : e instanceof TypeError
                     ? "Přerušeno spojení s poskytovatelem."
@@ -89,6 +123,7 @@ export function relay(
                       : "Chyba přenosu.",
             },
           });
+        }
       } finally {
         clearInterval(keepAlive);
         if (!cancelled) output.close();
