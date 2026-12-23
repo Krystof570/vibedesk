@@ -20,7 +20,7 @@ Instalátor je bez digitálního podpisu VibeDesku. SmartScreen může zobrazit 
 
 Přes **Nástroje Pro → Správa AI** vyhledej modely v Ollamě, LM Studio nebo místním serveru kompatibilním s OpenAI na pevném portu 11435 (llama.cpp). Desktop používá adresu `127.0.0.1` a porty 11434, 1234 a 11435. Před povolením ověř, že služba model spouští pouze místně a vzdálené směrování má vypnuté. VibeDesk nestahuje modely. Režim Local vybírá pouze připojené místní modely.
 
-Přes **Projekty → Otevřít místní složku** naimportuj pracovní kopii podporovaných zdrojů a obrázků. Původní složku lze zkontrolovat pomocí zobrazeného Git statusu a výsledné soubory exportovat do ZIP. Editory, diff, historie a undo pracují nad kopií. Pro živé změny ve zdrojovém adresáři použij vlastní editor a výsledek přenes po kontrole. VibeDesk záměrně neprovádí commit, push ani mazání na disku.
+Přes **Projekty → Otevřít místní složku** naimportuj pracovní kopii podporovaných zdrojů a obrázků. U vlastní důvěryhodné složky můžeš v systémovém dialogu povolit také kontrolu změn Gitem. U cizích projektů zvol **Pouze otevřít kopii**. Výsledné soubory můžeš exportovat do ZIP. Editory, diff, historie a undo pracují nad kopií. Pro živé změny ve zdrojovém adresáři použij vlastní editor a výsledek přenes po kontrole. VibeDesk záměrně neprovádí commit, push ani mazání na disku.
 
 Místní projekty po aktualizaci zůstávají na stejné lokální adrese uložené v profilu. Pokud port obsadí jiný program, uvolni jej. Náhodná změna adresy by otevřela jiné úložiště prohlížeče.
 

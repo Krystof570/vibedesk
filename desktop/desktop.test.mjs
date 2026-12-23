@@ -58,3 +58,16 @@ test("enforces encrypted storage, supports restart and deletion, rejects insecur
   await writeFile(path, Buffer.from("damaged"));
   await expect(vault(path, storage).read()).rejects.toThrow("Původní trezor");
 });
+
+test("Git needs separate consent and never inspects the parent of an imported folder", async () => {
+  const { gitStatus } = await import("./git.mjs");
+  const root = await area();
+  await mkdir(join(root, ".git"));
+  await mkdir(join(root, "subdirectory"));
+  let requests = 0;
+  const decline = async () => { requests++; return false; };
+  expect(await gitStatus(join(root, "subdirectory"), decline)).toBeUndefined();
+  expect(requests).toBe(0);
+  expect(await gitStatus(root, decline)).toBeUndefined();
+  expect(requests).toBe(1);
+});

@@ -76,7 +76,7 @@ function bootServer(directory, port) {
     });
     child.once("exit", () => {
       clearTimeout(timer);
-      reject(Error("Místní server se nespustil. Ukonči jiné instance VibeDesku a zkus to znovu."));
+      reject(Error("Místní server se nespustil. Zkontroluj, zda je port " + port + " volný, a otevři aplikaci znovu. Projekty zůstaly uložené."));
       if (window && !closing) {
         dialog.showErrorBox("VibeDesk Desktop", "Místní server se zastavil. Ukonči aplikaci a otevři ji znovu.");
         app.quit();
@@ -128,7 +128,16 @@ function register(state) {
       });
       if (result.canceled || !result.filePaths[0]) return null;
       const { root, ...project } = await collectProject(result.filePaths[0]);
-      return { ...project, git: await gitStatus(root) };
+      const git = await gitStatus(root, async () => {
+        const { response } = await dialog.showMessageBox(window, {
+          type: "question", title: "VibeDesk Desktop",
+          message: "Chceš také zkontrolovat změny v Gitu?",
+          detail: root + "\nGit může podle nastavení projektu spustit další programy. Povol ho jen u důvěryhodné složky.",
+          buttons: ["Pouze otevřít kopii", "Spustit Git"], defaultId: 0, cancelId: 0,
+        });
+        return response === 1;
+      });
+      return { ...project, git };
     } finally {
       picking = false;
     }

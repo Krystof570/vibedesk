@@ -3349,7 +3349,7 @@ function Desk({
                   <p>{folder.count} načtených souborů · {folder.skipped} vynechaných položek</p>
                   {folder.git
                     ? folder.git.length ? <pre>{folder.git.join("\n")}</pre> : <p>Git nehlásí změny.</p>
-                    : <p>Git stav se nepodařilo načíst.</p>}
+                    : <p>Stav Gitu nebyl načten.</p>}
                 </details>}
               </>
             )}
