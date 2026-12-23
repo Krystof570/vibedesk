@@ -1,5 +1,11 @@
 # Ověření vánočního kandidáta
 
+## Stabilita a výkon ve 3.2
+
+V sestavené kopii spusť `npm run test:e2e -- final-polish.spec.ts`. Sada pokrývá odpojené API, obnovu stejného projektu, opožděný katalog, chybné události modelu, poškozené soubory, opakovaný export, mobilní průchod i ochranu náhledu. Externí modely v těchto testech zastupují simulované odpovědi.
+
+Pro srovnání načtení spusť dva samostatné produkční buildy s čistými profily Chromium, přednostně jeden po druhém na stejném portu. Výchozí verze je `4e4eed6`. Na obou zvol stejný prohlížeč a z kořene kandidáta použij `node checks/v3.2-load.mjs http://127.0.0.1:3062`. Volitelná proměnná `VIBEDESK_LOAD_SHOT` uloží snímek desktopu a mobilu. Výsledky a rozsah auditu jsou ve [zprávě 3.2](VIBEDESK_3.2_AUDIT.md).
+
 ## Stejné scénáře na 3.0 a 3.1
 
 Připrav dvě izolované sestavené kopie s Node 24, `npm ci` a `npm run build`. Výchozí verze 3.0 je commit `167a592`. V kořeni kandidáta spusť

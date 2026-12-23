@@ -1,3 +1,11 @@
+# Navázání na VibeDesk 3.2
+
+Kandidát `3.2.0-rc.1` je na větvi `release/v3.2-final-polish`. Stabilní větve 3.1 a 3.0 zůstávají výchozími body pro návrat. [Audit 3.2](VIBEDESK_3.2_AUDIT.md) popisuje opravy, změny ovládání a měření.
+
+1. Na Vercelu připrav samostatné ověření kandidáta podle [návodu k nasazení](DEPLOYMENT_GUIDE.md). Na skutečné HTTPS adrese ověř přihlášení z druhého zařízení a použij `checks/deployment-smoke.mjs`.
+2. S bezpečně připojeným bezplatným modelem ověř krátkou odpověď a živý benchmark Studio Pramen včetně následné úpravy. V cloudu byl přístup k OpenRouteru a Vercelu blokovaný.
+3. Na druhém zařízení vyzkoušej první návštěvu, import a obnovu zálohy. Teprve po funkční kontrole nastav `VIBEDESK_URL` ve vánočním projektu.
+
 # Navázání na VibeDesk 3.1
 
 Větev `release/v3.1-advanced-intelligence` vychází z `167a592`. Větev `release/v3.0-christmas` je stabilní základ. Použij [stav vývoje](DEVELOPMENT_STATUS.md) a [reprodukovatelný benchmark](TESTING.md).

@@ -2,7 +2,7 @@
 
 ## Vánoční vydání na Vercelu
 
-Hostovaná varianta se otevírá přímo v prohlížeči. Pro ověření kandidáta 3.1 použij větev `release/v3.1-advanced-intelligence`. Větev `release/v3.0-christmas` je stabilní základ pro návrat. Produkční adresu přepni po ověření kandidáta podle tohoto postupu. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
+Hostovaná varianta se otevírá přímo v prohlížeči. Pro ověření kandidáta 3.2 použij větev `release/v3.2-final-polish`. Pro návrat máš větve `release/v3.1-advanced-intelligence` a `release/v3.0-christmas`. Produkční adresu přepni po ověření kandidáta podle tohoto postupu. Před nasazením ověř, že plán Hobby odpovídá účelu projektu a jeho aktuálním kvótám.
 
 1. Na Vercelu zvol Next.js, kořen repozitáře, Node.js 24, instalaci `npm ci` a build `npm run build`.
 2. Připrav stálou HTTPS adresu. V produkčním prostředí nastav `DESK_ORIGIN` přesně na tuto adresu bez koncového lomítka. Přidej vlastní náhodné `DESK_PASSWORD` o délce alespoň 16 znaků. FREE ONLY platí pro všechny modely.

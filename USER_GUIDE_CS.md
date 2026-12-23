@@ -8,7 +8,8 @@ Pokud používáš místní instalaci, dvakrát klikni na **Spustit-VibeDesk.cmd
 
 ## Vyzkoušej si pracovní prostor
 
-- Otevři **Začínáme → Vyzkoušet ukázkový projekt**. Business Workspace obsahuje fiktivní podnikatelský plán, rozpočet, graf, prezentaci i jednoduchou aplikaci Výdaje.
+- Na úvodní stránce klikni na **Vyzkoušet ukázku**. Business Workspace obsahuje fiktivní podnikatelský plán, rozpočet, graf, prezentaci i jednoduchou aplikaci Výdaje. Původní prostor otevři přes nabídku projektů nahoře.
+- Pro základní práci stačí **Dokument**, **Tabulka**, **Graf**, **Aplikace** nebo chat. Nabídka **Nástroje Pro** obsahuje asistenty, GitHub, body obnovy a pokročilé nastavení.
 - Založ vlastní projekt přes **Projekty → Nový projekt**. Pomocí Ctrl+K můžeš vyhledávat soubory, chaty a příkazy.
 - V **Nástroje Pro → Poskytovatelé AI** otestuj klíč a vyber službu. **FREE ONLY** filtruje modely s ověřenou nulovou cenou. V okně modelů si můžeš vybrat model nebo účel. Při výpadku otevři v chatu **Najít alternativu zdarma**. Přenos k dalším připojeným službám si zapni ve výběru modelů a potvrď volbu.
 - V **Kontextu** vidíš připojené úryvky a historii, která se odešle. Podklady můžeš odebrat. Rozpočet historie zkracuje odesílané zprávy. Původní chat zůstává uložený.
@@ -31,13 +32,17 @@ Webový ZIP i záloha uchovávají původní obrazové soubory. Pro zveřejněn�
 
 ## Agent a obnovení
 
-Pro složitější úpravu zvol **Deep Work** a potvrď běh pro aktuální projekt a poskytovatele. Pokud v plánu chybí informace, agent si může jednou dohledat až čtyři soubory. Po sestavení návrhu spustí funkční kontrolu v izolovaném prohlížeči. Při zjištěné chybě může podle rozpočtu vyzkoušet omezenou opravu a spustit stejnou sadu znovu. Před uložením zkontroluj diff a výsledky.
+Pro složitější úpravu zvol **Do hloubky** a potvrď běh pro aktuální projekt a poskytovatele. Pokud v plánu chybí informace, agent si může jednou dohledat až čtyři soubory. Po sestavení návrhu spustí funkční kontrolu v izolovaném prohlížeči. Při zjištěné chybě může podle rozpočtu vyzkoušet omezenou opravu a spustit stejnou sadu znovu. Před uložením zkontroluj diff a výsledky.
 
 V návrhu s funkčními testy můžeš spustit stejné kontroly i nad původní verzí. Po obnovení karty otevři uložený návrh nebo pokračuj v úkolu přes Agent Studio. Kvůli obnovení se samostatně neodešle další AI požadavek.
 
 Otevři **Agent Studio → Pravidla běhu**. Pokud chceš automaticky pokračovat, zapni přepínač a případně povol ověřené místní úpravy. Vyber **AGENT**, zadej úkol a potvrď rozsah odeslaných dat. Před uložením agent kontroluje návrh a revizi. Vyčerpání kvóty nebo neúspěšná kontrola práci pozastaví. Po návratu otevři úkol ve frontě a zvol **Pokračovat v úkolu**. Změny na GitHubu dál vyžadují kontrolu a samostatné schválení.
 
 ## Soubory a zálohy
+
+Když na místní adrese selže připojení k serveru, můžeš dál používat místní editory. Po návratu spojení použij **Obnovit připojení**. Když se zasekne odpověď AI, VibeDesk zachová přijatou část. Volba **Pokračovat v generování** ji zkusí doplnit.
+
+Položku odstraněnou ze seznamu obnovíš přes **Nástroje Pro → Body obnovy**. Rozbal bod **Před odstraněním** a zvol **Obnovit položku**. Celou zálohu načteš přes **Nastavení → Obnovit zálohu**. Před obnovou si můžeš stáhnout zálohu rozepsané práce.
 
 - DOCX, Markdown, TXT, CSV, XLSX, PPTX a ZIP přidáš přes sponku. PDF se načítá jako text. Prezentaci otevřeš přes **Snímky** a vyexportuješ do PPTX. U složité sazby a médií zkontroluj výsledek v cílovém editoru.
 - Pro soukromé uložení položky otevři GitHub, připoj omezený token a v EDIT napiš „Ulož to na GitHub do vlastník/repozitář.“ Ověř cíl, soubory a rozdíly. Schválený zápis vytvoří novou větev.

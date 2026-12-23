@@ -1,3 +1,7 @@
+# VibeDesk 3.2 · kontrola kandidáta
+
+Závěrečný audit doplnil prohlížečové regrese pro zálohu, katalog modelů, importy, přerušení streamu, exporty, mobilní průchod a izolovaný náhled. Měření načtení, opravy a hranice nasazení jsou ve [zprávě 3.2](VIBEDESK_3.2_AUDIT.md).
+
 # VibeDesk 3.1 · kontrola kandidáta
 
 Deep Work po výslovném spuštění zkontroluje rozpracovaný návrh v prohlížeči a zkouší omezenou opravu podle zjištěného výsledku. Funkční testy mohou vybrat podstránku, měřit její přetékání nebo porovnat vykreslený CSS styl. Výsledky regresí a srovnání verzí uvádí [stav vývoje](DEVELOPMENT_STATUS.md).
