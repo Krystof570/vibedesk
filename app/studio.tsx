@@ -27,6 +27,7 @@ import {
   type Usage,
 } from "../studio";
 import { Diff } from "./diff-view";
+import { ProviderConnections, personalNames, type Connection } from "./provider-setup";
 export const pages = [
   "Agent Studio",
   "Poskytovatelé AI",
@@ -43,7 +44,10 @@ type Props = {
   p: Project;
   s: State;
   view: string;
-  providers: { name: string; enabled: boolean; env: string }[];
+  providers: Connection[];
+  personalKeys: boolean;
+  refresh: (provider: string) => void | Promise<void>;
+  retryAt: (name: string) => number;
   commit: () => void;
   show: (v?: string) => void;
   open: (id: string) => void;
@@ -763,6 +767,16 @@ export function Studio(props: Props) {
   const [status, S] = useState<Record<string, string>>({});
   const activeTests = useRef(new Set<string>());
   const [promptText, set] = useState("");
+  function toggleProvider(name: string) {
+    u.disabled = u.disabled.includes(name)
+      ? u.disabled.filter((entry) => entry !== name)
+      : [...u.disabled, name];
+    commit();
+  }
+  function chooseProvider(name: string) {
+    select(name, "");
+    show("AI modely");
+  }
   return (
     <div className="studio">
       {view === pages[9] ? (
@@ -795,7 +809,19 @@ export function Studio(props: Props) {
         <Agent {...props} />
       ) : view === pages[1] ? (
         <>
-          <p>Vyber připojenou službu a bezplatný model.</p>
+          <div className="row providerActions">
+            <button disabled={busy} onClick={() => show("Průvodce AI")}>Připojit AI</button>
+            <button disabled={busy || u.route === "Auto"} onClick={() => {
+              u.route = "Auto";
+              commit();
+            }}>Zapnout automatický výběr</button>
+          </div>
+          {props.personalKeys && <ProviderConnections
+            providers={providers} personalKeys refresh={props.refresh} busy={busy}
+            history={u.usage} disabled={u.disabled} toggle={toggleProvider} choose={chooseProvider}
+            selected={u.route === "Manual" ? { provider: u.provider, model: props.s.model } : undefined}
+            retryAt={props.retryAt}
+          />}
           <details>
             <summary>Nastavení pro správce</summary>
             <p>Klíče patří do .env.local na serveru. Po změně restartuj server.</p>
@@ -803,7 +829,7 @@ export function Studio(props: Props) {
               <li key={name}>{name} · {env + (["Ollama", "LMStudio", "LlamaCpp"].includes(name) ? "_ENABLED" : "_API_KEY")}</li>
             ))}</ul>
           </details>
-          {providers.map((v) => (
+          {providers.filter((v) => !props.personalKeys || !personalNames.includes(v.name)).map((v) => (
             <article key={v.name}>
               <h3>
                 {v.name} {u.provider === v.name ? "· vybráno" : ""}
@@ -838,21 +864,13 @@ export function Studio(props: Props) {
               </button>
               <button
                 disabled={busy || !v.enabled || u.disabled.includes(v.name)}
-                onClick={() => {
-                  select(v.name, "");
-                  show("AI modely");
-                }}
+                onClick={() => chooseProvider(v.name)}
               >
                 Vybrat model
               </button>
               <button
                 disabled={busy}
-                onClick={() => {
-                  u.disabled = u.disabled.includes(v.name)
-                    ? u.disabled.filter((x) => x !== v.name)
-                    : [...u.disabled, v.name];
-                  commit();
-                }}
+                onClick={() => toggleProvider(v.name)}
               >
                 {u.disabled.includes(v.name)
                   ? "Zapnout"

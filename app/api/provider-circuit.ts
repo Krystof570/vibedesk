@@ -31,7 +31,8 @@ export function recordCircuit(service: Provider, model: string | undefined, fail
     return;
   }
   if (![401, 402, 403, 404, 408, 429, 500, 502, 503, 504].includes(failure.status)) return;
-  const account = [401, 402, 403, 429].includes(failure.status);
+  const account = [401, 402, 403].includes(failure.status) ||
+    (failure.status === 429 && failure.retryAfter > 0) || !model;
   const key = id(service, account ? undefined : model);
   const now = Date.now();
   if (states.size >= 256)

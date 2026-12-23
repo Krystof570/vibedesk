@@ -662,3 +662,20 @@ aside h4 {
     display: none !important;
   }
 }
+
+.providerGuide, .providerCards, .providerCard form {
+  display: grid;
+  gap: .75rem;
+}
+.providerCards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.providerCard {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  padding: .8rem;
+  overflow-wrap: anywhere;
+}
+.providerCard h3 { margin-top: 0; }
+.providerCard input { display: block; width: 100%; margin-top: .25rem; }
+.providerCard a { text-decoration: underline; }
+.providerActions { flex-wrap: wrap; }

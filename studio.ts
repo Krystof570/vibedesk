@@ -258,6 +258,7 @@ export function rank(
   exclude = "",
   options: {
     provider?: string;
+    crossProvider?: boolean;
     mode?: string;
     strict?: boolean;
     stage?: Usage["stage"];
@@ -269,6 +270,8 @@ export function rank(
   const { route, usage } = p.studio;
   const mode = options.mode ?? p.studio.mode;
   const provider = options.provider ?? p.studio.provider;
+  const service = (model: Model) => options.crossProvider ? model.provider ?? provider : provider;
+  const modelKey = (name: string, id: string) => JSON.stringify([name, id]);
   const complex = !!options.stage || largeProject(text);
   const profile = options.intelligence ?? p.studio.intelligence;
   const purpose = modelIntent(
@@ -285,16 +288,17 @@ export function rank(
   for (let index = usage.length - 1; index >= 0; index--) {
     const record = usage[index];
     if (
-      record.provider !== provider ||
+      (!options.crossProvider && record.provider !== provider) ||
       (options.stage ? record.stage !== options.stage : record.mode !== mode) ||
       (record.intent !== undefined && record.intent !== purpose) ||
       record.outcome === "stopped"
     )
       continue;
     for (const id of new Set([record.model, record.actualModel].filter(Boolean) as string[])) {
-      const records = recent.get(id) ?? [];
+      const key = modelKey(record.provider, id);
+      const records = recent.get(key) ?? [];
       if (records.length < 20) records.push(record);
-      recent.set(id, records);
+      recent.set(key, records);
     }
   }
   const style =
@@ -310,7 +314,7 @@ export function rank(
               : "Balanced"
       : route;
   function score(m: Model) {
-    const records = recent.get(m.id) ?? [];
+    const records = recent.get(modelKey(service(m), m.id)) ?? [];
     const benchmarkTasks =
       purpose === "programování" ? ["html", "multi"] :
       purpose === "oprava" ? ["debug"] :
@@ -319,7 +323,7 @@ export function rank(
       purpose === "dokument" || purpose === "analýza" ? ["analysis", "document"] :
       purpose === "data" ? ["sheet"] : ["czech"];
     const benchmarkSamples = p.studio.benchmarks.filter((entry) =>
-      entry.provider === provider && entry.model === m.id && entry.taskId &&
+      entry.provider === service(m) && entry.model === m.id && entry.taskId &&
       benchmarkTasks.includes(entry.taskId) &&
       (entry.outcome === "passed" || entry.outcome === "failed"),
     ).slice(0, 6);
@@ -367,7 +371,7 @@ export function rank(
         (!options.stage ||
           (m.free &&
             (!m.max || m.max >= 2048) &&
-            (["Ollama", "LMStudio", "LlamaCpp"].includes(provider) || m.params?.includes("max_tokens")))) &&
+            (["Ollama", "LMStudio", "LlamaCpp"].includes(service(m)) || m.params?.includes("max_tokens")))) &&
         outputRoom(m.context_length, tokens) >= (options.stage ? 1024 : 256) &&
         ((!options.vision && style !== "Vision") || m.vision),
     )

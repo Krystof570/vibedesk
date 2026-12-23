@@ -9,12 +9,15 @@ import {
 import { exactCommand, localReplacement } from "./exact-edit";
 import { ProposalDiff } from "./proposal-diff";
 import {
+  clearProviderCooldown,
   cooldownDeadline,
   modelCooldownKey,
   rememberCooldown,
 } from "./chat-cooldown";
 import { chatHistory, olderEvidence } from "./chat-history";
-import { events, ResponseError, retryDelay } from "../transport";
+import { ResponseError } from "../transport";
+import { routedEvents, type Candidate } from "./ai-routing";
+import { ProviderGuide, type Connection } from "./provider-setup";
 import {
   useCallback,
   memo,
@@ -82,7 +85,6 @@ import {
   api,
   attempt,
   download,
-  request,
   notify,
   listenForNotice,
 } from "../client";
@@ -202,6 +204,7 @@ function matchesSearch(value: Item | Project["chats"][number], query: string) {
 type AgentRun = {
   job: string;
   provider: string;
+  providers: string[];
   pending: boolean;
   limits: Project["studio"]["execution"];
 };
@@ -235,7 +238,8 @@ const stringify = (v: unknown) => JSON.stringify(v, null, 2);
 type Status = {
   version?: string;
   revision?: string;
-  providers?: { name: string; env: string; enabled: boolean }[];
+  providers?: Connection[];
+  personalKeys?: boolean;
   temporary?: boolean;
   ai: boolean;
   git: boolean;
@@ -573,11 +577,12 @@ function Desk({
   const u = p.studio,
     assistant = u.assistants[u.active];
   const provider = u.provider;
-  const providerReady =
-    status.ai &&
-    !u.disabled.includes(provider) &&
-    (status.providers?.some((x) => x.name === provider && x.enabled) ?? true);
-  const [modal, M] = useState(""),
+  const connected = status.ai
+    ? (status.providers?.filter((x) => x.enabled && !x.generationBlocked).map((x) => x.name) ?? [provider])
+        .filter((name) => !u.disabled.includes(name))
+    : [];
+  const providerReady = u.route === "Manual" ? connected.includes(provider) : connected.length > 0;
+  const [modal, M] = useState(() => status.personalKeys && !status.ai && s.guide ? "Průvodce AI" : ""),
     [query, Q] = useState(""),
     [collapsed, C] = useState(() => window.innerWidth < 900),
     [wide, W] = useState(false),
@@ -617,6 +622,11 @@ function Desk({
   const [visualTest, setVisualTest] = useState<{ op: Op; ok: boolean }>();
   const [agentReview, setAgentReview] = useState<{ op: Op; ok: boolean; note: string; results: string[] }>();
   const cooldown = useRef<Record<string, number>>({});
+  function providerChanged(name: string) {
+    clearProviderCooldown(name, cooldown.current);
+    if (name === provider) B([]);
+    return refresh();
+  }
   function modelDelay(service: string, id: string) {
     const key = modelCooldownKey(service, id);
     return Math.max(
@@ -1022,14 +1032,15 @@ function Desk({
     }
     if (!automatic) {
       if (u.execution.auto || job.intelligence === "Deep Work") {
+        const services = u.route === "Manual" ? [provider] : connected;
         const remaining = job.plan && job.plan.batches.length - job.step;
         const used = u.usage.filter((entry) => entry.task === job.id).length;
         if (
           (await ask({
             title: "Spustit automatické kroky",
             detail:
-              "Vybrané úryvky a historie se odešlou službě " +
-              provider +
+              "Vybrané úryvky a historie se mohou odeslat službám " +
+              (services.join(", ") || provider) +
               (remaining === undefined
                 ? ". Počet kroků zpřesní plán."
                 : ". Plán má ještě " + remaining + " dávek, zpravidla po jednom požadavku. Oprava může vyžadovat další volání.") +
@@ -1039,7 +1050,7 @@ function Desk({
               u.execution.tokens.toLocaleString("cs") +
               " tokenů odhadem." +
               (job.intelligence === "Deep Work"
-                ? " Po dokončení může agent návrh otestovat a podle výsledku poslat omezenou opravu stejné službě."
+                ? " Po dokončení může agent návrh otestovat a podle výsledku poslat omezenou opravu."
                 : "") +
               " Lokální úpravy: " +
               (u.execution.write
@@ -1055,6 +1066,7 @@ function Desk({
         execution.current = {
           job: job.id,
           provider,
+          providers: services,
           pending: false,
           limits: { ...u.execution },
         };
@@ -1543,7 +1555,7 @@ function Desk({
     const cmd = githubCommand(task);
     if (
       image &&
-      (mode === "AGENT" || job || recover || !["OpenRouter", "Gemini"].includes(provider) || cmd)
+      (mode === "AGENT" || job || recover || cmd)
     ) {
       Z(
         "Obrázek lze poslat v nové zprávě přes ověřený Vision model OpenRouteru nebo Gemini.",
@@ -1644,26 +1656,26 @@ function Desk({
       saveToGithub(chosen?.id || "", cmd.repo);
       return;
     }
-    if (
-      !status.ai ||
-      u.disabled.includes(provider) ||
-      status.providers?.some((x) => x.name === provider && !x.enabled)
-    ) {
-      waitForProvider("Služba není připojena.");
+    const autoModel =
+      u.route !== "Manual" ||
+      (!!stage && profile === "Deep Work" && s.model === free);
+    const autoServices = u.route !== "Manual";
+    const allowed = autoServices
+      ? connected.filter((name) => !run || run.providers.includes(name))
+      : connected.filter((name) => name === provider);
+    if (!allowed.length) {
+      waitForProvider("Připoj AI nebo zapni Automatický výběr.");
       show(status.providers ? pages[1] : "Připojení");
       return;
     }
-    const wait = Math.ceil(
-      (cooldownDeadline(provider, cooldown.current[provider] ?? 0) -
-        Date.now()) /
-        1000,
+    const now = Date.now();
+    const available = allowed.filter((name) =>
+      cooldownDeadline(name, cooldown.current[name] ?? 0) <= now,
     );
-    if (wait > 0) {
-      waitForProvider(
-        "Poskytovatel omezil počet požadavků. Zkus pokračovat za " +
-          wait +
-          " s.",
-      );
+    if (!available.length) {
+      const wait = Math.ceil((Math.min(...allowed.map((name) =>
+        cooldownDeadline(name, cooldown.current[name] ?? 0))) - now) / 1000);
+      waitForProvider("Poskytovatel omezil počet požadavků. Zkus pokračovat za " + wait + " s.");
       return;
     }
     const today = u.usage.filter((r) => r.time > Date.now() - 86400000);
@@ -1706,75 +1718,73 @@ function Desk({
     }
     const inputTokens = promptTokens(JSON.stringify(outgoing).length, !!image);
     let pick = model;
-    const autoModel =
-      u.route !== "Manual" ||
-      (!!stage && profile === "Deep Work" && s.model === free);
+    let candidates: Candidate[] = [];
     if (autoModel || (image && !pick)) {
       const lookup = new AbortController();
       abort.current = lookup;
       setPreparing(true);
       try {
-        const pool: Model[] = await api("models", { provider }, lookup.signal);
+        const results = await Promise.allSettled(available.map(async (name) => {
+          const pool: Model[] = await api("models", { provider: name }, lookup.signal);
+          if (!lookup.signal.aborted && name === provider) B(pool);
+          return pool.map((m) => ({ ...m, provider: name }));
+        }));
         if (lookup.signal.aborted) return;
-        B(pool);
-        pick = !autoModel
-          ? pool.find((m) => m.id === s.model)
-          : rank(
-              image ? pool.filter((m) => m.vision) : pool,
-              p,
-              text,
-              inputTokens,
-              "",
-              {
-                mode,
-                strict,
-                stage,
-                intelligence: profile,
-                vision: !!image,
-                unavailable: (m) => modelDelay(provider, m.id) > 0,
-              },
-            )[0];
-      } catch (error) {
-        if (!lookup.signal.aborted) {
-          if (
-            error instanceof ResponseError &&
-            error.status === 429 &&
-            error.retryAfter
-          )
-            cooldown.current[provider] = rememberCooldown(
-              provider,
-              cooldown.current[provider] ?? 0,
-              error.retryAfter,
-            );
-          waitForProvider(
-            error instanceof Error
-              ? error.message
-              : "Katalog modelů je nedostupný.",
-          );
+        const pool = results.flatMap((entry, i) => {
+          if (entry.status === "fulfilled") return entry.value;
+          const error = entry.reason;
+          if (error instanceof ResponseError && error.status === 429 && !error.deskLimit) {
+            const name = available[i];
+            cooldown.current[name] = rememberCooldown(name, cooldown.current[name] ?? 0, error.retryAfter || 60000);
+          }
+          return [];
+        });
+        if (!pool.length && results.every((entry) => entry.status === "rejected")) {
+          const failed = results[0];
+          const error = failed.status === "rejected" && failed.reason;
+          waitForProvider(available.length === 1 && error instanceof Error ? error.message :
+            "Připojení poskytovatelé teď neodpovídají. Zkus to později nebo zkontroluj připojení v nastavení.");
+          return;
         }
-        return;
+        pick = !autoModel ? pool.find((m) => m.id === s.model) : undefined;
+        if (autoModel) {
+          const ranked = rank(pool, p, text, inputTokens, "", {
+            mode, strict, stage, intelligence: profile, vision: !!image,
+            crossProvider: autoServices,
+            unavailable: (m) => modelDelay(m.provider ?? provider, m.id) > 0,
+          });
+          const seen = new Set<string>();
+          for (const m of ranked) {
+            const name = m.provider ?? provider;
+            if (seen.has(name)) continue;
+            seen.add(name);
+            candidates.push({ provider: name, id: m.id, model: m });
+          }
+          pick = candidates[0]?.model;
+          if (!pick) {
+            waitForProvider("Kompatibilní bezplatný model není dostupný. Zkontroluj připojení AI a jeho kvótu.");
+            return;
+          }
+        }
       } finally {
         if (abort.current === lookup) abort.current = null;
         setPreparing(false);
-      }
-      if (!pick) {
-        waitForProvider(
-          "Kompatibilní bezplatný model není dostupný. Počkej na službu nebo vyber jiný model.",
-        );
-        return;
       }
     }
     if (image && !pick?.vision) {
       Z("Pro obrázek zvol směrování Vision nebo model označený Vision.");
       return;
     }
-    const chosen = pick?.id || s.model;
+    let chosen = pick?.id || s.model;
     if (!chosen || (pick && !pick.free)) {
       if (job) waitForProvider("Vyber ověřený bezplatný model.");
       show("AI modely");
       return;
     }
-    const modelWait = modelDelay(provider, chosen);
+    if (!candidates.length) candidates = [{ provider, id: chosen, model: pick }];
+    candidates = candidates.slice(0, 3);
+    let activeProvider = candidates[0].provider;
+    const modelWait = modelDelay(activeProvider, chosen);
     if (modelWait) {
       waitForProvider(
         "Model je dočasně nedostupný. Zkus pokračovat za " +
@@ -1786,7 +1796,7 @@ function Desk({
     const sameRepair =
       recover?.recovery?.repair &&
       recover.recovery.model === chosen &&
-      recover.recovery.provider === provider;
+      recover.recovery.provider === activeProvider;
     const repairs = sameRepair ? (recover?.recovery?.repairs ?? 0) + 1 : 0;
     if (repairs > 2) {
       notify(
@@ -1803,7 +1813,8 @@ function Desk({
         evidence.length ||
         assistant ||
         c.summary ||
-        provider !== "OpenRouter" ||
+        candidates.length > 1 ||
+        activeProvider !== "OpenRouter" ||
         job) &&
       (await ask({
         title: "Odeslat zadání k AI",
@@ -1811,9 +1822,7 @@ function Desk({
           "Zadání, historie a vybraný kontext " +
           (image ? "včetně přiloženého obrázku " : "") +
           "se odešlou modelu " +
-          provider +
-          " / " +
-          chosen +
+          candidates.map((candidate) => candidate.provider + " / " + candidate.id).join(", při výpadku ") +
           "." +
           (inferred.length
             ? "\nVybrané úryvky: " +
@@ -1840,7 +1849,7 @@ function Desk({
       p.active !== c.id ||
       provider !== u.provider ||
       (draftRepair?.automatic && execution.current !== draftRepair.automatic) ||
-      u.disabled.includes(provider)
+      candidates.some((candidate) => u.disabled.includes(candidate.provider))
     )
       return;
     const inputReservation = inputTokens + 900;
@@ -1860,13 +1869,14 @@ function Desk({
       return;
     }
     const budgetedJob = draftRepair?.job ?? job;
-    const maxOutput =
+    const reserveOutput = () =>
       budgetedJob && (run || stage)
         ? Math.min(
             stage === "architecture" || stage === "edit-plan" ? 4200 : 8192,
             agentCapacity(p, budgetedJob, inputReservation, limits),
           )
         : undefined;
+    let maxOutput = reserveOutput();
     if (maxOutput !== undefined && maxOutput < 256 && budgetedJob) {
       execution.current = undefined;
       if (!draftRepair)
@@ -1898,24 +1908,24 @@ function Desk({
         job.steps[job.step] || "Plánování",
       );
     }
-    const metric: Usage = {
+    const newMetric = (): Usage => ({
       time: Date.now(),
       ms: 0,
       ok: false,
       mode,
       intent: modelIntent(mode, text, stage, strict, !!image),
       intelligence: profile,
-      provider,
+      provider: activeProvider,
       model: chosen,
       task: budgetedJob?.id,
       stage,
-      reserved:
-        maxOutput === undefined ? undefined : inputReservation + maxOutput,
-    };
+      reserved: maxOutput === undefined ? undefined : inputReservation + maxOutput,
+    });
+    let metric = newMetric();
     u.usage.push(metric);
     const controller = new AbortController();
     abort.current = controller;
-    const started = performance.now();
+    let started = performance.now();
     let finish = "",
       native = "",
       usage = "",
@@ -1943,7 +1953,7 @@ function Desk({
     const partial: (typeof c.messages)[number] = {
       role: "assistant",
       text: prefix || (retry ? "" : (recover?.text ?? "")),
-      info: chosen,
+      info: activeProvider + " · " + chosen,
       job: job?.id,
       usedContext:
         stage || memoryUsed.length || evidence.length
@@ -1989,7 +1999,7 @@ function Desk({
         : {
             prompt: task,
             model: chosen,
-            provider,
+            provider: activeProvider,
             strict,
             mode,
             context: selected,
@@ -2008,30 +2018,30 @@ function Desk({
       lastSave = Date.now();
       commit();
     }
+    function failedAttempt(error: unknown) {
+      metric.finish = finish || undefined;
+      metric.ms = Math.round(performance.now() - started);
+      if (actual !== chosen) metric.actualModel = actual;
+      if (!(error instanceof ResponseError)) return;
+      metric.http = error.status;
+      if (error.deskLimit) return;
+      if ([401, 402, 403].includes(error.status) || (error.status === 429 && error.retryAfter > 0)) {
+        const key = activeProvider;
+        cooldown.current[key] = rememberCooldown(key, cooldown.current[key] ?? 0,
+          error.retryAfter || (error.status === 429 ? 30000 : 60000));
+      }
+      if ([404, 429, 502, 503, 504].includes(error.status)) {
+        const key = modelCooldownKey(activeProvider, chosen);
+        cooldown.current[key] = rememberCooldown(key, cooldown.current[key] ?? 0,
+          error.retryAfter || (error.status === 429 ? 60000 : 45000));
+      }
+    }
     let result = prefix,
-      info = chosen;
+      info = chosen,
+      remaining = "",
+      switches = 0;
     window.addEventListener("pagehide", checkpoint);
     try {
-      const r = await request(
-        "chat",
-        {
-          model: chosen,
-          mode,
-          provider,
-          strictEdit: strict && selected.length === 1,
-          ...(targetedEdit ? { targetedEdit: true } : {}),
-          paid: false,
-          image: image || undefined,
-          messages: outgoing,
-          outputLimit: maxOutput,
-          profile,
-          stage,
-          continuing: stage === "files" && !!prefix,
-        },
-        controller.signal,
-      );
-      if (!r.body) throw Error("Prázdný stream.");
-      let remaining = "";
       const activity = draftRepair
         ? "Oprava funkční kontroly · " + draftRepair.path
         : stage === "architecture"
@@ -2041,18 +2051,51 @@ function Desk({
             : stage
               ? "Krok · " + job?.steps[job.step]
               : "";
-      setPhase(
-        activity
-          ? activity + " · čekám na výstup"
-          : "Model zpracovává požadavek",
-      );
-      for await (const v of events(r.body, 45000)) {
-        if (v.error)
-          throw new ResponseError(
-            v.error.message || "Poskytovatel přerušil odpověď.",
-            Number.isInteger(v.error.status) ? v.error.status : 502,
-            retryDelay(v.error.retryAfter),
-          );
+      const stream = routedEvents(candidates, controller.signal, (candidate, index) => {
+        if (index) {
+          const capacity = reserveOutput();
+          if ((capacity !== undefined && capacity < 256) ||
+              (u.limit && today.length + index >= u.limit))
+            throw new ResponseError("Automatické přepnutí zastavil rozpočet úkolu nebo projektu.", 429);
+          maxOutput = capacity;
+          activeProvider = candidate.provider;
+          chosen = candidate.id;
+          pick = candidate.model;
+          actual = chosen;
+          result = partial.text = prefix;
+          partial.info = activeProvider + " · " + chosen;
+          if (partial.recovery) {
+            partial.recovery.model = chosen;
+            partial.recovery.provider = activeProvider;
+          }
+          if (job) job.model = chosen;
+          finish = native = usage = remaining = "";
+          metric = newMetric();
+          u.usage.push(metric);
+          started = performance.now();
+          switches++;
+          V(prefix);
+          setPhase("Přepínám na " + activeProvider);
+          notify("AI se po výpadku přepnula na " + activeProvider + ".");
+          commit({ requests: latest.current.requests + 1 });
+        } else setPhase(activity ? activity + " · čekám na výstup" : "Model zpracovává požadavek");
+        return {
+          mode,
+          strictEdit: strict && selected.length === 1,
+          ...(targetedEdit ? { targetedEdit: true } : {}),
+          paid: false,
+          image: image || undefined,
+          messages: outgoing,
+          outputLimit: maxOutput,
+          profile,
+          stage,
+          continuing: stage === "files" && !!prefix,
+        };
+      }, (error) => {
+        failedAttempt(error);
+        metric.outcome = "upstream";
+      });
+      for await (const v of stream) {
         if (v.remaining) metric.remaining = remaining = String(v.remaining);
         const choice = v.choices?.[0];
         if (choice?.finish_reason) finish = String(choice.finish_reason);
@@ -2140,7 +2183,8 @@ function Desk({
       const failure = finishError(finish);
       if (failure) throw Error(failure);
       info =
-        actual +
+        (autoServices ? activeProvider + " · " : "") + actual +
+        (switches ? " • automatické přepnutí" : "") +
         usage +
         " • " +
         elapsed() +
@@ -2378,23 +2422,7 @@ function Desk({
         : e instanceof ProposalError
           ? "rejected"
           : "upstream";
-      if (
-        e instanceof ResponseError &&
-        [429, 502, 503, 504].includes(e.status)
-      ) {
-        const key = modelCooldownKey(provider, chosen);
-        cooldown.current[key] = rememberCooldown(
-          key,
-          cooldown.current[key] ?? 0,
-          e.retryAfter || (e.status === 429 ? 60000 : 45000),
-        );
-      }
-      if (status === 429 && e instanceof ResponseError && e.retryAfter)
-        cooldown.current[provider] = rememberCooldown(
-          provider,
-          cooldown.current[provider] ?? 0,
-          e.retryAfter,
-        );
+      if (!controller.signal.aborted) failedAttempt(e);
       if (job)
         record(
           job,
@@ -2854,16 +2882,15 @@ function Desk({
         </p>
       )}
       <p>
-        {provider} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
+        {u.route === "Manual" ? provider : "Automatický výběr"} • {providerReady ? "nastaveno" : "nepřipojeno nebo vypnuto"}
         <br />
         GitHub • {status.git ? "token nastaven" : "bez tokenu"}
       </p>
-      <p>
-        Lokální editory fungují bez klíčů. Pro připojení vlož do .env.local
-        heslo DESK_PASSWORD (min. 16 znaků), OPENROUTER_API_KEY z
-        openrouter.ai/keys nebo GITHUB_DESK_TOKEN s přístupem k vybraným
-        repozitářům. Restartuj server.
-      </p>
+      <p>Lokální editory fungují i bez AI. Klíče přidáš v průvodci připojením.</p>
+      <details>
+        <summary>Nastavení pro správce</summary>
+        <p>Heslo, případné sdílené klíče a přístup ke GitHubu nastav v prostředí serveru.</p>
+      </details>
       <p>
         Zprávy a kontext opouštějí zařízení. Neposílej hesla ani citlivé údaje.
         Bezplatné modely mají vlastní limity.
@@ -3011,6 +3038,9 @@ function Desk({
           context={context}
           commit={commit}
           providers={status.providers || []}
+          personalKeys={!!status.personalKeys}
+          refresh={providerChanged}
+          retryAt={(name) => cooldownDeadline(name, cooldown.current[name] ?? 0)}
           show={show}
           open={open}
           add={add}
@@ -3075,6 +3105,25 @@ function Desk({
         </>
       );
     switch (modal) {
+      case "Průvodce AI":
+        return <ProviderGuide
+          providers={status.providers || []} personalKeys={!!status.personalKeys}
+          refresh={providerChanged} busy={busy}
+          finish={(auto) => {
+            if (auto) u.route = "Auto";
+            else {
+              u.route = "Manual";
+              if (!connected.includes(u.provider) && connected[0]) {
+                selectProvider(connected[0], "");
+                commit({ guide: false });
+                show("AI modely");
+                return;
+              }
+            }
+            commit({ guide: false });
+            show(auto ? "" : "AI modely");
+          }}
+        />;
       case "Připojení":
         return settings;
       case "Začínáme":
@@ -3121,6 +3170,7 @@ function Desk({
         return (
           <>
             <button onClick={() => show("Začínáme")}>Průvodce</button>
+            <button onClick={() => show("Průvodce AI")}>Průvodce připojením AI</button>
             <div className="row">
               <button onClick={() => commit({ dark: !s.dark })}>
                 {s.dark ? "Světlý" : "Tmavý"} režim
@@ -4482,7 +4532,7 @@ function Desk({
             <span>·</span>
             <button onClick={() => show("Připojení")}>
               <em className={providerReady ? "on" : ""} />
-              {providerReady ? provider : "Lokální režim"}
+              {providerReady ? u.route === "Manual" ? provider : "Automatický výběr" : "Lokální režim"}
             </button>
           </footer>
         </div>

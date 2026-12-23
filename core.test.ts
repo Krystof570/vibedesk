@@ -520,7 +520,7 @@ test("Provider adapters block unknown costs, custom URL from a request and disab
       )
     ).status,
   ).toBe(403);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).not.toHaveBeenCalled();
   await expect(
     catalog(providers().find((x) => x.name === "Custom")!),
   ).rejects.toThrow("HTTPS");
