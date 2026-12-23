@@ -1,5 +1,6 @@
 // Windows CI only. This profile belongs to the disposable runner.
 import { _electron as electron, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -47,18 +48,33 @@ try {
     const view = await open();
     await expect(view.locator(".box textarea")).toHaveValue(draft);
     console.log("Obnovený profil po aktualizaci", expectedVersion);
-    const server = await instance.evaluate(({ app, dialog }) => {
-      // Avoid blocking CI on the native notification after the simulated fault.
+    const port = Number(new URL(view.url()).port);
+    if (!Number.isInteger(port) || port < 32000 || port >= 53000)
+      throw Error("Neplatný port místního serveru.");
+    const server = Number(
+      execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort " +
+            port +
+            " -State Listen).OwningProcess",
+        ],
+        { encoding: "utf8" },
+      ).trim(),
+    );
+    const owned = await instance.evaluate(({ app, dialog }, pid) => {
+      // Only stop the utility listening on this disposable profile's port.
+      if (
+        !app.getAppMetrics().some((m) => m.type === "Utility" && m.pid === pid)
+      )
+        return false;
       dialog.showErrorBox = () => {};
-      return app
-        .getAppMetrics()
-        .find(
-          (m) =>
-            m.type === "Utility" &&
-            [m.name, m.serviceName].includes("VibeDesk Local Workspace"),
-        )?.pid;
-    });
-    if (!Number.isSafeInteger(server) || server < 1)
+      return true;
+    }, server);
+    if (!owned || !Number.isSafeInteger(server) || server < 1)
       throw Error("Chybí místní server.");
     const closed = instance.waitForEvent("close", { timeout: 20000 });
     process.kill(server);

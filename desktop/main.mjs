@@ -253,7 +253,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => { closing = true; child?.kill(); });
   app.whenReady().then(start).catch((error) => {
-    dialog.showErrorBox("VibeDesk Desktop", error instanceof Error ? error.message : "Aplikaci se nepodařilo spustit.");
+    dialog.showMessageBoxSync({
+      type: "error", title: "VibeDesk Desktop",
+      message: error instanceof Error ? error.message : "Aplikaci se nepodařilo spustit.",
+      buttons: ["Zavřít"], defaultId: 0, cancelId: 0,
+    });
     app.quit();
   });
 }

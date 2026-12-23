@@ -55,6 +55,7 @@ function Test-OccupiedPort($userData) {
   $file = Join-Path $userData 'workspace-port'
   $port = [int](Get-Content $file -Raw)
   $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+  $listener.ExclusiveAddressUse = $true
   $listener.Start()
   try {
     $process = Start-Process -FilePath $env:VIBEDESK_ELECTRON -ArgumentList "--user-data-dir=`"$userData`"" -PassThru
@@ -62,10 +63,19 @@ function Test-OccupiedPort($userData) {
       Start-Sleep -Milliseconds 250
       $process.Refresh()
     }
-    if ($process.MainWindowTitle -ne 'VibeDesk Desktop' -or -not $process.CloseMainWindow() -or
-        -not $process.WaitForExit(20000) -or $listener.Pending() -or [int](Get-Content $file -Raw) -ne $port) {
-      throw 'Obsazený port nebyl bezpečně odmítnut.'
-    }
+    if ($process.MainWindowHandle -eq 0) { throw 'Chybí upozornění na kolizi portu.' }
+    if ($listener.Pending()) { throw 'Připojení k cizímu serveru ještě před dialogem.' }
+    Add-Type -AssemblyName UIAutomationClient
+    $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    $children = $dialog.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    $labels = @($dialog.Current.Name) + @($children | ForEach-Object { $_.Current.Name })
+    $errorShown = ($labels -join ' ') -like "*port $port*"
+    Write-Host "Dialog o obsazeném portu: $errorShown. Titulek VibeDesk: $($process.MainWindowTitle -like '*VibeDesk*')"
+    if (-not $process.CloseMainWindow()) { throw 'Dialog selhání startu nelze zavřít.' }
+    if (-not $process.WaitForExit(20000)) { throw 'Proces po odmítnutí portu stále běží.' }
+    if ($listener.Pending()) { throw 'Aplikace navázala spojení s cizím serverem.' }
+    if ([int](Get-Content $file -Raw) -ne $port) { throw 'Aplikace změnila port profilu.' }
+    if (-not $errorShown) { throw 'V upozornění chybí číslo obsazeného portu.' }
     Write-Host 'Obsazený port odmítnut bez připojení k cizímu serveru a bez změny profilu.'
   } finally { $listener.Stop() }
   Assert-DesktopClosed
