@@ -1,0 +1,6 @@
+```json
+{
+  "before": "**Finální předání proběhne 12. ledna.**",
+  "value": "**Finální předání proběhne 19. ledna.**"
+}
+```

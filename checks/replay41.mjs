@@ -110,6 +110,30 @@ try {
         await click("Maximalizovat náhled");
         await expect(frame.locator("body")).toBeVisible();
         await shot();
+        if (await frame.locator("#language-switch-en").count()) {
+          await frame.locator("#language-switch-en").click();
+          console.log(
+            "EN",
+            await frame.locator(".price").innerText(),
+            await frame.locator(".demo-reservation button").innerText(),
+            "section targets",
+            await frame.locator("#services,#team,#contact").count(),
+          );
+          await frame.locator("#name").fill("Test");
+          await frame.locator("#phone").fill("000");
+          await frame.locator(".demo-reservation button").click();
+          console.log("After booking", await frame.locator("body").innerText());
+          await page.screenshot({ path: output + "/jazyk.png" });
+        }
+        if (await frame.locator("#addClient").count()) {
+          await frame.locator("#addClient").click();
+          await frame.locator("#filter").fill("Test");
+          await frame.locator("#filter").fill("");
+          console.log(
+            "Rows after clicking and clearing filter",
+            await frame.locator("#clients li").count(),
+          );
+        }
         console.log(
           name,
           await frame

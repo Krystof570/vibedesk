@@ -1,0 +1,6 @@
+B Nejednoznačné restored original OK
+B Odmítnout restored original OK
+B Přijmout restored original OK
+D Nejednoznačné restored original OK
+D Odmítnout restored original OK
+D Přijmout restored original OK

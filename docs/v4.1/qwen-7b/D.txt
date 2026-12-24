@@ -1,0 +1,42 @@
+# Předání CRM systému Javor
+
+## Cíle
+- Úspěšné předání CRM systému Javor
+- Zajištění minimálního rizika při předání
+- Zlepšení efektivity a eficienci v práci
+
+## Vlastníci
+- Javor s.r.o.
+- Nová firma XYZ
+
+## Rizika
+- Neúspěšné předání dat
+- Ztráta funkcí CRM po předání
+- Nekompatibilita systémů
+
+## Kroky
+1. **Příprava dat**
+   - Export všech relevantních dat
+   - Kontrola kvality dat
+
+2. **Testování**
+   - Simulace předání v testovacím prostředí
+   - Zjištění a oprava potenciálních problémů
+
+3. **Předání**
+   - Přenos dat a konfigurací
+   - Úprava a testování nového systému
+
+4. **Overení**
+   - Kontrola funkčnosti v novém systému
+   - Závěrečná kontrola
+
+## Termíny
+| Krok | Termín |
+|------|--------|
+| Příprava dat | 10. ledna |
+| Testování | 11. ledna |
+| Předání | 12. ledna |
+| Overení | 13. ledna |
+
+**Finální předání proběhne 12. ledna.**

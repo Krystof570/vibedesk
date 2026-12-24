@@ -1,0 +1,83 @@
+```html
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        header {
+            background-color: #333;
+            color: white;
+            padding: 10px;
+        }
+        nav {
+            display: flex;
+            justify-content: space-around;
+            padding: 10px;
+        }
+        nav a {
+            color: white;
+            text-decoration: none;
+        }
+        nav a:hover {
+            text-decoration: underline;
+        }
+        main {
+            padding: 20px;
+        }
+        footer {
+            background-color: #333;
+            color: white;
+            text-align: center;
+            padding: 10px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání</h1>
+    </header>
+    <nav>
+        <a href="#services">Služby</a>
+        <a href="#price">Ceník</a>
+        <a href="#doctors">Tým lékařů</a>
+        <a href="#contact">Kontakt</a>
+        <a href="#demo">Funkční místní demo</a>
+    </nav>
+    <main>
+        <section id="services">
+            <h2>Služby</h2>
+            <!-- Služby zde -->
+        </section>
+        <section id="price">
+            <h2>Ceník</h2>
+            <p>Cena 900 Kč</p>
+        </section>
+        <section id="doctors">
+            <h2>Tým lékařů</h2>
+            <!-- Tým lékařů zde -->
+        </section>
+        <section id="contact">
+            <h2>Kontakt</h2>
+            <!-- Kontakt zde -->
+        </section>
+        <section id="demo">
+            <h2>Funkční místní demo</h2>
+            <!-- Demo zde -->
+        </section>
+    </main>
+    <footer>
+        <p>© 2023 Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání</p>
+    </footer>
+    <script>
+        // JavaScript zde
+    </script>
+</body>
+</html>
+```

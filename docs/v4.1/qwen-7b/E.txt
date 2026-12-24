@@ -1,0 +1,5 @@
+1. Funkce `renderClients()` - Tato funkce je zodpovědná za zobrazování klientů v seznamu. Po restartu CRM by měla být tato funkce spuštěna, aby se zobrazily všechni klienté uložení v `localStorage`.
+
+2. Funkce `addClient()` - Tato funkce umožňuje přidávat nové klienty. Po restartu CRM by měla být tato funkce spuštěna, aby byla možnost přidávat nové klienty zpět.
+
+Další test, který by měl být proveden, je ověření, zda se klienté uložené v `localStorage` po restartu CRM zobrazují správně v seznamu klientů.

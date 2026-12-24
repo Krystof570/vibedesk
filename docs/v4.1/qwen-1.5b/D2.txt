@@ -1,0 +1,6 @@
+```json
+{
+  "before": "19. ledna",
+  "value": "12. ledna"
+}
+```

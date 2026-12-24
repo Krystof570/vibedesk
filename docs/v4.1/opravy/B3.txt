@@ -1,0 +1,12 @@
+```json
+[
+    {
+        "before": "<h1>Prémiová responzivní zubní klinika Javor</h1>",
+        "value": "<h1>Prémiová responzivní zubní klinika Javor Plus</h1>"
+    },
+    {
+        "before": "<div class=\"price\">900 Kč</div>",
+        "value": "<div class=\"price\">800 Kč</div>"
+    }
+]
+```

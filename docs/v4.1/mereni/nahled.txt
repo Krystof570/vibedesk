@@ -1,0 +1,30 @@
+B [
+  { before: '900 Kč', value: '800 Kč', occurrences: 2 },
+  { before: 'Javor', value: 'Javor Plus', occurrences: 3 }
+]
+D2 [ { before: '12. ledna', value: '19. ledna', occurrences: 2 } ]
+A [ 'index.html' ]
+EN 900 CZK Reserve section targets 0
+After booking Prémiová responzivní zubní klinika Javor
+Služby
+Tým lékařů
+Kontakt
+Česky
+English
+Interaktivní ceník
+900 CZK
+  Reserve
+
+© 2023 Prémiová responzivní zubní klinika Javor
+A [
+  [ 'INPUT', 'name', '' ],
+  [ 'INPUT', 'phone', '' ],
+  [ 'BUTTON', '', 'Reserve' ]
+]
+C [ 'index.html', 'style.css', 'script.js' ]
+Rows after clicking and clearing filter 0
+C [
+  [ 'INPUT', 'filter', '' ],
+  [ 'BUTTON', 'addClient', 'Přidat klienta' ]
+]
+DOCX 12126 table true name true

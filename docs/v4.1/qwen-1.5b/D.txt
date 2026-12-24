@@ -1,0 +1,68 @@
+# CRM firmě Javor
+
+## Cíle
+
+Javor je CRM firmou, která se věnoje na výrobu a správu informací o klientech. Cíle firmě jsou:
+
+- Výroba a správa informací o klientech
+- Výroba a správa informací o produktech
+- Výroba a správa informací o platbách
+- Výroba a správa informací o zaměstnancích
+
+## Vlastníci
+
+- Javor s různými vlastníkami, včetně výrobce, správce a správce informací
+
+## Rizika
+
+- Rizika, že firmá nebudou mít dostatečné informace o klientech
+- Rizika, že firmá nebudou mít dostatečné informace o produktech
+- Rizika, že firmá nebudou mít dostatečné informace o platbách
+- Rizika, že firmá nebudou mít dostatečné informace o zaměstnancích
+
+## Číslované kroky
+
+1. Výroba a správa informací o klientech
+2. Výroba a správa informací o produktech
+3. Výroba a správa informací o platbách
+4. Výroba a správa informací o zaměstnancích
+
+## Tabulka s termíny
+
+| Termín | Popis |
+|--------|-------|
+| 1. ledna | Předání dne 12. ledna |
+| 2. ledna | Předání dne 19. ledna |
+| 3. ledna | Předání dne 26. ledna |
+| 4. ledna | Předání dne 33. ledna |
+| 5. ledna | Předání dne 40. ledna |
+| 6. ledna | Předání dne 47. ledna |
+| 7. ledna | Předání dne 54. ledna |
+| 8. ledna | Předání dne 61. ledna |
+| 9. ledna | Předání dne 68. ledna |
+| 10. ledna | Předání dne 75. ledna |
+| 11. ledna | Předání dne 82. ledna |
+| 12. ledna | Předání dne 89. ledna |
+| 13. ledna | Předání dne 96. ledna |
+| 14. ledna | Předání dne 103. ledna |
+| 15. ledna | Předání dne 110. ledna |
+| 16. ledna | Předání dne 117. ledna |
+| 17. ledna | Předání dne 124. ledna |
+| 18. ledna | Předání dne 131. ledna |
+| 19. ledna | Předání dne 138. ledna |
+| 20. ledna | Předání dne 145. ledna |
+| 21. ledna | Předání dne 152. ledna |
+| 22. ledna | Předání dne 159. ledna |
+| 23. ledna | Předání dne 166. ledna |
+| 24. ledna | Předání dne 173. ledna |
+| 25. ledna | Předání dne 180. ledna |
+| 26. ledna | Předání dne 187. ledna |
+| 27. ledna | Předání dne 194. ledna |
+| 28. ledna | Předání dne 201. ledna |
+| 29. ledna | Předání dne 208. ledna |
+| 30. ledna | Předání dne 215. ledna |
+| 31. ledna | Předání dne 222. ledna |
+| 32. ledna | Předání dne 229. ledna |
+| 33. ledna | Předání dne 236. ledna |
+| 34. ledna | Předání dne 243. ledna |
+| 35

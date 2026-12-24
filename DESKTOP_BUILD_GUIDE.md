@@ -12,7 +12,7 @@ Electron byl vybrán kvůli jednoduchému zabalení stávajícího Node serveru 
 4. Spusť instalátor a VibeDesk otevři z nabídky Start. Přenosná verze se otevře přímo. Obě verze zachovávají místní práci v uživatelském profilu Electronu.
 5. Ověř SHA-256 pomocí `Get-FileHash .\SOUBOR.exe -Algorithm SHA256` a porovnej údaj na stránce stahování nebo v `SHA256SUMS.txt`.
 
-GitHub Actions používá standardní Windows runner ve veřejném repozitáři. Sestaví instalátor, provede tichou instalaci do dočasného adresáře a spustí desktopový Playwright test. Tag `v4.0.*` spouští build. Pokud existuje odpovídající draft GitHub Release, úspěšný workflow ověří SHA-256 a přidá soubory do draftu. Veřejné vydání vyžaduje kontrolu skutečných artefaktů a zveřejnění draftu. [Workflow](.github/workflows/desktop-windows.yml)
+GitHub Actions používá standardní Windows runner ve veřejném repozitáři. Sestaví instalátor, provede tichou instalaci do dočasného adresáře a spustí desktopový Playwright test. Tag `v4.1.*` spouští build. Pokud existuje odpovídající draft GitHub Release, úspěšný workflow ověří SHA-256 a přidá soubory do draftu. Veřejné vydání vyžaduje kontrolu skutečných artefaktů a zveřejnění draftu. [Workflow](.github/workflows/desktop-windows.yml)
 
 Instalátor je bez digitálního podpisu VibeDesku. SmartScreen může zobrazit upozornění. SHA-256 ověřuje shodu s publikovaným souborem. Pro budoucí vydání použij stejný distribuční kanál a ponech uživatelský profil. Před aktualizací lze vyexportovat zálohu. Aplikace sama aktualizaci neinstaluje.
 

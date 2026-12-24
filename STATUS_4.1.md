@@ -6,3 +6,5 @@ Základ dcf4acf. Veřejné podklady a katalogy bez přihlašovacích údajů. Da
 Implementován ruční import s kontrolou revizí, izolovaný Codex CLI pro Desktop a lokální šablona přizpůsobení. Běh 51551791555 zkouší větší model. Následují testy UI, sestavení Windows, kontrola artefaktů a zpráva. Přihlášení k osobním účtům zatím nebylo použito.
 
 7B (51551791555) dokončil šest ze šesti odpovědí. Oba modely vrátily nejednoznačné náhrady. Reálné výstupy prošly izolovaným náhledem a exportem DOCX. 124 automatizovaných testů a 4 nové testy v Chromiu prošly. Následuje zpřesnění úryvků, reálné přerušení chatu, dokončení kontrol Windows a příprava vydání. Šest starých nálezů Gitleaks jsou UUID fondu verzí v ukázce ze 2.1.
+
+Kód vydání 82aae64. Původních 92/92 prohlížečových testů prošlo odděleně od čtyř nových. Běh 51554396663 ověřil cílená zpřesnění na 7B i skutečné zastavení a nové odeslání přes lokální chat. Při přehrání obou zpřesněných změn v UI prošel diff, odmítnutí, přijetí a návrat k originálu. První Windows běh 51552933385 prošel. Před publikací zkontrolovat finální soubory z běhu tagu 51554518998 a po publikaci spustit kontrolu vydané verze změnou manifestu.

@@ -1,0 +1,124 @@
+```html
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prémiová responzivní zubní klinika Javor</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        .header {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+        }
+        .nav {
+            background-color: #333;
+            overflow: hidden;
+        }
+        .nav a {
+            float: left;
+            display: block;
+            color: white;
+            text-align: center;
+            padding: 14px 20px;
+            text-decoration: none;
+        }
+        .nav a:hover {
+            background-color: #ddd;
+            color: black;
+        }
+        .content {
+            padding: 20px;
+        }
+        .footer {
+            background-color: #333;
+            color: white;
+            text-align: center;
+            padding: 10px 20px;
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+        }
+        .language-switch {
+            float: right;
+        }
+        .language-switch a {
+            color: white;
+            text-decoration: none;
+            margin-left: 10px;
+        }
+        .price {
+            font-size: 24px;
+            color: #4CAF50;
+        }
+        .demo-reservation {
+            margin-top: 20px;
+        }
+        .demo-reservation input {
+            padding: 10px;
+            margin-right: 10px;
+        }
+        .demo-reservation button {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        .demo-reservation button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Prémiová responzivní zubní klinika Javor</h1>
+    </div>
+    <div class="nav">
+        <a href="#services">Služby</a>
+        <a href="#team">Tým lékařů</a>
+        <a href="#contact">Kontakt</a>
+        <div class="language-switch">
+            <a href="#" id="language-switch-cs">Česky</a>
+            <a href="#" id="language-switch-en">English</a>
+        </div>
+    </div>
+    <div class="content">
+        <h2>Interaktivní ceník</h2>
+        <div class="price">900 Kč</div>
+        <div class="demo-reservation">
+            <input type="text" id="name" placeholder="Jméno">
+            <input type="text" id="phone" placeholder="Telefon">
+            <button onclick="reserve()">Rezervovat</button>
+        </div>
+    </div>
+    <div class="footer">
+        <p>&copy; 2023 Prémiová responzivní zubní klinika Javor</p>
+    </div>
+
+    <script>
+        document.getElementById('language-switch-cs').addEventListener('click', function() {
+            document.querySelector('body').setAttribute('lang', 'cs');
+            document.querySelector('.price').textContent = '900 Kč';
+            document.querySelector('.demo-reservation button').textContent = 'Rezervovat';
+        });
+
+        document.getElementById('language-switch-en').addEventListener('click', function() {
+            document.querySelector('body').setAttribute('lang', 'en');
+            document.querySelector('.price').textContent = '900 CZK';
+            document.querySelector('.demo-reservation button').textContent = 'Reserve';
+        });
+
+        function reserve() {
+            alert('Rezervace úspěšná!');
+        }
+    </script>
+</body>
+</html>
+```

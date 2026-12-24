@@ -1,0 +1,103 @@
+Tři samostatné bloky HTML, CSS a JS pro index.html, style.css a script.js jsou následující:
+
+**index.html**
+```html
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>CRM</h1>
+    <div id="clients">
+        <!-- Klientsky data se zobrazení z localStorage -->
+    </div>
+    <button onclick="addClient()">Přidat klienta</button>
+    <script src="script.js"></script>
+</body>
+</html>
+```
+
+**style.css**
+```css
+body {
+    font-family: Arial, sans-serif;
+}
+
+#clients {
+    margin-top: 20px;
+}
+
+.client {
+    border: 1px solid #ccc;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+.client h3 {
+    margin-bottom: 5px;
+}
+
+.client p {
+    margin-bottom: 10px;
+}
+
+.client button {
+    margin-top: 10px;
+}
+```
+
+**script.js**
+```javascript
+// Funkce pro přidání klienta
+function addClient() {
+    const name = prompt("Zadejte jméno klienta:");
+    const email = prompt("Zadejte e-mail klienta:");
+
+    if (name && email) {
+        const clients = JSON.parse(localStorage.getItem('clients')) || [];
+        clients.push({ name, email });
+        localStorage.setItem('clients', JSON.stringify(clients));
+
+        // Aktualizace zobrazení klientů
+        const clientsDiv = document.getElementById('clients');
+        clientsDiv.innerHTML = '';
+        clients.forEach(client => {
+            const clientDiv = document.createElement('div');
+            clientDiv.className = 'client';
+            clientDiv.innerHTML = `
+                <h3>${client.name}</h3>
+                <p>${client.email}</p>
+                <button onclick="deleteClient('${client.name}')">Smazat</button>
+            `;
+            clientsDiv.appendChild(clientDiv);
+        });
+    }
+}
+
+// Funkce pro smazání klienta
+function deleteClient(name) {
+    const clients = JSON.parse(localStorage.getItem('clients')) || [];
+    const filteredClients = clients.filter(client => client.name !== name);
+    localStorage.setItem('clients', JSON.stringify(filteredClients));
+
+    // Aktualizace zobrazení klientů
+    const clientsDiv = document.getElementById('clients');
+    clientsDiv.innerHTML = '';
+    filteredClients.forEach(client => {
+        const clientDiv = document.createElement('div');
+        clientDiv.className = 'client';
+        clientDiv.innerHTML = `
+            <h3>${client.name}</h3>
+            <p>${client.email}</p>
+            <button onclick="deleteClient('${client.name}')">Smazat</button>
+        `;
+        clientsDiv.appendChild(clientDiv);
+    });
+}
+```
+
+Tento blok HTML, CSS a JS vytvoří jednoduchý CRM, který umožňuje přidávání, úpravou, filtrováním a ukládáním klientů přes localStorage. Tento CRM je sítě bez sítě a bez knihoven, a je implementován v češtině s použitím JavaScriptu.

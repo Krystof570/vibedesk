@@ -1,0 +1,138 @@
+```html
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>CRM</h1>
+        <input type="text" id="filter" placeholder="Filtrovat klienty...">
+        <button id="addClient">Přidat klienta</button>
+        <ul id="clients"></ul>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
+```
+
+```css
+/* style.css */
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f4f4f4;
+    margin: 0;
+    padding: 0;
+}
+
+.container {
+    width: 80%;
+    margin: 50px auto;
+    background: #fff;
+    padding: 20px;
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+}
+
+h1 {
+    text-align: center;
+}
+
+input[type="text"] {
+    width: calc(100% - 22px);
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+button {
+    padding: 10px 20px;
+    background-color: #28a745;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #218838;
+}
+
+ul {
+    list-style-type: none;
+    padding: 0;
+}
+
+li {
+    background: #f9f9f9;
+    padding: 10px;
+    margin-bottom: 5px;
+    border-radius: 5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+li button {
+    background-color: #dc3545;
+    border: none;
+    cursor: pointer;
+}
+
+li button:hover {
+    background-color: #c82333;
+}
+```
+
+```javascript
+// script.js
+document.addEventListener('DOMContentLoaded', () => {
+    const clientsList = document.getElementById('clients');
+    const filterInput = document.getElementById('filter');
+    const addClientButton = document.getElementById('addClient');
+
+    let clients = JSON.parse(localStorage.getItem('clients')) || [];
+
+    function renderClients() {
+        clientsList.innerHTML = '';
+        clients.forEach((client, index) => {
+            const li = document.createElement('li');
+            li.textContent = `${client.name} - ${client.email}`;
+            const deleteButton = document.createElement('button');
+            deleteButton.textContent = 'Smazat';
+            deleteButton.addEventListener('click', () => {
+                clients.splice(index, 1);
+                localStorage.setItem('clients', JSON.stringify(clients));
+                renderClients();
+            });
+            li.appendChild(deleteButton);
+            clientsList.appendChild(li);
+        });
+    }
+
+    function addClient() {
+        const name = prompt('Zadejte jméno klienta:');
+        const email = prompt('Zadejte email klienta:');
+        if (name && email) {
+            clients.push({ name, email });
+            localStorage.setItem('clients', JSON.stringify(clients));
+            renderClients();
+        }
+    }
+
+    filterInput.addEventListener('input', () => {
+        const filterValue = filterInput.value.toLowerCase();
+        const filteredClients = clients.filter(client => 
+            client.name.toLowerCase().includes(filterValue) || 
+            client.email.toLowerCase().includes(filterValue)
+        );
+        clients = filteredClients;
+        renderClients();
+    });
+
+    addClientButton.addEventListener('click', addClient);
+
+    renderClients();
+});
+```

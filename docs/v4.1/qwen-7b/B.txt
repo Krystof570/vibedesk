@@ -1,0 +1,6 @@
+```json
+[
+    {"before":"900 Kč","value":"800 Kč"},
+    {"before":"Javor","value":"Javor Plus"}
+]
+```

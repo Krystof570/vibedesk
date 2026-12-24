@@ -1,0 +1,28 @@
+[
+  {
+    "name": "B3",
+    "http": 200,
+    "ms": 23129,
+    "done": true,
+    "finish": "stop",
+    "chars": 293,
+    "usage": {
+      "prompt_tokens": 192,
+      "completion_tokens": 110,
+      "completion_tokens_details": {}
+    }
+  },
+  {
+    "name": "D3",
+    "http": 200,
+    "ms": 12333,
+    "done": true,
+    "finish": "stop",
+    "chars": 123,
+    "usage": {
+      "prompt_tokens": 146,
+      "completion_tokens": 55,
+      "completion_tokens_details": {}
+    }
+  }
+]
