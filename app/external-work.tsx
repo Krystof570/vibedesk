@@ -6,6 +6,7 @@ import { desktopPlatform } from "./desktop-platform";
 import { routedEvents } from "./ai-routing";
 import { indexedItem, searchIndex } from "../project-index";
 import { siteGuidance } from "../site-guidance";
+import { ResponseError } from "../transport";
 import type { Model } from "../studio";
 
 const destinations = [
@@ -20,11 +21,13 @@ export function ExternalWork({
   draft,
   review,
   development,
+  saveDraft,
 }: {
   project: Project;
   draft: string;
   review: (op: Op, task: string) => void;
   development: boolean;
+  saveDraft: (value: string) => void;
 }) {
   const platform = desktopPlatform();
   const [task, setTask] = useState(draft),
@@ -41,7 +44,10 @@ export function ExternalWork({
   const [models, setModels] = useState<Model[]>([]),
     [selected, select] = useState(""),
     [fallback, setFallback] = useState(false),
-    [consent, agree] = useState(false);
+    [approval, approve] = useState("");
+  const [quota, setQuota] = useState("");
+  const [retryAt, setRetryAt] = useState(0);
+  const [clock, setClock] = useState(() => Date.now());
   const abort = useRef<AbortController | null>(null);
   const [source, setSource] = useState("Ruční předání");
   const item = project.items.find((x) => x.id === target);
@@ -100,6 +106,16 @@ export function ExternalWork({
         JSON.stringify(refs)
       : 'Pro web použij {"type":"files","id":"new","rev":0,"name":"Název","files":{"index.html":"celé HTML","style.css":"celý styl","script.js":"celý skript"}}. Všechny soubory musí být funkční a místní. Pro dokument použij {"type":"create","id":"new","rev":0,"name":"Název","value":"Markdown"}.',
   ].join("\n");
+  const consent = approval !== "" && approval === prompt;
+  const cooling = retryAt > clock;
+  useEffect(() => {
+    if (!cooling) return;
+    const timer = setTimeout(
+      () => setClock(Date.now()),
+      Math.max(0, retryAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [retryAt, cooling]);
   const error = !task.trim()
     ? "Napiš zadání."
     : item && !paths.length
@@ -131,15 +147,15 @@ export function ExternalWork({
         dispose = platform.progress(setPhase);
         control.signal.addEventListener(
           "abort",
-          () => void platform.cancelCodex(),
+          () => void platform.cancelCodex().catch(() => {}),
           { once: true },
         );
         const result = await platform.askCodex(prompt);
         if (!control.signal.aborted) setAnswer(result);
       } else {
-        if (!development || !consent || !selected)
+        if (!development || !consent || !selected || retryAt > Date.now())
           throw Error("Potvrď vývojový režim.");
-        agree(false);
+        approve("");
         let result = "",
           finish = "";
         for await (const e of routedEvents(
@@ -149,6 +165,7 @@ export function ExternalWork({
           })),
           control.signal,
           (candidate) => {
+            setQuota("");
             setPhase("NVIDIA · " + candidate.id);
             return {
               mode: "ASK",
@@ -164,6 +181,8 @@ export function ExternalWork({
             setAnswer("");
           },
         )) {
+          if (e.remaining !== undefined && /^\d+$/.test(String(e.remaining)))
+            setQuota(String(e.remaining));
           const choice = e.choices?.[0];
           result += choice?.delta?.content ?? "";
           if (choice?.finish_reason) finish = choice.finish_reason;
@@ -179,6 +198,11 @@ export function ExternalWork({
           : "Generování dokončeno. Zkontroluj odpověď.",
       );
     } catch (e) {
+      if (kind === "NVIDIA" && e instanceof ResponseError && e.status === 429) {
+        const now = Date.now();
+        setClock(now);
+        setRetryAt(now + (e.retryAfter || 60000));
+      }
       setAnswer("");
       setPhase(
         control.signal.aborted
@@ -370,7 +394,7 @@ export function ExternalWork({
                   );
                   setModels(chat);
                   select(chat[0]?.id ?? "");
-                  agree(false);
+                  approve("");
                   if (!chat.length) notify("Žádný kompatibilní model.");
                 })
               }
@@ -384,7 +408,7 @@ export function ExternalWork({
                   value={selected}
                   onChange={(e) => {
                     select(e.target.value);
-                    agree(false);
+                    approve("");
                   }}
                 >
                   {models.map((m) => (
@@ -401,7 +425,7 @@ export function ExternalWork({
                       checked={fallback}
                       onChange={(e) => {
                         setFallback(e.target.checked);
-                        agree(false);
+                        approve("");
                       }}
                     />
                     Při výpadku zkusit jednou {backup.id}
@@ -411,17 +435,23 @@ export function ExternalWork({
                   <input
                     type="checkbox"
                     checked={consent}
-                    onChange={(e) => agree(e.target.checked)}
+                    onChange={(e) => approve(e.target.checked ? prompt : "")}
                   />
                   Ověřil jsem vývojový přístup a vlastní dostupný limit v Build.
                   Souhlasím s odesláním zobrazených dat pro prototyp.
                 </label>
                 <button
-                  disabled={!consent || !!error}
+                  disabled={!consent || !!error || cooling}
                   onClick={() => void run("NVIDIA")}
                 >
                   Odeslat prototyp do NVIDIA
                 </button>
+                <p>
+                  Zbývající kvóta {quota || "neznámá"}
+                  {cooling &&
+                    " · další pokus po " +
+                      new Date(retryAt).toLocaleTimeString("cs-CZ")}
+                </p>
               </>
             )}
           </details>
@@ -431,6 +461,16 @@ export function ExternalWork({
         <button onClick={() => abort.current?.abort()}>Zastavit úlohu</button>
       )}
       <p role="status">{phase}</p>
+      {!!task.trim() && !sensitive(task) && (
+        <button
+          onClick={() => {
+            saveDraft(task);
+            notify("Zadání bylo uloženo do rozepsaného chatu.");
+          }}
+        >
+          Uložit zadání do rozepsaného chatu
+        </button>
+      )}
       <label>
         Odpověď AI ve formátu JSON
         <textarea

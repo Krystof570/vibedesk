@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-const {version} = JSON.parse(readFileSync("package.json","utf8"));
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const click = (p: Page, name: string) =>
   p.getByText(name, { exact: true }).filter({ visible: true }).first().click();
 async function open(p: Page) {
@@ -150,8 +150,80 @@ test("development generation sends only explicitly approved prototype requests",
   await page.getByLabel(/Při výpadku zkusit/).check();
   await expect(page.getByText("Odeslat prototyp do NVIDIA")).toBeDisabled();
   await page.getByLabel(/Ověřil jsem vývojový/).check();
+  await page.getByLabel("Zadání", { exact: true }).fill("Změněné zadání");
+  await expect(page.getByText("Odeslat prototyp do NVIDIA")).toBeDisabled();
+  await page.getByLabel(/Ověřil jsem vývojový/).check();
   await click(page, "Odeslat prototyp do NVIDIA");
   await expect(page.getByLabel("Odpověď AI ve formátu JSON")).toHaveValue(doc);
   expect(calls).toEqual(["nvidia/nemotron-test", "nvidia/nemotron-next"]);
   await expect(page.getByText("Odeslat prototyp do NVIDIA")).toBeDisabled();
+});
+
+test("desktop first run distinguishes login from a simulated live test", async ({
+  page,
+}) => {
+  await page.route("**/api", (route) =>
+    route.fulfill({
+      json: {
+        auth: true,
+        ai: false,
+        desktop: true,
+        personalKeys: true,
+        providers: [],
+      },
+    }),
+  );
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      vibeDeskDesktop: {
+        codexStatus: async () => ({ installed: true, chatgpt: true }),
+        progress: () => () => {},
+        testCodex: async (...data: unknown[]) => {
+          if (data.length) throw Error("Test dostal data projektu");
+          return "JAVOR";
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await click(page, "Mám ChatGPT Plus");
+  await expect(
+    page.getByText("Odeslat živý test", { exact: true }),
+  ).toHaveCount(0);
+  await click(page, "Ověřit instalaci a přihlášení");
+  await expect(
+    page.getByText(/Přihlášení přes ChatGPT je ověřené/),
+  ).toBeVisible();
+  await click(page, "Odeslat živý test");
+  await expect(
+    page.getByRole("status").filter({ hasText: "JAVOR" }),
+  ).toBeVisible();
+  if (process.env.AUDIT_SHOTS)
+    await page.screenshot({ path: process.env.AUDIT_SHOTS + "/plus-test.png" });
+  await click(page, "Začít pracovat");
+  await expect(
+    page.getByRole("dialog", { name: "Práce s externí AI" }),
+  ).toBeVisible();
+});
+
+test("proposal review detects a broken destination inside the isolated preview", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page);
+  await page.getByLabel("Zadání", { exact: true }).fill("Vytvoř navigaci");
+  await page.getByLabel("Odpověď AI ve formátu JSON").fill(
+    JSON.stringify({
+      type: "files",
+      id: "new",
+      rev: 0,
+      name: "Návrh",
+      files: { "index.html": '<h1>Test</h1><a href="#missing">Kontakt</a>' },
+    }),
+  );
+  await click(page, "Zobrazit rozdíly");
+  await expect(
+    page.getByText(/Selhalo · Návaznost odkazů.*Chybí kotva #missing/),
+  ).toBeVisible();
+  await click(page, "Odmítnout");
 });

@@ -3212,7 +3212,7 @@ function Desk({
           settings={() => show("Správa AI")}
         />;
       case "Práce s externí AI":
-        return <ExternalWork project={p} draft={c.draft} development={!!status.providers?.some(x=>x.name==="NVIDIA" && x.enabled && x.source==="session") && !u.disabled.includes("NVIDIA")} review={(op,task)=>{
+        return <ExternalWork project={p} draft={c.draft} saveDraft={(draft) => { c.draft = draft; commit(); }} development={!!status.providers?.some(x=>x.name==="NVIDIA" && x.enabled && x.source==="session") && !u.disabled.includes("NVIDIA")} review={(op,task)=>{
           if (busy || !alive.current || latest.current.current !== p.id) throw Error("Projekt se změnil.");
           c.messages.push({role:"user",text:task},{role:"assistant",text:"Externí návrh k ověření",info:"Čeká na schválení",op});
           I(c.messages.length-1);
