@@ -10,3 +10,5 @@ Implementován ruční import s kontrolou revizí, izolovaný Codex CLI pro Desk
 Kód vydání 82aae64. Původních 92/92 prohlížečových testů prošlo odděleně od čtyř nových. Běh 51554396663 ověřil cílená zpřesnění na 7B i skutečné zastavení a nové odeslání přes lokální chat. Při přehrání obou zpřesněných změn v UI prošel diff, odmítnutí, přijetí a návrat k originálu. První Windows běh 51552933385 prošel. Před publikací zkontrolovat finální soubory z běhu tagu 51554518998 a po publikaci spustit kontrolu vydané verze změnou manifestu.
 
 Vydání v4.1.0-rc.1 z tagu 82aae64 je veřejné jako prerelease. Oba programy i SHA256SUMS.txt se po stažení přes veřejné odkazy shodují po bajtech s kontrolovaným draftem. Manifest aktualizován. Zbývá opakované spuštění stažených programů na Windows, kontrola webového manifestu a závěrečný report.
+
+Dokončeno 24. 12. 2026. Běh 51555981540 spustil obě veřejné varianty ve Windows. Web s novým manifestem 1c868de prošel sestavením a opakovanými sedmi scénáři. [Výsledný report](VIBEDESK_4.1_REPORT.md), [návod](VIBEDESK_4.1_START.md) a [otevřené kroky](NEXT_SESSION.md). Bez změny produkce.
