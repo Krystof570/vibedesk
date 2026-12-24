@@ -76,8 +76,7 @@ async function run(name, content, max = 2150) {
   let output = "",
     done = false,
     finish,
-    usage,
-    firstMs;
+    usage;
   const raw = await res.text();
   for (const s of raw.split("\n").filter((l) => l.startsWith("data: "))) {
     if (s.trim() === "data: [DONE]") {
@@ -116,39 +115,55 @@ async function stop() {
 }
 try {
   await start();
-  const a = await run(
-    "A",
-    "Vrať pouze kompletní HTML v jednom bloku, CSS a JavaScript uvnitř. Prémiová responzivní zubní klinika Javor s přepínačem češtiny a angličtiny. Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání. Nepoužívej síť ani knihovny. Bez zástupných bloků, žádné komentáře TODO. Samostatně zkontroluj obsluhu kliknutí. Do 1800 tokenů.",
-  );
-  await run(
-    "B",
-    'Změň jen cenu 900 na 800 a název Javor na Javor Plus. Vrať pouze JSON pole dvou přesných náhrad [{"before":"...","value":"..."}] z tohoto HTML bez jiných změn.\n' +
-      a,
-    350,
-  );
-  const c = await run(
-    "C",
-    "Vrať tři samostatné úplné bloky html, css, js pro index.html, style.css a script.js. Responzivní CRM v češtině s přidáním, úpravou, filtrováním a ukládáním klientů přes localStorage. Bez sítě, bez knihoven. Nepoužívej prompt ani innerHTML. Ověř inicializaci a funkční filtry. Do 1600 tokenů.",
-  );
-  const d = await run(
-    "D",
-    "Napiš jen profesionální český Markdown dokument pro předání CRM firmě Javor. Cíle, vlastníci, rizika, číslované kroky a tabulka s termíny, finální předání dne 12. ledna. Nejvýše čtyři řádky v tabulce. Do 160 slov.",
-    1300,
-  );
-  await run(
-    "D2",
-    "Vrať pouze JSON objekt s poli before a value, který posune pouze termín předání z 12. na 19. ledna. Zkopíruj přesný úsek z dokumentu:\n" +
-      d,
-    256,
-  );
-  await stop();
-  await start();
-  await run(
-    "E",
-    "Pokračuj po restartu na předaném CRM. Uveď skutečné názvy dvou funkcí a konkrétní další test, bez přepisování aplikace.\n" +
-      c,
-    450,
-  );
+  if (process.argv.includes("--recovery")) {
+    // Exact fragments from the 7B run, after non-unique substitutions were rejected.
+    await run(
+      "B3",
+      'Uprav jen následující dva řádky z webu. Přepiš Javor na Javor Plus a 900 na 800. Vrať pouze JSON pole dvou objektů s klíči before a value. Jako before musí být vždy celý původní řádek, včetně HTML značek. V novém řádku zachovej značky.\n<h1>Prémiová responzivní zubní klinika Javor</h1>\n<div class="price">900 Kč</div>',
+      320,
+    );
+    await run(
+      "D3",
+      "Posuň předání jen v poslední větě dokumentu z 12. na 19. ledna, bez změny formátování. Vrať pouze JSON objekt s klíči before a value. V before zkopíruj celou původní větu včetně hvězdiček.\n**Finální předání proběhne 12. ledna.**",
+      320,
+    );
+    const { localChat } = await import("./live-ui41.mjs");
+    await localChat(origin, password);
+  } else {
+    const a = await run(
+      "A",
+      "Vrať pouze kompletní HTML v jednom bloku, CSS a JavaScript uvnitř. Prémiová responzivní zubní klinika Javor s přepínačem češtiny a angličtiny. Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání. Nepoužívej síť ani knihovny. Bez zástupných bloků, žádné komentáře TODO. Samostatně zkontroluj obsluhu kliknutí. Do 1800 tokenů.",
+    );
+    await run(
+      "B",
+      'Změň jen cenu 900 na 800 a název Javor na Javor Plus. Vrať pouze JSON pole dvou přesných náhrad [{"before":"...","value":"..."}] z tohoto HTML bez jiných změn.\n' +
+        a,
+      350,
+    );
+    const c = await run(
+      "C",
+      "Vrať tři samostatné úplné bloky html, css, js pro index.html, style.css a script.js. Responzivní CRM v češtině s přidáním, úpravou, filtrováním a ukládáním klientů přes localStorage. Bez sítě, bez knihoven. Nepoužívej prompt ani innerHTML. Ověř inicializaci a funkční filtry. Do 1600 tokenů.",
+    );
+    const d = await run(
+      "D",
+      "Napiš jen profesionální český Markdown dokument pro předání CRM firmě Javor. Cíle, vlastníci, rizika, číslované kroky a tabulka s termíny, finální předání dne 12. ledna. Nejvýše čtyři řádky v tabulce. Do 160 slov.",
+      1300,
+    );
+    await run(
+      "D2",
+      "Vrať pouze JSON objekt s poli before a value, který posune pouze termín předání z 12. na 19. ledna. Zkopíruj přesný úsek z dokumentu:\n" +
+        d,
+      256,
+    );
+    await stop();
+    await start();
+    await run(
+      "E",
+      "Pokračuj po restartu na předaném CRM. Uveď skutečné názvy dvou funkcí a konkrétní další test, bez přepisování aplikace.\n" +
+        c,
+      450,
+    );
+  }
 } finally {
   await stop();
 }

@@ -21,7 +21,7 @@ jobs:
           path: catalog-check/*.txt
           retention-days: 7
   inference:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[local-ai]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[local-ai]') || contains(github.event.head_commit.message, '[recovery]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,6 +43,8 @@ jobs:
           tar xf llama.tar.gz --strip-components=1 -C runtime
       - run: npm ci && npm run build
       - name: Živá inference na CPU přes místní Next API
+        env:
+          CHECK_RECOVERY: ${{ contains(github.event.head_commit.message, '[recovery]') }}
         run: |
           set -eu
           LD_LIBRARY_PATH="$RUNNER_TEMP/runtime" "$RUNNER_TEMP/runtime/llama-server" --model "$RUNNER_TEMP/$(cat "$RUNNER_TEMP/model-path")" --alias qwen-coder-local --host 127.0.0.1 --port 11435 --ctx-size 8192 --parallel 1 --threads 4 --seed 41 --temp 0.2 --no-webui > "$RUNNER_TEMP/llama.log" 2>&1 &
@@ -50,7 +52,11 @@ jobs:
           trap 'kill "$pid" || true' EXIT
           for i in {1..60}; do curl -fsS http://127.0.0.1:11435/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:11435/health || { tail -20 "$RUNNER_TEMP/llama.log"; exit 1; }
-          node checks/ai-live41.mjs
+          if [ "$CHECK_RECOVERY" = true ]; then
+            node checks/ai-live41.mjs --recovery
+          else
+            node checks/ai-live41.mjs
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
