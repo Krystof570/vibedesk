@@ -3,7 +3,7 @@ export const repository = "https://github.com/Krystof570/vibedesk";
 export function handoff(task, version, revision) {
   const ref = /^[a-f0-9]{7,40}$/.test(revision)
     ? revision
-    : "release/v4.1-ai-connectivity";
+    : "release/v4.1.1-christmas-final";
   return `# VibeDesk ${version} · úprava existující aplikace
 Commit sestavení ${revision}
 Zdrojový repozitář ${repository}
