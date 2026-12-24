@@ -5,6 +5,16 @@ from urllib.request import urlopen
 from pathlib import Path
 import json,re
 sources = {
+    'groq-guide':'https://console.groq.com/llms-full.txt',
+    'groq-limits':'https://console.groq.com/docs/rate-limits',
+    'router-guide':'https://openrouter.ai/docs/llms-full.txt',
+    'router-limits':'https://openrouter.ai/docs/api/reference/limits.md',
+    'claude-plans':'https://www.anthropic.com/pricing',
+    'claude-access':'https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-for-api-usage-on-platform-claude-com',
+    'codex-sdk':'https://developers.openai.com/codex/sdk/',
+    'model-nim':'https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/modelcard',
+    'agy-terms':'https://antigravity.google/docs/terms-of-service',
+    'gem-pricing':'https://ai.google.dev/gemini-api/docs/pricing',
     'groq-alt':'https://console.groq.com/docs/rate-limits.md',
     'router-alt':'https://openrouter.ai/docs/api/reference/limits',
     'router-llm':'https://openrouter.ai/docs/api/reference/limits.mdx',
@@ -49,6 +59,10 @@ def check(item):
         if key=='qwen':
             doc=json.loads(raw)
             result=doc['sha']+' '+str(doc['cardData'].get('license'))+' '+str([x for x in doc['siblings'] if 'q4_k_m' in x['rfilename'].lower()])
+        elif key in ('regions','gem-pricing','groq-guide','router-guide','router-limits'):
+            parser=Text()
+            parser.feed(raw)
+            result='\n'.join(line[:550] for block in parser.lines for line in block.splitlines() if re.search('Czech|Free tier|free model|requests per day|rate limit|gpt-oss|qwen|free plan|Gemini [34]\.',line,re.I))
         elif key.endswith('-api'):
             result='\n'.join(str(m['id']) for m in json.loads(raw)['data'] if key=='nvidia-api' or str(m['pricing'].get('prompt'))=='0' and str(m['pricing'].get('completion'))=='0')
         else:
