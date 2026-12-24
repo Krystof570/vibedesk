@@ -3,8 +3,8 @@ name: VibeDesk Desktop Windows
 on:
   workflow_dispatch:
   push:
-    branches: [release/v4.0-final-audit]
-    tags: ['v4.0.*']
+    branches: [release/v4.1-ai-connectivity]
+    tags: ['v4.1.*']
 
 permissions:
   contents: read
@@ -62,6 +62,7 @@ jobs:
         shell: pwsh
         env:
           AUDIT_RUNNER: ${{ runner.environment }}
+          VIBEDESK_AUDIT_CLOSE: '1'
         run: ./desktop/windows-audit.ps1 -CandidateDirectory (Resolve-Path .desktop-build/dist).Path
       - uses: actions/upload-artifact@v7
         if: always()

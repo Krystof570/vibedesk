@@ -20,6 +20,7 @@ import { routedEvents, type Candidate } from "./ai-routing";
 import { ProviderGuide, type Connection } from "./provider-setup";
 import { desktopPlatform } from "./desktop-platform";
 import { ExternalWork } from "./external-work";
+import { Personalization } from "./personalization";
 import { AIHub } from "./ai-hub";
 import {
   useCallback,
@@ -3203,6 +3204,7 @@ function Desk({
         </>
       );
     switch (modal) {
+      case "Přizpůsobení pomocí AI": return <Personalization />;
       case "Práce s externí AI":
         return <ExternalWork project={p} draft={c.draft} development={!!status.providers?.some(x=>x.name==="NVIDIA" && x.enabled && x.source==="session") && !u.disabled.includes("NVIDIA")} review={(op,task)=>{
           if (busy || !alive.current || latest.current.current !== p.id) throw Error("Projekt se změnil.");
@@ -3292,6 +3294,7 @@ function Desk({
             <button onClick={() => show("Začínáme")}>Průvodce</button>
             <button onClick={() => show("Průvodce AI")}>Průvodce připojením AI</button>
             <button onClick={() => show("Správa AI")}>Správa AI</button>
+            <button onClick={() => show("Přizpůsobení pomocí AI")}>Přizpůsobení pomocí AI</button>
             {status.desktop
               ? <a href="https://github.com/Krystof570/vibedesk/releases" target="_blank" rel="noopener noreferrer">Zkontrolovat aktualizace Desktopu</a>
               : <a href="/desktop">Stáhnout VibeDesk Desktop</a>}
