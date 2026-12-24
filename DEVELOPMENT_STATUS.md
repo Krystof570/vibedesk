@@ -1,3 +1,11 @@
+# VibeDesk 4.1.0-rc.1 · 24. 12. 2026
+
+Větev release/v4.1-ai-connectivity navazuje na dcf4acf. Přibyl režim prototypů NVIDIA, katalog Workers AI, diagnostika limitů, kontrolované předání do Codexu, import externích výsledků a místní šablona přizpůsobení. Výchozí FREE ONLY a schéma projektů zůstaly zachované.
+
+Lint, typy, sestavení, 124 automatizovaných testů, 96 scénářů Chromium a oba audity npm prošly. Živé generování na místním CPU a aktualizace RC4 na Windows ověřeny. Chybí živá zkouška zákaznických cloudových účtů, spuštění modelu na cílovém počítači a kontrola produkčního přihlášení ve verzi 4.1. [Report](VIBEDESK_4.1_REPORT.md) · [Další kroky](NEXT_SESSION.md)
+
+---
+
 # VibeDesk 4.0 · závěrečný audit RC4
 
 Větev `release/v4.0-final-audit` navazuje na `4db2dc2`. [Report a snímky](FINAL_AUDIT_REPORT.md) · [Windows x64](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4)

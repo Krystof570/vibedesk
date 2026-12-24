@@ -1,3 +1,9 @@
+# Známá omezení 4.1
+
+Windows instalátor a přenosný soubor nejsou podepsané. Přenosná verze se při spuštění rozbaluje. Modely nejsou součástí programu. Ověřeno živé místní generování na CPU, kvalita hotového webu a CRM je nízká. Codex vyžaduje kompatibilní nativní CLI a vlastní přihlášení. Web bez desktopového mostu používá ruční předání. U Groq, Anthropic a Cloudflare se v bezplatném režimu nedá z katalogu ověřit účtování. [Podrobnosti](VIBEDESK_4.1_PROVIDERS.md)
+
+---
+
 # Otevřené problémy
 
 ## Stav ve větvi 2.2

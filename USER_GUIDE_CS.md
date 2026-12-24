@@ -1,3 +1,9 @@
+# Novinky ve verzi 4.1
+
+Pro ChatGPT Plus, ruční předání a přímé místní generování použij [návod pro první projekt](VIBEDESK_4.1_START.md). Přehled ověřených možností a omezení najdeš v [porovnání služeb](VIBEDESK_4.1_PROVIDERS.md).
+
+---
+
 # VibeDesk pro tátu
 
 **Vítej ve VibeDesku. Tvoje vlastní AI pracovní prostředí. Vytvořeno pro tebe. Veselé Vánoce!**
@@ -61,9 +67,9 @@ Gemini lze použít po ověření, že přesný klíč patří projektu s vypnut
 
 Při výpadku v automatickém režimu VibeDesk zachová zadání a ověřené projektové kroky a případnou nedokončenou odpověď začne znovu. Pokud nespolupracuje žádná zapnutá služba, počkej do uvedeného času nebo uprav připojení. Rozpracovaný návrh zůstane v chatu a dostupný návrh změny pořád prochází kontrolou a schválením.
 
-## Web a Desktop 4.0
+## Web a Desktop 4.1
 
-Pro Windows x64 je k dispozici [předběžné vydání RC4](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4). Před aktualizací si v nastavení ulož zálohu. Zkontroluj původ souboru a jeho SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou bez digitálního podpisu. Pro první vyzkoušení zvol **Začít bez připojení**. Dokumenty a náhledy budou fungovat i bez účtu AI.
+Pro Windows x64 je k dispozici [předběžné vydání 4.1 RC1](https://github.com/Krystof570/vibedesk/releases/tag/v4.1.0-rc.1). Před aktualizací si v nastavení ulož zálohu. Zkontroluj původ souboru a jeho SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou bez digitálního podpisu. Pro první vyzkoušení zvol **Začít bez připojení**. Dokumenty a náhledy budou fungovat i bez účtu AI.
 
 U cizí složky zvol **Pouze otevřít kopii**. Kontrolu Gitem povol jen u důvěryhodného projektu. Pokud aplikace oznámí vynechané soubory, před další prací ověř, že máš všechny potřebné podklady. Při chybě ukládání nech okno otevřené, stáhni zálohu a zvol **Zkusit uložit znovu**.
 

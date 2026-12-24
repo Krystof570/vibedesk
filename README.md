@@ -1,4 +1,6 @@
-# VibeDesk 4.0 · Web a Desktop
+# VibeDesk 4.1 · Web a Desktop
+
+[První projekt s ChatGPT Plus nebo místním modelem](VIBEDESK_4.1_START.md) · [Možnosti a limity AI](VIBEDESK_4.1_PROVIDERS.md)
 
 Pro první otevření hostované verze stačí prohlížeč. Práci s aplikací popisuje [česká příručka](USER_GUIDE_CS.md), nastavení hostingu [návod k nasazení](DEPLOYMENT_GUIDE.md) a výsledky ověření [stav vývoje](DEVELOPMENT_STATUS.md).
 
@@ -6,14 +8,14 @@ Osobní pracovní prostor v češtině pro jednoho uživatele. Bez klíčů lze 
 
 ## Instalace pro Windows x64
 
-Na [stránce vydání RC4](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4) stáhni **Setup.exe** pro instalaci nebo **Portable.exe** pro přenosnou verzi. Ověř původ a SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou nepodepsané. Před aktualizací si v nastavení ulož zálohu. Odkazy a kontrolní součty najdeš také v sestavení této větve na stránce `/desktop`. [Rozsah ověření a známá omezení](FINAL_AUDIT_REPORT.md)
+Na [stránce vydání 4.1 RC1](https://github.com/Krystof570/vibedesk/releases/tag/v4.1.0-rc.1) stáhni **Setup.exe** pro instalaci nebo **Portable.exe** pro přenosnou verzi. Ověř původ a SHA-256 podle [návodu pro Desktop](DESKTOP_BUILD_GUIDE.md). Programy jsou nepodepsané. Před aktualizací si v nastavení ulož zálohu. Odkazy a kontrolní součty najdeš také v sestavení této větve na stránce `/desktop`. [Rozsah ověření a známá omezení](VIBEDESK_4.1_REPORT.md)
 
 ## Web ze zdrojového kódu
 
 Potřebuješ Node.js 24 LTS, npm a aktuální Chromium nebo Chrome. Na Windows lze po stažení zdrojů použít **Spustit-VibeDesk.cmd**. Skript připraví konfiguraci, závislosti a produkční sestavení. Podrobnosti najdeš v [návodu k nasazení](DEPLOYMENT_GUIDE.md).
 
 ```sh
-git clone --branch release/v4.0-final-audit https://github.com/Krystof570/vibedesk.git vibedesk
+git clone --branch release/v4.1-ai-connectivity https://github.com/Krystof570/vibedesk.git vibedesk
 cd vibedesk
 ```
 

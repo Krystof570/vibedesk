@@ -1,3 +1,9 @@
+# Kontroly 4.1 · 24. 12. 2026
+
+124 testů v osmi souborech a 96 scénářů Chromium prošlo. Místní llama.cpp skutečně vrátil obsah pro obě řady A–E. Dvě odpovědi 1,5B byly useknuté. Větší 7B vytvořil dvě nejednoznačné náhrady, po předání přesných řádků obě vyšly. Skutečné přerušení a nová odpověď v chatu prošly. Přepnutí cloudové služby po dosažení limitu je simulované. Windows zachoval profil RC4. [Výsledky](VIBEDESK_4.1_REPORT.md)
+
+---
+
 # VibeDesk 4.0 · nezávislé ověření RC4
 
 Node 24, 119/119 testů a 92/92 scénářů Chromium. Pět úloh, 50 simulovaných odpovědí, 100 zpráv, 100 souborů a 100 přepnutí projektů. Prošly také testovací streamy, pád vykreslovacího procesu, lokální HTTPS a kontrola limitů. Horší odezva chatu a chybějící výsledky živé AI zůstávají otevřené. Vydané RC3 a sestavení RC4 prošly na skutečných Windows runnerech. [Závěrečný report](FINAL_AUDIT_REPORT.md)

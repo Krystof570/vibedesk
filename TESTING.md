@@ -1,3 +1,19 @@
+# Ověření 4.1.0-rc.1 · 24. 12. 2026
+
+Node 24.22.3 po npm ci. Spusť npm run lint, npm run typecheck, npm test, npm run build a npm run test:e2e. Výsledek 124/124 a 96/96 v Chromiu rozdělených na 92 původních včetně pro.spec.ts a čtyři nové scénáře connectivity.spec.ts. Oba npm audit bez známých zranitelností. Další ověření nativní komunikace na Linuxu přes `node checks/codex-process41.mjs` spouští vlastní simulaci programu v dočasné složce.
+
+Živý test bez účtu spouští [workflow](.github/workflows/ai-local.yml) ve větvi 4.1. Značka [local-ai] v předmětu commitu aktivuje A–E, [recovery] zkouší užší výběr, zastavení a opětovné odeslání v Chromiu. Vyžaduje čistý Linux s Chrome, místo pro váhy, přístup ke GitHubu a Hugging Face a volné porty 11435 a 3084. 1,5B používal revizi 24991cf. 7B a opravy jsou popsány v [reportu](VIBEDESK_4.1_REPORT.md).
+
+Pro kontrolu zaznamenaných výstupů spusť po sestavení `npm start -- --hostname 127.0.0.1 --port 3062`. V samostatném terminálu spusť následující příkazy. První dva přehrají nedůvěryhodný obsah pouze v izolovaném náhledu stránky. Třetí měří simulovanou zátěž.
+
+```sh
+node checks/replay41.mjs docs/v4.1/qwen-7b
+node checks/edits41.mjs docs/v4.1/qwen-7b docs/v4.1/opravy
+node checks/final-load.mjs
+```
+
+---
+
 # Závěrečný audit 4.0.0-rc.4
 
 Ověřeno na Node 24 a po čisté instalaci přes `npm ci`. Používej izolovanou kopii bez soukromých klíčů a čerstvé profily. Testy API modelů pracují s připravenými odpověďmi. [Výsledky, rizika a screenshoty](FINAL_AUDIT_REPORT.md)

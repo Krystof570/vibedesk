@@ -1,3 +1,13 @@
+# 4.1.0-rc.1
+
+- Přesnější vysvětlení limitů API, zohlednění kvóty, programování a podpory nástrojů při výběru modelu.
+- Desktop umí předat vybrané části projektu oficiálnímu Codex CLI. Web a Desktop přijmou externí návrh po kontrole revize a schválení.
+- NVIDIA Build pro prototypy, katalog Cloudflare a průvodce dostupností služeb. Bez automatického povolení placených přístupů.
+- Místní šablona pro úpravy VibeDesku s verzí sestavení, exportem a návodem na fork.
+- [Živé testy a omezení](VIBEDESK_4.1_REPORT.md) · [Instalace](VIBEDESK_4.1_START.md)
+
+---
+
 # Verze 1.4.0-rc.1
 
 ## 1.6.0-rc.1

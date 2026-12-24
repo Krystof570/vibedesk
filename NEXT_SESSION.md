@@ -1,3 +1,13 @@
+# Navázání po VibeDesk 4.1.0-rc.1
+
+Pracovní větev release/v4.1-ai-connectivity. Kód vydání je 82aae64. [Návod](VIBEDESK_4.1_START.md) a [report](VIBEDESK_4.1_REPORT.md).
+
+1. Na zařízení příjemce ověř oficiální přihlášení ChatGPT pro Codex CLI, dostupnou kvótu bez placených kreditů a jednu přesnou změnu syntetického dokumentu s návratem. Bez účtu má přednost místní inference.
+2. Ověř web v odděleném náhledu s vlastní OAuth návratovou adresou, povolenými uživateli a odhlášením. Produkci neměň bez pokynu majitele.
+3. Neodemykej automatické účtování na základě veřejného katalogu. Získej oficiální důkaz o tvrdém stropu tarifu. Pokračuj v testech práce s výběrem a optimalizaci velkých projektů. Pro další aktualizaci zachovej stávající veřejný manifest, dokud nebude ověřeno nové vydání.
+
+---
+
 # Navázání po auditu RC4
 
 Výchozí stav je [auditní větev](https://github.com/Krystof570/vibedesk/tree/release/v4.0-final-audit). [Výsledky a rozsah testů](FINAL_AUDIT_REPORT.md) · [vydání pro Windows](https://github.com/Krystof570/vibedesk/releases/tag/v4.0.0-rc.4).
