@@ -21,7 +21,7 @@ jobs:
           path: catalog-check/*.txt
           retention-days: 7
   inference:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[local-ai]') || contains(github.event.head_commit.message, '[recovery]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[local-ai]') || contains(github.event.head_commit.message, '[recovery]') || contains(github.event.head_commit.message, '[polish-ai]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,6 +44,7 @@ jobs:
       - run: npm ci && npm run build
       - name: Živá inference na CPU přes místní Next API
         env:
+          CHECK_POLISH: ${{ contains(github.event.head_commit.message, '[polish-ai]') }}
           CHECK_RECOVERY: ${{ contains(github.event.head_commit.message, '[recovery]') }}
         run: |
           set -eu
@@ -54,6 +55,8 @@ jobs:
           curl -fsS http://127.0.0.1:11435/health || { tail -20 "$RUNNER_TEMP/llama.log"; exit 1; }
           if [ "$CHECK_RECOVERY" = true ]; then
             node checks/ai-live41.mjs --recovery
+          elif [ "$CHECK_POLISH" = true ]; then
+            node checks/ai-live41.mjs --polish
           else
             node checks/ai-live41.mjs
           fi

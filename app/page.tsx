@@ -20,6 +20,7 @@ import { routedEvents, type Candidate } from "./ai-routing";
 import { ProviderGuide, type Connection } from "./provider-setup";
 import { desktopPlatform } from "./desktop-platform";
 import { CodexConnect } from "./codex-connect";
+import { basicWebChecks } from "../preview-test";
 import { ExternalWork } from "./external-work";
 import { Personalization } from "./personalization";
 import { AIHub } from "./ai-hub";
@@ -1270,7 +1271,7 @@ function Desk({
               '\nNavrhni statickou aplikaci bez sítě a npm. Vrať výhradně JSON: {"name":"Název","summary":"Technický souhrn požadavků a rozhraní","files":[{"path":"index.html","purpose":"Obsah a rozhraní souboru","needs":["styles.css"]},{"path":"styles.css","purpose":"Rozvržení","needs":[]}]}. Uveď všechny skutečné soubory včetně index.html, alespoň dva. Povolené: html, css, js, md, txt. Každá závislost musí být v seznamu a bez cyklu. V needs uváděj jen soubory skutečně načítané nebo používané daným souborem, například index.html potřebuje styles.css a ten nemá žádnou závislost. Ostatní zdroje nepotřebují index.html. U vícestránkového webu naplánuj jednotlivé stránky HTML a společné styly, konzistentní typografii, popisky formulářů, responzivní navigaci a metadata každé stránky. Bez backendu označ formulář jako místní ukázku bez doručení. Navigační odkazy mezi stránkami patří do jejich účelu, bez cyklických závislostí v needs. Nejvýše ' +
               Math.min(48, limits.steps * 2, (limits.requests - 1) * 2) +
               ' souborů. Ke každému souboru uveď contract: {"exports":[{"name":"init","args":["state"],"returns":"void"}],"dom":[{"id":"save","tag":"button"}]}. U JavaScriptu vyber jeden způsob zapojení. V contract.exports uváděj pouze funkce, které jiné ES moduly skutečně importují. U klasického script bez ES importů nech contract.exports prázdné. HTML vstup s ES moduly musí načíst script type=module. Uvedené podpisy zachovej přesně. V contract.dom uveď prvky vlastněné daným HTML souborem, jejichž id používají ostatní moduly. Pokud ukládáš data, přidej do kořene storage {"key":"workspace","shape":"přesná struktura hodnoty"}. Pro navigaci přidej navigation [{"trigger":"go-tasks","section":"tasks-panel"}] jako ID tlačítka a panelu. Pro soubory uveď requirements s ID požadavků, které se v nich realizují. ' +
-              ' Popiš chování a rozhraní v souhrnu, zachovej výslovně zadané selektory a pravidla. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {"name":"Název","selector":"#vysledek","expected":"10","click":"#pridat","fill":"","value":"","visible":false,"restart":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty a selektory uveď v účelu příslušného souboru. Kód zatím nepiš.'
+              ' Popiš chování a rozhraní v souhrnu, zachovej výslovně zadané selektory a pravidla. Volitelně přidej do kořene pole checks nejvýše šesti skutečných kontrol v pořadí použití, každá ve formátu {"name":"Název","selector":"#vysledek","expected":"10","click":"#pridat","fill":"","value":"","visible":false,"restart":false}. Volitelné akce mají prázdný řetězec. Začínej prázdnými daty. U interakcí vyber konkrétní krok kliknutí nebo vyplnění a očekávanou změnu, například potvrzení formuláře nebo změnu tabulky. Zahrň pouze kroky podložené zadáním. Selektory uveď v účelu příslušného souboru. Kód zatím nepiš.'
           : job.steps.length
             ? job.description +
               "\nPlán: " +
@@ -2745,10 +2746,7 @@ function Desk({
       const tests = plannedChecks(job, candidate);
       return { run, job, message, op, candidate, tests: tests.length ? tests :
         pages.sort((a, b) => Number(b === "index.html") - Number(a === "index.html"))
-          .slice(0, 4).map((page) => ({
-          page, name: "Spuštění bez výjimky · " + page, selector: "body",
-          expected: "", click: "", fill: "", value: "", visible: true, restart: false,
-        })) };
+          .slice(0, 3).flatMap(basicWebChecks) };
     } catch {
       // The review still shows the revision conflict from propose().
       return;

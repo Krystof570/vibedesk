@@ -33,7 +33,7 @@ const setup = [
     url: "https://console.groq.com/keys",
     limits: "https://console.groq.com/docs/rate-limits",
     about: "Rychlá služba s bezplatnou úrovní. Katalog neprokazuje tarif účtu, proto je k dispozici ověření připojení.",
-    steps: "V Groq Console ověř Free v Billing a vlastní limity v Limits. Přes Create API Key vytvoř klíč jen pro tento projekt. Pro bezplatnou práci použij Playground přímo v konzoli.",
+    steps: "V Groq Console ověř tarif a limity účtu v Billing a Limits. Přes Create API Key vytvoř oddělený klíč pro ověření katalogu. Pro generování použij Playground po kontrole tarifu.",
   },
   {
     name: "NVIDIA",
@@ -166,6 +166,8 @@ function ProviderCard({
         {disabled && " · vypnuto pro projekt"}
         {connection?.enabled && connection.generationBlocked && (item.name === "NVIDIA" ? " · pouze vývoj" : " · pouze ověření")}
       </p>
+      {item.name === "Groq" && <a href="https://console.groq.com/playground" target="_blank" rel="noopener noreferrer">Otevřít Groq Playground</a>}
+      {item.name === "Gemini" && <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Zkontrolovat kvótu projektu Gemini</a>}
       <details>
         <summary>Vytvořit API klíč</summary>
         <p>{item.steps}</p>
@@ -278,7 +280,7 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
       {step === 1 && (
         <section>
           <h3>Připojení AI</h3>
-          <p>Pro generování začni s OpenRouterem. Gemini vyžaduje ověření fakturace. U Groq a Anthropic lze jen ověřit připojení.</p>
+          <p>Pro přímý bezplatný chat vyber OpenRouter nebo Gemini s ověřenou fakturací. Groq, Cloudflare a Anthropic zde ověřují katalog. NVIDIA Build má ve Správě AI vlastní vývojový postup.</p>
           <ProviderConnections {...props} />
         </section>
       )}

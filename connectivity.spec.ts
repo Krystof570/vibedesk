@@ -149,7 +149,7 @@ test("development generation sends only explicitly approved prototype requests",
   await click(page, "Načíst vývojové modely");
   await page.getByLabel(/Při výpadku zkusit/).check();
   await expect(page.getByText("Odeslat prototyp do NVIDIA")).toBeDisabled();
-  await page.getByLabel(/Ověřil jsem bezplatný/).check();
+  await page.getByLabel(/Ověřil jsem vývojový/).check();
   await click(page, "Odeslat prototyp do NVIDIA");
   await expect(page.getByLabel("Odpověď AI ve formátu JSON")).toHaveValue(doc);
   expect(calls).toEqual(["nvidia/nemotron-test", "nvidia/nemotron-next"]);

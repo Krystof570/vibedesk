@@ -129,6 +129,21 @@ try {
     );
     const { localChat } = await import("./live-ui41.mjs");
     await localChat(origin, password);
+  } else if (process.argv.includes("--polish")) {
+    // Load the same small prompt used by the app. It has no imports or side effects.
+    const { siteGuidance } = await import("../site-guidance.ts");
+    await run(
+      "A",
+      "Vrať pouze kompletní HTML v jednom bloku, CSS a JavaScript uvnitř. Prémiová responzivní zubní klinika Javor s přepínačem češtiny a angličtiny. Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání. Nepoužívej síť ani knihovny. Bez zástupných bloků, žádné komentáře TODO. Samostatně zkontroluj obsluhu kliknutí. Do 1800 tokenů." +
+        "\n" +
+        siteGuidance,
+    );
+    await run(
+      "C",
+      "Vrať tři samostatné úplné bloky html, css, js pro index.html, style.css a script.js. Responzivní CRM v češtině s přidáním, úpravou, filtrováním a ukládáním klientů přes localStorage. Bez sítě, bez knihoven. Nepoužívej prompt ani innerHTML. Ověř inicializaci a funkční filtry. Do 1600 tokenů." +
+        "\n" +
+        siteGuidance,
+    );
   } else {
     const a = await run(
       "A",

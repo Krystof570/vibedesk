@@ -80,6 +80,10 @@ const textContrast=el=>{
  const large=parseFloat(style.fontSize)>=24||parseFloat(style.fontSize)>=18.66&&Number(style.fontWeight)>=700;
  return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)<(large?3:4.5)
 };
+const missingAnchorTargets=()=>[...document.querySelectorAll('a[href^="#"]')].map(a=>a.getAttribute('href').slice(1)).filter(h=>{
+ if(!h)return false;
+ try{return !document.getElementById(decodeURIComponent(h))&&!document.getElementsByName(decodeURIComponent(h)).length}catch{return true}
+});
 addEventListener('message',e=>{
  const t=e.data;
  if(e.source!==parent||t?.kind!=='preview-layout'||t.session!==session||typeof t.id!=='string')return;
@@ -94,7 +98,7 @@ addEventListener('message',e=>{
  const lowContrast=contrasts.filter(v=>v===true).length;
  const shown=el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
  const brokenImages=[...document.images].filter(el=>el.complete&&!el.naturalWidth).length;
- const deadAnchors=[...document.querySelectorAll('a[href^="#"]')].filter(a=>{const h=a.getAttribute('href').slice(1);if(!h)return !a.id&&!a.className;try{return !document.getElementById(decodeURIComponent(h))&&!document.getElementsByName(h).length}catch{return true}}).length;
+ const deadAnchors=missingAnchorTargets().length;
  const smallTargets=root.clientWidth<=480?[...document.querySelectorAll('button,input:not([type=hidden]),select,nav a')].slice(0,500).filter(el=>{const r=el.getBoundingClientRect();return shown(el)&&r.width>0&&(r.height<32||r.width<32)&&el.type!=='checkbox'&&el.type!=='radio'}).length:0;
  parent.postMessage({kind:'preview-layout',session,id:t.id,brokenImages,deadAnchors,smallTargets,overflow:Math.max(0,root.scrollWidth-root.clientWidth),headings,unlabelled,missingAlt,contrastSamples,lowContrast,viewport:root.clientWidth},'*')
 });
@@ -155,6 +159,11 @@ addEventListener('message',e=>{
     if(t.css){
      const value=getComputedStyle(el).getPropertyValue(t.css.property).trim();
      reportCheck(t.id,value===t.css.value,value);return
+    }
+    if(t.anchors){
+     const missing=missingAnchorTargets();
+     reportCheck(t.id,!missing.length,missing.length?"Chybí kotva #"+missing.slice(0,5).join(", #"):"Cíle místních kotev existují");
+     return
     }
     if(Number.isInteger(t.maxOverflow)){
      const root=document.documentElement;

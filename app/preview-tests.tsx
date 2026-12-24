@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { previewCheck, type PreviewCheck } from "../preview-test";
+import { basicWebChecks, previewCheck, type PreviewCheck } from "../preview-test";
 import { previewEntries } from "./preview-data";
 import { preview, previewDocument, previewPage } from "./preview-frame";
 import { compilePreview, scriptEntry } from "./compile";
@@ -474,18 +474,7 @@ export function ProposalChecks({
       repair={repair}
       autoRun={autoRun}
       onComplete={onComplete}
-      tests={
-        tests.length
-          ? tests
-          : [
-              {
-                ...initial,
-                name: "Spuštění bez výjimky",
-                selector: "body",
-                visible: true,
-              },
-            ]
-      }
+      tests={tests.length ? tests : basicWebChecks()}
     />
   );
 }
