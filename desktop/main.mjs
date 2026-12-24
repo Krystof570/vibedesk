@@ -21,7 +21,8 @@ let changing = false;
 let picking = false;
 
 const externalHosts = new Set([
-  "github.com", "openrouter.ai", "aistudio.google.com", "console.groq.com",
+  "chatgpt.com", "claude.ai", "gemini.google.com", "build.nvidia.com", "docs.nvidia.com",
+  "dash.cloudflare.com", "developers.cloudflare.com", "github.com", "openrouter.ai", "aistudio.google.com", "console.groq.com",
   "ai.google.dev", "cloud.google.com", "ollama.com", "lmstudio.ai",
   "code.claude.com", "platform.claude.com", "developers.openai.com", "antigravity.google",
 ]);
@@ -143,7 +144,7 @@ function register(state) {
     }
   });
   async function change(provider, credential, connect) {
-    if (!providerNames.includes(provider) || (connect && (!validCredential(credential) ||
+    if (!providerNames.includes(provider) || (connect && (!validCredential(credential) || (provider === "Cloudflare") !== !!credential.account ||
         (provider !== "Gemini" && credential.resource !== undefined))))
       throw Error("Neplatné připojení poskytovatele.");
     if (changing) throw Error("Počkej na dokončení změny připojení.");
@@ -152,7 +153,7 @@ function register(state) {
     const keep = state.usable() && !vaultError;
     try {
       const result = await api(connect ? "providerConnect" : "providerDisconnect",
-        connect ? { provider, key: credential.key, resource: credential.resource } : { provider });
+        connect ? { provider, key: credential.key, account: credential.account, resource: credential.resource } : { provider });
       if (keep) {
         const next = { ...stored };
         if (connect) next[provider] = credential;

@@ -10,6 +10,7 @@ const endpoints = {
   Gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
   Groq: "https://api.groq.com/openai/v1/",
   Cerebras: "https://api.cerebras.ai/v1/",
+  Cloudflare: "https://api.cloudflare.com/client/v4/accounts/",
   NVIDIA: "https://integrate.api.nvidia.com/v1/",
   Ollama: "http://127.0.0.1:11434/v1/",
   LMStudio: "http://127.0.0.1:1234/v1/",
@@ -39,7 +40,9 @@ export function providers(
       key = personal?.key ?? (share ? process.env[env + "_API_KEY"] : undefined);
     const local = localProvider.safeParse(name).success,
       custom = name === "Custom";
-    const base = custom ? process.env.CUSTOM_BASE_URL || "" : url;
+    const base = name === "Cloudflare"
+      ? personal?.account && /^[a-f0-9]{32}$/.test(personal.account) ? url + personal.account + "/ai/v1/" : ""
+      : custom ? process.env.CUSTOM_BASE_URL || "" : url;
     const localModels = (process.env[env + "_LOCAL_MODELS"] ?? "").split(",").map((id) => id.trim()).filter(usableLocal);
     const chosen = activeLocal[name as LocalProvider];
     if (chosen) localModels.push(chosen);
@@ -278,6 +281,21 @@ const adapters: Record<string, {
     },
     requestOptions: () => ({}),
   },
+  Cloudflare: {
+    ...compatibleAdapter,
+    async catalog(p) {
+      const endpoint = new URL("../models/search", p.base);
+      endpoint.searchParams.set("task", "Text Generation");
+      endpoint.searchParams.set("per_page", "100");
+      const response = await fetch(endpoint, { headers: headers(p), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000) });
+      const { result } = z.object({ success: z.literal(true), result: z.array(z.object({
+        name: z.string().min(1), description: z.string().optional(),
+      })) }).parse(await readJson(response, "Cloudflare"));
+      return result.map(({ name }) => ({ id: name, name, provider: p.name, pricing: {}, context_length: 0,
+        max: undefined, params: [], vision: false, free: false }));
+    },
+  },
+  NVIDIA: { ...compatibleAdapter, requestOptions: ({ max_tokens }) => ({ max_tokens }) },
   Groq: compatibleAdapter,
   LlamaCpp: {
     ...compatibleAdapter,
@@ -302,7 +320,10 @@ export async function testProvider(provider: Provider) {
   await adapter(provider).verify?.(provider);
   const models = await catalog(provider);
   const count = models.filter((model) => model.free).length;
-  const note = count > 0 ? undefined : provider.name === "Gemini"
+  const note = provider.name === "NVIDIA"
+    ? "Katalog NVIDIA načten (" + models.length + "). Je veřejný. Platnost klíče a přístup k modelu potvrdí až vývojový dotaz."
+    : provider.name === "Cloudflare" ? "Katalog načten (" + models.length + "). Neprokazuje Workers Free. Generování je blokované."
+    : count > 0 ? undefined : provider.name === "Gemini"
     ? "Klíč funguje. Bez ověření vypnuté fakturace a bezplatného modelu nelze generovat."
     : provider.name === "Groq"
       ? "Klíč funguje. API Groq neprokázalo bezplatný tarif tohoto účtu. Generování je blokované."

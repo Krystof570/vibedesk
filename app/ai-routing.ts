@@ -16,7 +16,9 @@ export async function* routedEvents(
   payload: (candidate: Candidate, index: number) => object,
   failed: (error: unknown) => void,
 ) {
-  for (const [index, candidate] of candidates.slice(0, 3).entries()) {
+  const unique = candidates.filter((v, i) => candidates.findIndex((entry) =>
+    entry.provider === v.provider && entry.id === v.id) === i).slice(0, 3);
+  for (const [index, candidate] of unique.entries()) {
     signal.throwIfAborted();
     const data = payload(candidate, index);
     try {
@@ -33,7 +35,7 @@ export async function* routedEvents(
       }
       return;
     } catch (error) {
-      if (signal.aborted || index + 1 >= Math.min(candidates.length, 3) || !transientFailure(error))
+      if (signal.aborted || index + 1 >= unique.length || !transientFailure(error))
         throw error;
       failed(error);
     }

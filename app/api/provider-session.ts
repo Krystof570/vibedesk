@@ -2,11 +2,12 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-export const personalProviders = ["OpenRouter", "Groq", "Gemini", "Anthropic"] as const;
+export const personalProviders = ["OpenRouter", "Groq", "Gemini", "Anthropic", "NVIDIA", "Cloudflare"] as const;
 export type PersonalProvider = (typeof personalProviders)[number];
 export const personalProvider = z.enum(personalProviders);
 export const providerCredential = z.object({
   key: z.string().trim().min(12).max(512).regex(/^[A-Za-z0-9._~+\/=-]+$/),
+  account: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   resource: z.string().max(180).regex(/^projects\/\d+\/locations\/global\/keys\/[\w-]+$/).optional(),
 });
 export type ProviderCredential = z.infer<typeof providerCredential>;

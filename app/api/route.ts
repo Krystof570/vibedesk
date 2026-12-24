@@ -242,6 +242,8 @@ export async function POST(req: NextRequest) {
       const limited = localLimit("credentials", 15);
       if (limited) return limited;
       const credential = providerCredential.parse(b);
+      if ((provider === "Cloudflare") !== !!credential.account)
+        return fail("Cloudflare vyžaduje Account ID se 32 hexadecimálními znaky.");
       if (provider !== "Gemini" && credential.resource) return fail("Neplatné nastavení poskytovatele.");
       const service = providers({ [provider]: credential }, false).find((p) => p.name === provider)!;
       if (!service.enabled) return fail("Poskytovatel je vypnutý.", 403);
@@ -263,7 +265,12 @@ export async function POST(req: NextRequest) {
       if (limited) return limited;
       if (b.action === "chat" && b.paid === true)
         return fail("FREE ONLY vyžaduje ověřený bezplatný model.", 403);
-      if (b.action === "chat" && service.generationBlocked)
+      // A development key must belong to this session. Never infer consent from Auto or a server secret.
+      const development = b.action === "chat" && service.name === "NVIDIA" &&
+        service.source === "session" && service.key?.startsWith("nvapi-") &&
+        b.access === "development" && b.confirmedPrototype === true && b.paid === false &&
+        b.mode === "ASK" && !b.stage && !b.image;
+      if (b.action === "chat" && service.generationBlocked && !development)
         return fail("Pro tuto službu nelze ověřit bezplatný tarif.", 403);
       if (service.enabled) checkCircuit(service, b.action === "chat" && typeof b.model === "string" ? b.model : undefined);
       let models;
@@ -301,8 +308,12 @@ export async function POST(req: NextRequest) {
         })
         .parse(b);
       const m = models.find((x) => x.id === model);
+      if (development && !/^(?:nvidia\/(?:nemotron|llama-.*nemotron)|deepseek-ai\/deepseek|qwen\/qwen|meta\/llama|google\/gemma|openai\/gpt-oss)/i.test(model))
+        return fail("Tento model není určen k vývojovému chatu.", 403);
+      if (development && /embed|guard|rerank|safety|reward|moderation/i.test(model))
+        return fail("Model není určen k chatu.", 403);
       if (!m) return fail("Model v aktuálním katalogu není dostupný.", 404);
-      if (paid || !m.free)
+      if (paid || (!m.free && !development))
         return fail("FREE ONLY vyžaduje ověřený bezplatný model.", 403);
       if (
         containsSecret(JSON.stringify(messages)) ||

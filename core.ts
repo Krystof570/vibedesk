@@ -454,7 +454,7 @@ export function free(pricing?: Record<string, unknown>) {
   );
 }
 export const sensitive = (s: string) =>
-  /-----BEGIN .*PRIVATE KEY|github_pat_|gh[pousr]_|sk-[\w-]{15}|gsk_[\w-]{20}|AIza[\w-]{35}|(?:api[_-]?key|password|secret|access_token)\s*[:=]\s*['"]?[^\s]{5}/i.test(
+  /-----BEGIN .*PRIVATE KEY|nvapi-[\w-]{10}|Bearer\s+[\w.-]{16}|github_pat_|gh[pousr]_|sk-[\w-]{15}|gsk_[\w-]{20}|AIza[\w-]{35}|(?:api[_-]?key|password|secret|access_token)\s*[:=]\s*['"]?[^\s]{5}/i.test(
     s,
   );
 

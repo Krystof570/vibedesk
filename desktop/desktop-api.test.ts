@@ -198,3 +198,38 @@ test.each([["LMStudio", 1234], ["Ollama", 11434]] as const)(
     }
   },
 );
+
+test("NVIDIA requires session credentials, explicit prototype consent and the current catalog",async()=>{
+  const access=random("dev");const control=random("dev-control");
+  vi.stubEnv("DESK_DESKTOP_ACCESS",access);vi.stubEnv("DESK_DESKTOP_CONTROL",control);
+  const post=(action:string,data:object)=>POST(convert(local,action,data,{"X-VibeDesk-Desktop":access,"X-VibeDesk-Control":control}));
+  const model="nvidia/nemotron-test",provider="NVIDIA";
+  let calls=0;
+  vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{
+    expect(init.redirect).toBe("error");
+    if(url.endsWith("/models"))return Response.json({data:[{id:model}]});
+    expect(url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    calls++;
+    return new Response('data: {"choices":[{"delta":{"content":"Test"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{"content-type":"text/event-stream"}});
+  });
+  const chat={provider,model,paid:false,mode:"ASK",messages:[{role:"user",content:"Test"}]};
+  try{
+    expect((await post("providerConnect",{provider,key:"nvapi-"+random("mock")})).status).toBe(200);
+    expect((await post("chat",chat)).status).toBe(403);
+    const dev={...chat,access:"development",confirmedPrototype:true};
+    expect((await post("chat",{...dev,paid:true})).status).toBe(403);
+    expect((await post("chat",{...dev,model:model+"-missing"})).status).toBe(404);
+    expect(await (await post("chat",dev)).text()).toContain("[DONE]");
+    expect(calls).toBe(1);
+  }finally{await post("providerDisconnect",{provider})}
+});
+test("Cloudflare catalog is account-scoped and does not authorize billable calls",async()=>{
+  const account="a".repeat(32);
+  const p=providers({Cloudflare:{key:random("cf"),account}}).find(x=>x.name==="Cloudflare")!;
+  vi.stubGlobal("fetch",async(url:URL)=>{
+    expect(url.pathname).toBe("/client/v4/accounts/"+account+"/ai/models/search");
+    return Response.json({success:true,result:[{name:"@cf/test"}]});
+  });
+  expect(p.generationBlocked).toBe(true);
+  expect(await catalog(p)).toMatchObject([{id:"@cf/test",free:false}]);
+});

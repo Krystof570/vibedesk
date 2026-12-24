@@ -280,3 +280,16 @@ test("provider diagnostics honor the same account cooldown as connection checks"
   }
   expect(fetcher).toHaveBeenCalledOnce();
 });
+
+test("rate limit explanations use fixed text and account reset without leaking upstream data", async () => {
+  const {providerFailure,streamProviderFailure}=await import("./app/api/provider-failure");
+  for(const [message,label] of [["requests per minute","Minutový"],["Temporarily rate limited upstream","provozovatele"],["overloaded","přetížená"],["daily limit","denní"],["quota","kvótu"],["unknown","nesdělila"]]){
+    const error={message:message+" test-private-text",code:429};
+    const response=Response.json({error},{status:429,headers:{"X-RateLimit-Reset":String(Date.now()+65000)}});
+    const result=await providerFailure(response,"OpenRouter");
+    expect(result.message).toContain(label);
+    expect(result.message).not.toContain("test-private");
+    expect(result.retryAfter).toBeGreaterThan(60000);
+    expect(streamProviderFailure(response,error,"OpenRouter").message).toContain(label);
+  }
+});

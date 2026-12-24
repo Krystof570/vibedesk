@@ -344,6 +344,9 @@ export function rank(
       ) / (records.length + 2);
     return (
       quality + benchmarkScore +
+      (["programování", "oprava"].includes(purpose) && /(?:coder|codestral|starcoder|devstral)/i.test(m.id) ? 2 : 0) +
+      (options.stage === "architecture" && m.params?.includes("tools") ? 1 : 0) -
+      (records[0]?.remaining === "0" && Date.now() - records[0].time < 60000 ? 8 : 0) +
       (complex
         ? Math.min(3, (m.max || 0) / 12000)
         : Math.min(2, (m.max || 0) / 8000)) +

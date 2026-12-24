@@ -12,7 +12,7 @@ export type Connection = {
   generationBlocked?: boolean;
 };
 
-export const personalNames = ["OpenRouter", "Gemini", "Groq", "Anthropic"];
+export const personalNames = ["OpenRouter", "Gemini", "Groq", "Anthropic", "NVIDIA", "Cloudflare"];
 const setup = [
   {
     name: "OpenRouter",
@@ -33,7 +33,21 @@ const setup = [
     url: "https://console.groq.com/keys",
     limits: "https://console.groq.com/docs/rate-limits",
     about: "Rychlá služba s bezplatnou úrovní. Katalog neprokazuje tarif účtu, proto je k dispozici ověření připojení.",
-    steps: "V Groq Console zvol Create API Key, nový klíč zkopíruj a vlož sem.",
+    steps: "V Groq Console ověř Free v Billing a vlastní limity v Limits. Přes Create API Key vytvoř klíč jen pro tento projekt. Pro bezplatnou práci použij Playground přímo v konzoli.",
+  },
+  {
+    name: "NVIDIA",
+    url: "https://build.nvidia.com/explore/discover",
+    limits: "https://build.nvidia.com/faq",
+    about: "Pouze vývoj prototypů přes NVIDIA Build. Mimo automatický výběr. Použij vlastní bezplatný vývojový klíč.",
+    steps: "Na Build vyber Free Endpoint pro vývoj, zkontroluj podmínky modelu a zvol Get API Key. Vlož klíč nvapi-. Pak otevři Správa AI → Práce s externí AI.",
+  },
+  {
+    name: "Cloudflare",
+    url: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai",
+    limits: "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    about: "Workers AI nabízí 10 000 Neurons denně. U Workers Paid se překročení účtuje. Zde jen kontrola katalogu.",
+    steps: "Ve Workers AI zvol Use REST API. Zkopíruj Account ID a vytvoř token omezený na tento účet a Workers AI Read. Nepřidávej platbu ani oprávnění k úpravám.",
   },
   {
     name: "Anthropic",
@@ -83,6 +97,7 @@ function ProviderCard({
   retryAt?: number;
 } & Omit<Connections, "providers">) {
   const key = useRef<HTMLInputElement>(null);
+  const account = useRef<HTMLInputElement>(null);
   const resource = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
@@ -110,18 +125,19 @@ function ProviderCard({
       }
       if (action === "models") {
         const pool: Model[] = await api(action, { provider: item.name });
-        setModels(pool.filter((model) => model.free));
+        setModels(connection?.generationBlocked ? pool : pool.filter((model) => model.free));
         return;
       }
       const credential = key.current?.value.trim();
+      const accountID = account.current?.value.trim();
       const path = resource.current?.value.trim();
       if (action === "providerConnect" && key.current) key.current.value = "";
       const platform = desktopPlatform();
       const value = platform && action === "providerConnect"
-        ? await platform.connectProvider(item.name, { key: credential ?? "", resource: path || undefined })
+        ? await platform.connectProvider(item.name, { key: credential ?? "", account: accountID, resource: path || undefined })
         : await api(action, {
         provider: item.name,
-        ...(action === "providerConnect" ? { key: credential, resource: path || undefined } : {}),
+        ...(action === "providerConnect" ? { key: credential, account: accountID, resource: path || undefined } : {}),
       });
       if (action === "providerConnect") {
         setModels(undefined);
@@ -142,10 +158,13 @@ function ProviderCard({
     <article className="providerCard">
       <h3>{item.name}</h3>
       <p>{item.about}</p>
+      <p>Web i Desktop · vlastní API klíč · mimo ChatGPT Plus</p>
+      {connection?.enabled && <p>{retryAt && retryAt > Date.now() ? "Čekání po chybě nebo vyčerpání kvóty" :
+        success ? "Dřívější úspěšné generování v projektu" : "Generování zatím neověřeno"}</p>}
       <p>
         {connection?.enabled ? connection.source === "session" ? "Vlastní klíč v relaci" : "Připojeno správcem" : "Nepřipojeno"}
         {disabled && " · vypnuto pro projekt"}
-        {connection?.enabled && connection.generationBlocked && " · pouze ověření"}
+        {connection?.enabled && connection.generationBlocked && (item.name === "NVIDIA" ? " · pouze vývoj" : " · pouze ověření")}
       </p>
       <details>
         <summary>Vytvořit API klíč</summary>
@@ -161,6 +180,7 @@ function ProviderCard({
             API klíč {item.name}
             <input ref={key} type="password" autoComplete="off" required minLength={12} maxLength={512} />
           </label>
+          {item.name === "Cloudflare" && <label>Account ID<input ref={account} required pattern="[a-f0-9]{32}" autoComplete="off" /></label>}
           {item.name === "Gemini" && (
             <details>
               <summary>Identifikátor projektu pro správce</summary>
@@ -189,9 +209,9 @@ function ProviderCard({
           <p>Zbývající kvóta {last?.remaining && /^\d+$/.test(last.remaining) ? last.remaining + " podle poslední odpovědi služby" : "neznámá"}</p>
           {retryAt && retryAt > Date.now() ? <p>Další pokus po {stamp(retryAt)}</p> : null}
           <p><a href={item.limits} target="_blank" rel="noopener noreferrer">Oficiální limity {item.name}</a></p>
-          {connection?.enabled && !connection.generationBlocked && <button disabled={busy || pending} onClick={() => void run("models")}>Načíst bezplatné modely</button>}
+          {connection?.enabled && <button disabled={busy || pending} onClick={() => void run("models")}>{connection.generationBlocked ? "Prohlédnout katalog" : "Načíst bezplatné modely"}</button>}
           {models && (models.length
-            ? <ul>{models.map(({ id, name }) => <li key={id}>{name}</li>)}</ul>
+            ? <ul>{models.map(({ id, name }) => <li key={id}>{name} · {id}</li>)}</ul>
             : <p>K dispozici není žádný ověřený bezplatný model.</p>)}
         </details>
       )}

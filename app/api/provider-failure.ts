@@ -31,17 +31,24 @@ export function providerStatus(status: number, error?: ProviderError) {
 const freeDailyQuota =
   "Denní kvóta bezplatných modelů OpenRouteru je vyčerpaná. Pokračuj po jejím obnovení.";
 
-function isFreeDailyQuota(
-  status: number,
-  provider: string,
-  error?: ProviderError,
-) {
-  return (
-    status === 429 &&
-    provider === "OpenRouter" &&
-    typeof error?.message === "string" &&
-    /^Rate limit exceeded:\s*free-models-per-day\b/i.test(error.message)
-  );
+// Use only fixed user-facing messages. Providers may echo credentials in metadata.
+function limitReason(status: number, provider: string, error?: ProviderError) {
+  if (status !== 429) return;
+  const detail = [error?.message, error?.code, error?.type, error?.metadata?.raw]
+    .filter((v) => typeof v === "string").join(" ").slice(0, 8000);
+  if (/per[-_ ]day|daily|tokens per day|\b[rt]pd\b/i.test(detail))
+    return provider === "OpenRouter" && /free[-_ ]models/i.test(detail)
+      ? freeDailyQuota + " Změna klíče stejného účtu nepomůže."
+      : "Služba hlásí denní limit. Zkontroluj čas obnovení kvóty účtu.";
+  if (/per[-_ ]minute|\b[rt]pm\b/i.test(detail))
+    return "Minutový limit požadavků nebo tokenů. Vyčkej na obnovení a zkrať kontext.";
+  if (/upstream|provider is rate|model is rate/i.test(detail))
+    return "Limit konkrétního provozovatele modelu. Počkej nebo zvol jiný model.";
+  if (/overload|capacity|too busy/i.test(detail))
+    return "Služba je přetížená. Zkus to později nebo použij místní model.";
+  if (/quota|insufficient_quota|credits exhausted/i.test(detail))
+    return "Služba hlásí vyčerpanou kvótu. Zkontroluj limity účtu, další pokusy jsou pozastavené.";
+  return "Služba omezila počet požadavků (429). Přesný důvod nesdělila. Zkontroluj limity účtu.";
 }
 
 function quotaResetDelay(headers: Headers, error?: ProviderError) {
@@ -103,21 +110,17 @@ export function streamProviderFailure(
     (value) => value === "rate_limit_exceeded" || value === "rate_limit_error",
   );
   const status = providerStatus(code ?? (limited ? 429 : 502), error);
-  const daily = isFreeDailyQuota(status, provider, error);
+  const limit = limitReason(status, provider, error);
   const wait = Math.max(
     providerRetryDelay(response.headers, error),
-    daily ? quotaResetDelay(response.headers, error) : 0,
+    limit && provider === "OpenRouter" ? quotaResetDelay(response.headers, error) : 0,
   );
   return {
     status,
     ...(wait ? { retryAfter: String(Math.ceil(wait / 1000)) } : {}),
-    message: daily
-      ? freeDailyQuota
-      : status === 503
+    message: limit ?? (status === 503
         ? unavailableModel
-        : status === 429
-          ? "Poskytovatel omezil počet požadavků (429). Pokračuj později."
-          : "Poskytovatel přerušil generování. Zkontroluj dostupnost modelu.",
+        : "Poskytovatel přerušil generování. Zkontroluj dostupnost modelu."),
   };
 }
 
@@ -141,10 +144,8 @@ export async function providerFailure(response: Response, provider: string) {
     void response.body?.cancel().catch(() => {});
   }
 
-  const daily = isFreeDailyQuota(status, provider, upstreamError);
-  const reason = daily
-    ? freeDailyQuota
-    : (
+  const limit = limitReason(status, provider, upstreamError);
+  const reason = limit || (
         {
           400: "Model odmítl požadavek. Zkus menší kontext nebo jiný model.",
           401: "Poskytovatel odmítl API klíč.",
@@ -162,7 +163,7 @@ export async function providerFailure(response: Response, provider: string) {
     status,
     Math.max(
       providerRetryDelay(response.headers, upstreamError),
-      daily ? quotaResetDelay(response.headers, upstreamError) : 0,
+      limit && provider === "OpenRouter" ? quotaResetDelay(response.headers, upstreamError) : 0,
     ),
   );
 }
