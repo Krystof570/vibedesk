@@ -54,7 +54,7 @@ def check(item):
         else:
             parser=Text()
             parser.feed(raw)
-            result='\n'.join(x[:450] for x in parser.lines if re.search('tier|free|plan|limits?|credit|prototype|pricing|paid|development|Czech|authentication|non-interactive|per day|gpt-oss|qwen|nemotron|deepseek|quotas?|plus|paid|billing|token|rpm|neuron|api key|rate|structured|stream|^\\d',x,re.I))
+            result='\n'.join(x[:450] for x in parser.lines if key=='agy-headless' or re.search('tier|free|plan|limits?|credit|prototype|pricing|paid|development|Czech|authentication|non-interactive|per day|gpt-oss|qwen|nemotron|deepseek|quotas?|plus|paid|billing|token|rpm|neuron|api key|rate|structured|stream|^\\d',x,re.I))
         print(key,len(result),result[:470] if key=='qwen' else '')
         Path('catalog-check',key+'.txt').write_text(url+'\n'+result[:42000])
     except Exception as e:

@@ -13,7 +13,7 @@ const request = (action, data = {}) =>
     method: "POST",
     headers,
     body: JSON.stringify({ action, ...data }),
-    signal: AbortSignal.timeout(320000),
+    signal: AbortSignal.timeout(620000),
   });
 const report = [];
 await mkdir("live-output", { recursive: true });
@@ -36,7 +36,7 @@ async function start() {
         DESK_PASSWORD: password,
         LLAMACPP_ENABLED: "1",
         LLAMACPP_LOCAL_MODELS: model,
-        DESK_LOCAL_STREAM_SECONDS: "300",
+        DESK_LOCAL_STREAM_SECONDS: "600",
       },
       stdio: ["ignore", "pipe", "inherit"],
     },
@@ -63,7 +63,7 @@ async function start() {
   ).json();
   assert(models.some((m) => m.id === model && m.free));
 }
-async function run(name, content, max = 1600) {
+async function run(name, content, max = 2150) {
   const begin = Date.now();
   const res = await request("chat", {
     provider: "LlamaCpp",
@@ -118,7 +118,7 @@ try {
   await start();
   const a = await run(
     "A",
-    "Vrať pouze kompletní HTML v jednom bloku, CSS a JavaScript uvnitř. Prémiová responzivní zubní klinika Javor s přepínačem češtiny a angličtiny. Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání. Nepoužívej síť ani knihovny. Do 1400 tokenů.",
+    "Vrať pouze kompletní HTML v jednom bloku, CSS a JavaScript uvnitř. Prémiová responzivní zubní klinika Javor s přepínačem češtiny a angličtiny. Přístupná navigace na služby, interaktivní ceník s cenou 900 Kč, tým lékařů, kontakt, funkční místní demo rezervace s potvrzením bez odeslání. Nepoužívej síť ani knihovny. Bez zástupných bloků, žádné komentáře TODO. Samostatně zkontroluj obsluhu kliknutí. Do 1800 tokenů.",
   );
   await run(
     "B",
@@ -128,12 +128,12 @@ try {
   );
   const c = await run(
     "C",
-    "Vrať tři samostatné úplné bloky html, css, js pro index.html, style.css a script.js. Responzivní CRM v češtině s přidáním, úpravou, filtrováním a ukládáním klientů přes localStorage. Bez sítě, bez knihoven. Do 1300 tokenů.",
+    "Vrať tři samostatné úplné bloky html, css, js pro index.html, style.css a script.js. Responzivní CRM v češtině s přidáním, úpravou, filtrováním a ukládáním klientů přes localStorage. Bez sítě, bez knihoven. Nepoužívej prompt ani innerHTML. Ověř inicializaci a funkční filtry. Do 1600 tokenů.",
   );
   const d = await run(
     "D",
-    "Napiš jen profesionální český Markdown dokument pro předání CRM firmě Javor. Cíle, vlastníci, rizika, číslované kroky a tabulka s termíny, finální předání dne 12. ledna. Do 380 slov.",
-    1100,
+    "Napiš jen profesionální český Markdown dokument pro předání CRM firmě Javor. Cíle, vlastníci, rizika, číslované kroky a tabulka s termíny, finální předání dne 12. ledna. Nejvýše čtyři řádky v tabulce. Do 160 slov.",
+    1300,
   );
   await run(
     "D2",

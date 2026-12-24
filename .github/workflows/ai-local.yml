@@ -36,17 +36,16 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 2 -o model.gguf 'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf'
+          python3 "$GITHUB_WORKSPACE/checks/weights.py"
           curl -fsSL --retry 2 -o llama.tar.gz 'https://github.com/ggml-org/llama.cpp/releases/download/b13673/llama-b13673-bin-ubuntu-x64.tar.gz'
           echo '331202fd6ed2bf0a0a684d51ae53532a58003876ae3ed775e972dc384287a853  llama.tar.gz' | sha256sum -c
-          echo 'cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046  model.gguf' | sha256sum -c
           mkdir runtime
           tar xf llama.tar.gz --strip-components=1 -C runtime
       - run: npm ci && npm run build
       - name: Živá inference na CPU přes místní Next API
         run: |
           set -eu
-          LD_LIBRARY_PATH="$RUNNER_TEMP/runtime" "$RUNNER_TEMP/runtime/llama-server" --model "$RUNNER_TEMP/model.gguf" --alias qwen-coder-local --host 127.0.0.1 --port 11435 --ctx-size 8192 --parallel 1 --threads 4 --seed 41 --temp 0.2 --no-webui > "$RUNNER_TEMP/llama.log" 2>&1 &
+          LD_LIBRARY_PATH="$RUNNER_TEMP/runtime" "$RUNNER_TEMP/runtime/llama-server" --model "$RUNNER_TEMP/$(cat "$RUNNER_TEMP/model-path")" --alias qwen-coder-local --host 127.0.0.1 --port 11435 --ctx-size 8192 --parallel 1 --threads 4 --seed 41 --temp 0.2 --no-webui > "$RUNNER_TEMP/llama.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
           for i in {1..60}; do curl -fsS http://127.0.0.1:11435/health && break; sleep 1; done
