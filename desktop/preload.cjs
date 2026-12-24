@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("vibeDeskDesktop", Object.freeze({
   codexStatus: () => ipcRenderer.invoke("vibedesk:codexStatus"),
+  testCodex: () => ipcRenderer.invoke("vibedesk:testCodex"),
   askCodex: (prompt) => ipcRenderer.invoke("vibedesk:askCodex", prompt),
   cancelCodex: () => ipcRenderer.invoke("vibedesk:cancelCodex"),
   progress: (callback) => {

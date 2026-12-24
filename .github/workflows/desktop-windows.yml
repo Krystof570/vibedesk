@@ -3,7 +3,7 @@ name: VibeDesk Desktop Windows
 on:
   workflow_dispatch:
   push:
-    branches: [release/v4.1-ai-connectivity]
+    branches: [release/v4.1.1-christmas-final]
     tags: ['v4.1.*']
 
 permissions:

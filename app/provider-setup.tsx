@@ -251,7 +251,7 @@ export function ProviderConnections({
   );
 }
 
-export function ProviderGuide(props: Connections & { finish: (auto: boolean) => void; platformOptions?: () => void }) {
+export function ProviderGuide(props: Connections & { finish: (auto: boolean) => void; platformOptions?: () => void; plus?: () => void }) {
   const [step, setStep] = useState(0);
   const [auto, setAuto] = useState(true);
   const connected = props.providers.filter(({ enabled, name }) => enabled && setup.some((item) => item.name === name));
@@ -262,7 +262,8 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
         <section>
           <h3>Vítej ve VibeDesku</h3>
           <p>Tvoř weby a aplikace, upravuj existující projekty a pracuj s dokumenty. Zadání stačí napsat vlastními slovy.</p>
-          <p>Chceš tvořit s AI? Zvol Pokračovat. Bez připojení můžeš hned psát dokumenty, upravovat kód a zkoušet náhledy.</p>
+          {props.plus && <button className="primary" onClick={props.plus}>Mám ChatGPT Plus</button>}
+          <p>Přes Pokračovat najdeš další poskytovatele. Editory a náhledy můžeš používat i bez připojení.</p>
           <details>
             <summary>Jak chceš VibeDesk používat?</summary>
             <div className="row providerActions">

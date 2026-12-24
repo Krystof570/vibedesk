@@ -2,7 +2,12 @@
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askCodex, cancelCodex, codexStatus } from "../desktop/codex.mjs";
+import {
+  askCodex,
+  cancelCodex,
+  codexStatus,
+  testCodex,
+} from "../desktop/codex.mjs";
 import assert from "node:assert/strict";
 if (process.platform !== "linux") throw Error("Tento test předpokládá Linux.");
 const dir = await mkdtemp(join(tmpdir(), "vibedesk-cli-double-"));
@@ -26,7 +31,10 @@ if(text==="limit"){console.error("usage limit");process.exit(1);}
 console.log(JSON.stringify({type:"turn.started"}));
 if(text==="wait")setInterval(()=>{},1000);
 else if(text==="tool")console.log(JSON.stringify({type:"item.started",item:{type:"command_execution"}}));
-else console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}));
+else {
+  console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:text.includes("JAVOR")?"JAVOR":text}}));
+  if(text!=="partial") console.log(JSON.stringify({type:"turn.completed"}));
+}
 `,
       { mode: 0o700 },
     );
@@ -53,6 +61,11 @@ else console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message
     input,
   );
   assert.equal(phases.length, 2);
+  assert.equal(await testCodex(async () => true), "JAVOR");
+  await assert.rejects(
+    askCodex("partial", async () => true),
+    /nevrátil/,
+  );
   await assert.rejects(
     askCodex("limit", async () => true),
     /Limit/,

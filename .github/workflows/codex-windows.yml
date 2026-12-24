@@ -1,0 +1,26 @@
+name: Ověření oficiálního Codex CLI na Windows
+on:
+  push:
+    branches: [release/v4.1.1-christmas-final]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cli:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[codex-windows]')
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install --global @openai/codex@0.180.0
+      - shell: pwsh
+        run: |
+          $prefix = npm prefix -g
+          if (-not (Test-Path (Join-Path $prefix 'codex.cmd'))) { throw 'Missing npm installation' }
+          $env:PATH = "$prefix;$env:PATH"
+          node checks/codex-windows.mjs

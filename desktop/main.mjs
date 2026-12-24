@@ -1,4 +1,4 @@
-import { askCodex, cancelCodex, codexStatus } from "./codex.mjs";
+import { askCodex, cancelCodex, codexStatus, testCodex } from "./codex.mjs";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, utilityProcess } from "electron";
 import { randomBytes, randomInt } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -117,15 +117,18 @@ function register(state) {
   handle("info", () => ({ vaultReady: state.usable() && !vaultError, vaultError, platform: process.platform }));
   handle("codexStatus", codexStatus);
   handle("cancelCodex", cancelCodex);
-  handle("askCodex", (prompt) => askCodex(prompt, async (program,length) => {
+  const codexProgress = (phase) => window?.webContents.send("vibedesk:progress", phase);
+  const confirmCodex = (test) => async (program, length) => {
     const { response } = await dialog.showMessageBox(window, {
       type:"question", title:"Codex přes ChatGPT",
-      message:"Předat vybrané zadání do Codexu?",
-      detail:program+"\n"+length+" znaků. Spusť jen důvěryhodnou instalaci s přihlášením ChatGPT, bez dokoupených kreditů a automatického dobíjení. Úloha čerpá limit účtu.",
+      message: test ? "Odeslat zkušební dotaz do Codexu?" : "Předat vybrané zadání do Codexu?",
+      detail:program+"\n"+(test ? "Odešle se jen dotaz na slovo JAVOR bez dat projektu." : length+" znaků.")+" Spusť jen důvěryhodnou instalaci s přihlášením ChatGPT, bez dokoupených kreditů a automatického dobíjení. Úloha čerpá limit účtu.",
       buttons:["Zrušit","Odeslat do Codexu"], defaultId:0, cancelId:0,
     });
     return response===1;
-  }, phase=>window?.webContents.send("vibedesk:progress",phase)));
+  };
+  handle("askCodex", (prompt) => askCodex(prompt, confirmCodex(false), codexProgress));
+  handle("testCodex", () => testCodex(confirmCodex(true), codexProgress));
   handle("agentStatus", () => agentStatus());
   handle("copyHandoff", (prompt) => {
     if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 30000)

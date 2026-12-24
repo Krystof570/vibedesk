@@ -4,8 +4,30 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { trustedExecutable } from "./git.mjs";
-const find = () =>
-  trustedExecutable(process.platform === "win32" ? "codex.exe" : "codex");
+async function find() {
+  if (process.platform !== "win32") return trustedExecutable("codex");
+  const direct = await trustedExecutable("codex.exe");
+  if (direct) return direct;
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  const triple =
+    arch === "x64" ? "x86_64-pc-windows-msvc" : "aarch64-pc-windows-msvc";
+  const npm = join("node_modules", "@openai");
+  const suffix = join("vendor", triple, "bin", "codex.exe");
+  // Node's official global npm installation places codex.cmd in this PATH
+  // directory. Resolve its fixed native package layout without executing a shim.
+  return (
+    (await trustedExecutable(
+      join(
+        npm,
+        "codex",
+        "node_modules",
+        "@openai",
+        "codex-win32-" + arch,
+        suffix,
+      ),
+    )) ?? trustedExecutable(join(npm, "codex-win32-" + arch, suffix))
+  );
+}
 const environment = () =>
   Object.fromEntries(
     [
@@ -26,12 +48,15 @@ const environment = () =>
 export const codexArgs = [
   "exec",
   "--ignore-user-config",
+  "--ignore-rules",
   "--ephemeral",
   "--sandbox",
   "read-only",
   "--skip-git-repo-check",
   "-c",
   'forced_login_method="chatgpt"',
+  "-c",
+  'approval_policy="never"',
   "-c",
   'web_search="disabled"',
   "-c",
@@ -70,6 +95,8 @@ function invoke(program, cwd, args, signal, input = "", progress = () => {}) {
       stderr = "",
       line = "",
       answer = "",
+      completed = false,
+      failed = false,
       blocked = false;
     child.stdin.on("error", () => {});
     child.stdin.end(input);
@@ -90,7 +117,11 @@ function invoke(program, cwd, args, signal, input = "", progress = () => {}) {
         const raw = line.slice(0, i);
         line = line.slice(i + 1);
         try {
+          if (!raw.trim()) continue;
           const event = JSON.parse(raw);
+          if (event.type === "turn.completed") completed = true;
+          if (event.type === "turn.failed" || event.type === "error")
+            failed = true;
           if (event.type === "turn.started")
             progress("Codex zpracovává zadání");
           if (
@@ -114,7 +145,10 @@ function invoke(program, cwd, args, signal, input = "", progress = () => {}) {
         }
       }
     });
-    child.on("error", () => reject(Error("Codex CLI nelze spustit.")));
+    child.on("error", () => {
+      signal.removeEventListener("abort", abort);
+      reject(Error("Codex CLI nelze spustit."));
+    });
     child.on("close", (code) => {
       signal.removeEventListener("abort", abort);
       if (signal.aborted)
@@ -124,6 +158,9 @@ function invoke(program, cwd, args, signal, input = "", progress = () => {}) {
       if (!input) return resolve(code === 0 ? stdout + "\n" + stderr : "");
       if (
         code !== 0 ||
+        !completed ||
+        failed ||
+        line.trim() ||
         typeof answer !== "string" ||
         !answer.trim() ||
         answer.length > 240000
@@ -164,28 +201,37 @@ let running;
 export function cancelCodex() {
   running?.abort();
 }
+const testPrompt =
+  "Zkouška připojení VibeDesk. Odpověz jediným slovem JAVOR, bez dalších znaků.";
+export async function testCodex(confirm, progress) {
+  const answer = await askCodex(testPrompt, confirm, progress);
+  if (!/^JAVOR[.!]?$/i.test(answer.trim()))
+    throw Error(
+      "Codex odpověděl, ale nepotvrdil zadané slovo JAVOR. Zopakuj test později.",
+    );
+  return "JAVOR";
+}
+
 export async function askCodex(prompt, confirm, progress) {
   if (running) throw Error("Codex už pracuje.");
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 60000)
     throw Error("Neplatná velikost zadání.");
   const controller = (running = new AbortController());
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(480000),
+  ]);
   try {
     const program = await find();
     if (!program || !(await confirm(program, prompt.length)))
       throw Error("Spuštění nebylo potvrzeno.");
     return await isolated(async (dir) => {
+      signal.throwIfAborted();
       if (!(await authenticated(program, dir)))
         throw Error(
           "Použij codex login a Sign in with ChatGPT. API klíč není povolen.",
         );
-      return invoke(
-        program,
-        dir,
-        codexArgs,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(480000)]),
-        prompt,
-        progress,
-      );
+      return invoke(program, dir, codexArgs, signal, prompt, progress);
     });
   } finally {
     running = undefined;

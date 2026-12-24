@@ -17,6 +17,7 @@ export type AgentHandoff = { name: string; detected?: boolean; url: string };
 
 export type DesktopPlatform = {
   codexStatus: () => Promise<{ installed: boolean; chatgpt: boolean }>;
+  testCodex: () => Promise<string>;
   askCodex: (prompt: string) => Promise<string>;
   cancelCodex: () => Promise<void>;
   progress: (callback: (phase: string) => void) => () => void;

@@ -24,6 +24,27 @@ export function Personalization() {
           onChange={(e) => setTask(e.target.value)}
         />
       </label>
+      <details>
+        <summary>Příklady úprav</summary>
+        <ul>
+          {[
+            "Přidej do editoru dokumentu tlačítka pro zvětšení písma. Nastavení si zapamatuj a zachovej velikost textu v DOCX.",
+            "Přidej vyhledávání podle názvu souboru v otevřeném projektu. Zachovej klávesové zkratky a mobilní ovládání.",
+            "Před obnovením zálohy mi ukaž její datum a počet projektů. Přidej test pro neplatnou zálohu.",
+          ].map((example) => (
+            <li key={example}>
+              <button
+                onClick={() => {
+                  setTask(example);
+                  edit("");
+                }}
+              >
+                {example}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
       <button
         className="primary"
         disabled={!task.trim() || sensitive(task)}

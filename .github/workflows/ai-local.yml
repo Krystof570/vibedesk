@@ -1,7 +1,7 @@
 name: Ověření veřejných katalogů a místního modelu
 on:
   push:
-    branches: [release/v4.1-ai-connectivity]
+    branches: [release/v4.1.1-christmas-final]
   workflow_dispatch:
 permissions:
   contents: read

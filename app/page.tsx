@@ -19,6 +19,7 @@ import { ResponseError } from "../transport";
 import { routedEvents, type Candidate } from "./ai-routing";
 import { ProviderGuide, type Connection } from "./provider-setup";
 import { desktopPlatform } from "./desktop-platform";
+import { CodexConnect } from "./codex-connect";
 import { ExternalWork } from "./external-work";
 import { Personalization } from "./personalization";
 import { AIHub } from "./ai-hub";
@@ -3205,6 +3206,13 @@ function Desk({
       );
     switch (modal) {
       case "Přizpůsobení pomocí AI": return <Personalization />;
+      case "ChatGPT Plus":
+        return <CodexConnect
+          installed={!!status.desktop}
+          local={u.route === "Local"}
+          work={() => { commit({ guide: false }); show("Práce s externí AI"); }}
+          settings={() => show("Správa AI")}
+        />;
       case "Práce s externí AI":
         return <ExternalWork project={p} draft={c.draft} development={!!status.providers?.some(x=>x.name==="NVIDIA" && x.enabled && x.source==="session") && !u.disabled.includes("NVIDIA")} review={(op,task)=>{
           if (busy || !alive.current || latest.current.current !== p.id) throw Error("Projekt se změnil.");
@@ -3229,6 +3237,7 @@ function Desk({
         return <ProviderGuide
           providers={status.providers || []} personalKeys={!!status.personalKeys}
           openRouterOAuth={status.openRouterOAuth}
+          plus={() => show("ChatGPT Plus")}
           platformOptions={status.desktop ? () => show("Správa AI") : undefined}
           refresh={providerChanged} busy={busy}
           finish={(auto) => {
@@ -3261,6 +3270,7 @@ function Desk({
                 </p>
               </section>
             )}
+            <button className="primary" onClick={() => show("ChatGPT Plus")}>Mám ChatGPT Plus</button>
             <button disabled={busy} onClick={() => switchTo(demo(), true)}>
               Vyzkoušet ukázkový projekt
             </button>
@@ -3294,6 +3304,7 @@ function Desk({
             <button onClick={() => show("Začínáme")}>Průvodce</button>
             <button onClick={() => show("Průvodce AI")}>Průvodce připojením AI</button>
             <button onClick={() => show("Správa AI")}>Správa AI</button>
+            <button onClick={() => show("ChatGPT Plus")}>ChatGPT Plus</button>
             <button onClick={() => show("Přizpůsobení pomocí AI")}>Přizpůsobení pomocí AI</button>
             {status.desktop
               ? <a href="https://github.com/Krystof570/vibedesk/releases" target="_blank" rel="noopener noreferrer">Zkontrolovat aktualizace Desktopu</a>

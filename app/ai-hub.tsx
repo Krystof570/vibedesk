@@ -24,6 +24,7 @@ export function AIHub({
         <h3>ChatGPT Plus bez dalších plateb</h3>
         <p>Vyber soubory a předej úkol do ChatGPT nebo Claude. V Desktopu můžeš spustit Codex s přihlášením ChatGPT. Výsledek před použitím zkontroluješ.</p>
         <button className="primary" onClick={()=>show("Práce s externí AI")}>Práce s externí AI</button>
+        <button onClick={() => show("ChatGPT Plus")}>Průvodce ChatGPT Plus</button>
         <p>FREE ONLY pro ověřené bezplatné modely · Local pro místní AI · vývoj odděleně · placené API vypnuto.</p>
       </article>
       <article>
