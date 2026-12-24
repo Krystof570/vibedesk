@@ -63,6 +63,7 @@ jobs:
         env:
           AUDIT_RUNNER: ${{ runner.environment }}
           VIBEDESK_AUDIT_CLOSE: '1'
+          VIBEDESK_AUDIT_PLUS: '1'
         run: ./desktop/windows-audit.ps1 -CandidateDirectory (Resolve-Path .desktop-build/dist).Path
       - uses: actions/upload-artifact@v7
         if: always()

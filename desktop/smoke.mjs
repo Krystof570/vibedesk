@@ -45,6 +45,19 @@ try {
   window.setDefaultTimeout(12000);
   await expect(window.getByRole("dialog", { name: "Průvodce AI" })).toBeVisible({ timeout: 25000 });
   if (shots) await window.screenshot({ path: path.join(shots, "welcome.png") });
+  if (process.env.VIBEDESK_AUDIT_PLUS === "1") {
+    await window.getByRole("button", { name: "Mám ChatGPT Plus" }).click();
+    const plus = window.getByRole("dialog", { name: "ChatGPT Plus" });
+    await expect(plus).toContainText("Sign in with ChatGPT");
+    await plus.getByRole("button", { name: "Ověřit instalaci a přihlášení" }).click();
+    await expect(plus.getByRole("status")).toContainText(/Codex jsem nenašel|Codex je nainstalovaný/, { timeout: 15000 });
+    await expect(plus.getByRole("button", { name: "Odeslat živý test" })).toHaveCount(0);
+    expect(await window.evaluate(() => typeof window.vibeDeskDesktop.testCodex)).toBe("function");
+    if (shots) await window.screenshot({ path: path.join(shots, "plus.png") });
+    await window.keyboard.press("Escape");
+    await window.getByRole("button", { name: "Nastavení", exact: true }).click();
+    await window.getByRole("button", { name: "Průvodce připojením AI" }).click();
+  }
   expect(await native.evaluate(({ BrowserWindow, app }) => {
     const view = BrowserWindow.getAllWindows()[0].webContents;
     return [app.isPackaged, view.isDevToolsOpened()];
