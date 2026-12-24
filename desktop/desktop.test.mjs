@@ -71,3 +71,16 @@ test("Git needs separate consent and never inspects the parent of an imported fo
   expect(await gitStatus(root, decline)).toBeUndefined();
   expect(requests).toBe(1);
 });
+
+test("Codex accepts only ChatGPT login and receives the request through stdin with restricted tools",async()=>{
+ const {chatGPTLogin,codexArgs,askCodex}=await import("./codex.mjs");
+ expect(chatGPTLogin("Logged in using ChatGPT\n")).toBe(true);
+ expect(chatGPTLogin("Logged in using an API key")).toBe(false);
+ expect(chatGPTLogin("unknown")).toBe(false);
+ expect(codexArgs.at(-1)).toBe("-");
+ expect(codexArgs).toContain("read-only");
+ expect(codexArgs).toContain("--ignore-user-config");
+ expect(codexArgs).toContain('forced_login_method="chatgpt"');
+ expect(codexArgs).toContain("shell_tool");
+ await expect(askCodex("x".repeat(61000))).rejects.toThrow("velikost");
+});

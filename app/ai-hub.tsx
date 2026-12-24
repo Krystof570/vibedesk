@@ -21,6 +21,12 @@ export function AIHub({
   return (
     <div className="studio">
       <article>
+        <h3>ChatGPT Plus bez dalších plateb</h3>
+        <p>Vyber soubory a předej úkol do ChatGPT nebo Claude. V Desktopu můžeš spustit Codex s přihlášením ChatGPT. Výsledek před použitím zkontroluješ.</p>
+        <button className="primary" onClick={()=>show("Práce s externí AI")}>Práce s externí AI</button>
+        <p>FREE ONLY pro ověřené bezplatné modely · Local pro místní AI · vývoj odděleně · placené API vypnuto.</p>
+      </article>
+      <article>
         <h3>Cloudová AI přes API</h3>
         <p>Správa klíčů, modelů, dostupnosti a kvót. Režim FREE ONLY ověřuje cenu na serveru.</p>
         <button onClick={() => show("Poskytovatelé AI")}>Připojit poskytovatele</button>
@@ -44,7 +50,7 @@ export function AIHub({
           {agents?.map((agent) => <p key={agent.name}>
             <a href={agent.url} target="_blank" rel="noopener noreferrer">{agent.name}</a>
             {agent.detected === undefined ? " · externí předání" :
-              " · " + (agent.detected ? "nalezen v systémové cestě" : "nenalezen") + " · externí předání"}
+              " · " + (agent.detected ? "nalezen v systémové cestě" : "nenalezen") + (agent.name==="Codex"?" · ověř v Práci s externí AI":" · externí předání")}
           </p>)}
           <button disabled={!prompt.trim()} onClick={() => void attempt(async () => {
             if (sensitive(prompt)) throw Error("Zadání může obsahovat citlivý údaj.");

@@ -712,3 +712,10 @@ aside h4 {
 .desktopDownload section p:first-child { margin-top: 0; }
 .desktopDownload section p:last-of-type { margin: 12px 0 0; color: var(--muted); }
 .installerDigest { display: block; font-size: 13px; overflow-wrap: anywhere; }
+
+.exchange fieldset { border:0; margin:0; min-width:0; padding:0; }
+.exchange label { display:block; margin:10px 0; }
+.exchange textarea,.exchange select { display:block; width:100%; padding:10px; border:1px solid var(--line); background:var(--soft); border-radius:9px; margin:6px 0; }
+.exchange .row { flex-wrap:wrap; gap:12px; }
+.exchange a { color:var(--violet); text-decoration:underline; }
+.exchange pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto; }

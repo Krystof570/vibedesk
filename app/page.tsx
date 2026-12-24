@@ -19,6 +19,7 @@ import { ResponseError } from "../transport";
 import { routedEvents, type Candidate } from "./ai-routing";
 import { ProviderGuide, type Connection } from "./provider-setup";
 import { desktopPlatform } from "./desktop-platform";
+import { ExternalWork } from "./external-work";
 import { AIHub } from "./ai-hub";
 import {
   useCallback,
@@ -3202,6 +3203,14 @@ function Desk({
         </>
       );
     switch (modal) {
+      case "Práce s externí AI":
+        return <ExternalWork project={p} draft={c.draft} development={!!status.providers?.some(x=>x.name==="NVIDIA" && x.enabled && x.source==="session") && !u.disabled.includes("NVIDIA")} review={(op,task)=>{
+          if (busy || !alive.current || latest.current.current !== p.id) throw Error("Projekt se změnil.");
+          c.messages.push({role:"user",text:task},{role:"assistant",text:"Externí návrh k ověření",info:"Čeká na schválení",op});
+          I(c.messages.length-1);
+          commit();
+          show("Návrh změny");
+        }}/>;
       case "Správa AI":
         return <AIHub show={show} desktop={!!status.desktop} prompt={c.draft} selectLocal={async (name, id) => {
           await providerChanged(name);

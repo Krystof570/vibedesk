@@ -507,3 +507,28 @@ export function githubFiles(item: Item): Record<string, string> {
     ),
   };
 }
+
+// External replies are untrusted data. Only new standalone artifacts and exact,
+// revision-bound edits within the explicitly selected sources reach review.
+export function externalProposal(raw: string, items: Item[], target: string, paths: string[]) {
+  if (!raw.trim() || raw.length > 240000 || sensitive(raw)) throw Error("Odpověď je prázdná, příliš dlouhá nebo obsahuje možný tajný údaj.");
+  const text = raw.trim().replace(/^```json\s*\n([\s\S]*)\n```$/i, "$1");
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { throw Error("Vlož jeden úplný objekt JSON podle zadání."); }
+  const parsed = operation.safeParse(value);
+  if (!parsed.success) throw Error("Nesprávný formát návrhu. Zkontroluj typ, id a revizi.");
+  const op = parsed.data;
+  if (op.id !== target || op.position !== undefined) throw Error("Nesouhlasí cíl návrhu.");
+  if (target === "new") {
+    if (!["files","create"].includes(op.type) || op.rev !== 0) throw Error("Nový návrh musí být aplikace nebo dokument.");
+  } else {
+    const item = items.find(v => v.id === target);
+    if (!item || item.rev !== op.rev) throw Error("Změnila se revize. Připrav nové zadání.");
+    const edits = op.type === "replaceBatch" ? op.edits : op.type === "replace" ? [op] : undefined;
+    if (!edits?.length || edits.some(e => !paths.includes(e.path ?? "") || !e.before ||
+      !(item.kind === "Dokumenty" ? item.data.text : item.data.files[e.path ?? ""])?.includes(e.before!)))
+      throw Error("Povoleny jsou jen přesné náhrady ve vybraných souborech.");
+  }
+  propose(op, items);
+  return op;
+}

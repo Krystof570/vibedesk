@@ -1,3 +1,4 @@
+import { askCodex, cancelCodex, codexStatus } from "./codex.mjs";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, utilityProcess } from "electron";
 import { randomBytes, randomInt } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -114,6 +115,17 @@ function register(state) {
     return action(...args);
   });
   handle("info", () => ({ vaultReady: state.usable() && !vaultError, vaultError, platform: process.platform }));
+  handle("codexStatus", codexStatus);
+  handle("cancelCodex", cancelCodex);
+  handle("askCodex", (prompt) => askCodex(prompt, async (program,length) => {
+    const { response } = await dialog.showMessageBox(window, {
+      type:"question", title:"Codex přes ChatGPT",
+      message:"Předat vybrané zadání do Codexu?",
+      detail:program+"\n"+length+" znaků. Spusť jen důvěryhodnou instalaci s přihlášením ChatGPT, bez dokoupených kreditů a automatického dobíjení. Úloha čerpá limit účtu.",
+      buttons:["Zrušit","Odeslat do Codexu"], defaultId:0, cancelId:0,
+    });
+    return response===1;
+  }, phase=>window?.webContents.send("vibedesk:progress",phase)));
   handle("agentStatus", () => agentStatus());
   handle("copyHandoff", (prompt) => {
     if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 30000)
@@ -219,7 +231,7 @@ function createWindow() {
     return { action: "deny" };
   });
   window.once("ready-to-show", () => window?.show());
-  window.on("closed", () => { window = undefined; });
+  window.on("closed", () => { cancelCodex(); window = undefined; });
   return window.loadURL(origin);
 }
 

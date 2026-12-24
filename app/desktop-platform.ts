@@ -16,6 +16,10 @@ export type DesktopProject = {
 export type AgentHandoff = { name: string; detected?: boolean; url: string };
 
 export type DesktopPlatform = {
+  codexStatus: () => Promise<{ installed: boolean; chatgpt: boolean }>;
+  askCodex: (prompt: string) => Promise<string>;
+  cancelCodex: () => Promise<void>;
+  progress: (callback: (phase: string) => void) => () => void;
   info: () => Promise<{ vaultReady: boolean; vaultError: string; platform: string }>;
   openProject: () => Promise<DesktopProject | null>;
   connectProvider: (name: string, value: { key: string; account?: string; resource?: string }) => Promise<DesktopProviderResult>;

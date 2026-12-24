@@ -43,7 +43,7 @@ export async function agentStatus() {
   const agents = [
     { name: "Claude Code", command: "claude", url: "https://code.claude.com/" },
     { name: "Codex", command: "codex", url: "https://developers.openai.com/codex/" },
-    { name: "Google Antigravity", url: "https://antigravity.google/" },
+    { name: "Google Antigravity", command: "agy", url: "https://antigravity.google/" },
   ];
   return Promise.all(agents.map(async ({ name, command, url }) => {
     if (!command) return { name, url };

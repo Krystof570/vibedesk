@@ -162,7 +162,7 @@ function ProviderCard({
       {connection?.enabled && <p>{retryAt && retryAt > Date.now() ? "Čekání po chybě nebo vyčerpání kvóty" :
         success ? "Dřívější úspěšné generování v projektu" : "Generování zatím neověřeno"}</p>}
       <p>
-        {connection?.enabled ? connection.source === "session" ? "Vlastní klíč v relaci" : "Připojeno správcem" : "Nepřipojeno"}
+        {connection?.enabled ? connection.source === "session" ? "Vlastní klíč v relaci" : "Klíč nastavil správce" : "Nepřipojeno"}
         {disabled && " · vypnuto pro projekt"}
         {connection?.enabled && connection.generationBlocked && (item.name === "NVIDIA" ? " · pouze vývoj" : " · pouze ověření")}
       </p>
@@ -292,7 +292,7 @@ export function ProviderGuide(props: Connections & { finish: (auto: boolean) => 
         <section>
           <h3>Hotovo</h3>
           {connected.length > 0 && connected.every((item) => item.generationBlocked) &&
-            <p>Připojené služby umožňují pouze kontrolu připojení. Pro generování připoj službu s ověřeným bezplatným modelem.</p>}
+            <p>Pro automatický chat chybí ověřený bezplatný model. Vývoj s NVIDIA a přístup přes ChatGPT najdeš ve Správě AI.</p>}
           <p>{connected.length ? "Připojené služby · " + connected.map(({ name }) => name).join(", ") : "Můžeš začít s místními projekty. AI připojíš později v nastavení."}</p>
         </section>
       )}

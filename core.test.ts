@@ -1,6 +1,6 @@
 import { test, expect, vi, afterEach } from "vitest";
 import { engine } from "./formula";
-import { create, free, propose, safePath, sensitive, backup } from "./core";
+import { externalProposal, create, free, propose, safePath, sensitive, backup } from "./core";
 import { NextRequest } from "next/server";
 import { POST } from "./app/api/route";
 import { chatHistory } from "./app/chat-history";
@@ -1540,4 +1540,16 @@ test("LM Studio qualifies only explicitly configured local models and never foll
     "http://127.0.0.1:1234/v1/models",
     expect.objectContaining({ redirect: "error", headers: {} }),
   );
+});
+
+test("external work accepts only exact edits to a selected file and revision", () => {
+  const app = create("Aplikace", "Test");
+  const op = {type:"replace",id:app.id,rev:0,path:"index.html",before:"Ahoj",value:"Dobrý den"};
+  const read = (updates: object, paths = ["index.html"]) =>
+    externalProposal(JSON.stringify({...op,...updates}),[app],app.id,paths);
+  expect(read({})).toEqual(op);
+  expect(() => read({},["script.js"])).toThrow();
+  for(const change of [{id:"new"},{rev:1},{before:"!"},{position:0},{type:"deleteFile"},{value:"password="+"a".repeat(12)}])
+    expect(() => read(change)).toThrow();
+  expect(app.data.files["index.html"]).toContain("Ahoj");
 });
